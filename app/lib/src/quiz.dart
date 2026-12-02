@@ -443,8 +443,8 @@ class QuizQuestion {
   /// the same order. Benar/Salah and kartu stay as they are.
   QuizQuestion shuffled(String seed) {
     if (type == 'bs' || isCard || choices.length < 2 || order != null) return this;
-    final order = [for (var i = 0; i < choices.length; i++) i]..shuffle(Random(_fnv('$seed/$id')));
-    return QuizQuestion._shown(this, order);
+    final shown = [for (var i = 0; i < choices.length; i++) i]..shuffle(Random(_fnv('$seed/$id')));
+    return QuizQuestion._shown(this, shown);
   }
 
   /// Shown position -> position on the server; null when not shuffled.
