@@ -1015,4 +1015,27 @@ void main() {
       await tester.runAsync(() async => store.dispose());
     });
   });
+
+  test('a set shows the choices in its own order, answers go back in the server order', () {
+    final q = QuizQuestion(question('q1'));
+    final positions = <int>{};
+    for (var n = 0; n < 40; n++) {
+      final s = q.shuffled('set$n');
+      expect(s.answerText, 'Membatasi tekanan');
+      expect(s.choices.toSet(), q.choices.toSet());
+      expect(s.serverChoice(s.answer), 0);
+      for (var i = 0; i < 4; i++) {
+        expect(s.choices[i], q.choices[s.serverChoice(i)]);
+        expect(s.shownChoice(s.serverChoice(i)), i);
+      }
+      positions.add(s.answer);
+    }
+    expect(positions, {0, 1, 2, 3});
+    // A set continued shows the same order.
+    expect(q.shuffled('set1').choices, q.shuffled('set1').choices);
+    // Benar/Salah and kartu stay as they are.
+    final bs = QuizQuestion({...question('b1'), 'type': 'bs', 'choices': ['Benar', 'Salah'], 'answer': 1});
+    expect(identical(bs.shuffled('x'), bs), isTrue);
+    expect(QuizSession({'id': 's1', 'questions': [question('q1')]}).questions.single.answerText, 'Membatasi tekanan');
+  });
 }

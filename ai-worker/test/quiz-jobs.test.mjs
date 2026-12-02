@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import * as quiz from "../src/quiz-db.ts";
-import { cleanExplain, curate, isRepeat, stripCallouts, planPages, selfCheck, wantedFor, writeQuestions } from "../src/quiz-ai.ts";
+import { cleanExplain, curate, isRepeat, stripCallouts, planPages, selfCheck, shuffleChoices, wantedFor, writeQuestions } from "../src/quiz-ai.ts";
 import { createJob, listJobs, mixFrom, runJobs, targets, wantedForPage } from "../src/quiz-jobs.ts";
 
 function fresh() {
@@ -281,4 +281,20 @@ test("Nyel AI writes a kartu without choices; its key points are kept", async ()
   assert.deepEqual([k.choices, k.answer], [[], -1]);
   assert.equal(k.explain.split("\n").length, 2);
   assert.equal(selfCheck(k, "").ok, true);
+});
+
+test("saved drafts do not keep the right answer at A", () => {
+  const q = { type: "pg", prompt: "?", choices: ["37.3 MPa", "28.4 MPa", "3.2 MPa", "31.4 MPa"], answer: 0 };
+  const at = new Set();
+  for (let n = 0; n < 200; n++) {
+    const s = shuffleChoices(q);
+    assert.equal(s.choices[s.answer], "37.3 MPa");
+    assert.deepEqual([...s.choices].sort(), [...q.choices].sort());
+    at.add(s.answer);
+  }
+  assert.deepEqual([...at].sort(), [0, 1, 2, 3]);
+  // Benar/Salah and kartu keep their order.
+  const bs = { type: "bs", prompt: "?", choices: ["Benar", "Salah"], answer: 1 };
+  assert.equal(shuffleChoices(bs, () => 0), bs);
+  assert.deepEqual(shuffleChoices({ type: "kartu", prompt: "?", choices: [], answer: -1 }).choices, []);
 });

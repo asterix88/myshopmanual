@@ -172,6 +172,19 @@ function fitType(q: Draft): void {
   }
 }
 
+/// The model nearly always puts the right answer first. Before a question is
+/// saved its choices are put in random order (pg and gambar; bs keeps
+/// Benar/Salah, a kartu has none), and [answer] follows the right one.
+export function shuffleChoices<T extends { type: string; choices: string[]; answer: number }>(q: T, random: () => number = Math.random): T {
+  if (q.type === "bs" || q.type === "kartu" || q.choices.length < 2) return q;
+  const order = q.choices.map((_, i) => i);
+  for (let i = order.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  return { ...q, choices: order.map((i) => q.choices[i]), answer: order.indexOf(q.answer) };
+}
+
 /// What the server can check by itself: numbers in the right answer must be
 /// on the page; for a picture question, its number and the part's name too.
 /// A kartu has no single answer to check; its key points go to the curator.

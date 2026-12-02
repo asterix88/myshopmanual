@@ -137,7 +137,7 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
         final a = s.answered[q.id];
         if (a != null) {
           _first[q.id] = a.correct;
-          _chosen[q.id] = a.chosen;
+          _chosen[q.id] = q.isCard ? a.chosen : q.shownChoice(a.chosen);
         }
       }
       // A set continued: skip what was answered, the wrong ones come back.
@@ -169,7 +169,7 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
       _sent = false;
     });
     _record(q, _picked!, right: right);
-    _send(q, _picked!, ms).then((r) {
+    _send(q, q.serverChoice(_picked!), ms).then((r) {
       if (mounted) {
         setState(() {
           _result = r;
