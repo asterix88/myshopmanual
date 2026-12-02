@@ -11,7 +11,7 @@
 //    when enough questions are kept or the pages run out.
 // 4. The admin approves in Kelola soal quiz > Draf.
 
-import { curate, isRepeat, MAX_PAGE_TEXT, selfCheck, writeQuestions, type Ask, type Wanted } from "./quiz-ai.ts";
+import { curate, isRepeat, MAX_PAGE_TEXT, selfCheck, shuffleChoices, writeQuestions, type Ask, type Wanted } from "./quiz-ai.ts";
 import { addQuestion, DEFAULT_SITE, madeFrom, type Db } from "./quiz-db.ts";
 import { TOPICS } from "./quiz-rules.ts";
 
@@ -218,7 +218,7 @@ async function runOne(db: Db, ask: Ask, job: Record<string, unknown>, deadline: 
         for (const q of reviewed.kept) {
           const check = selfCheck(q, p.text);
           const ok = check.ok && q.score !== null && q.score >= PASS_SCORE;
-          await addQuestion(db, q, {
+          await addQuestion(db, shuffleChoices(q), {
             status: "draf",
             source: "ai",
             by: String(job.created_by),

@@ -23,7 +23,7 @@
 // on that page and writes what it found in check_note.
 
 import { requireQuizAdmin } from "./auth";
-import { askWith, curate, isRepeat, planPages, selfCheck, wantedFor, writeQuestions, MAX_PAGE_TEXT } from "./quiz-ai.ts";
+import { askWith, curate, isRepeat, planPages, selfCheck, shuffleChoices, wantedFor, writeQuestions, MAX_PAGE_TEXT } from "./quiz-ai.ts";
 import * as quiz from "./quiz-db.ts";
 import { createJob, listJobs, mixFrom, MAX_JOB_PAGES, MAX_JOB_QUESTIONS, PASS_SCORE, targets, type JobPage } from "./quiz-jobs.ts";
 import { questionProblem, STATUSES, TOPICS, type QuestionInput } from "./quiz-rules.ts";
@@ -81,7 +81,7 @@ async function generate(env: QuizEnv, b: Record<string, unknown>, by: string): P
   const saved: { id: string; type: string; callout: string | null }[] = [];
   for (const q of reviewed.kept) {
     const check = selfCheck(q, text);
-    const id = await quiz.addQuestion(db, q, {
+    const id = await quiz.addQuestion(db, shuffleChoices(q), {
       status: "draf",
       source: "ai",
       by,

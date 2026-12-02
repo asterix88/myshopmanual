@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' show Random;
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -418,7 +419,43 @@ class QuizQuestion {
         image = j['image'] as String?,
         imageEdit = j['image_edit'],
         review = j['review'] == true,
-        level = (j['level'] as num?)?.toInt();
+        level = (j['level'] as num?)?.toInt(),
+        order = null;
+
+  QuizQuestion._shown(QuizQuestion q, List<int> this.order)
+      : id = q.id,
+        unit = q.unit,
+        topic = q.topic,
+        type = q.type,
+        prompt = q.prompt,
+        choices = [for (final i in order) q.choices[i]],
+        answer = order.indexOf(q.answer),
+        explain = q.explain,
+        manualId = q.manualId,
+        page = q.page,
+        image = q.image,
+        imageEdit = q.imageEdit,
+        review = q.review,
+        level = q.level;
+
+  /// The choices in an order of their own for [seed] (the set's id), so the
+  /// right answer is not always in the same place and a set continued shows
+  /// the same order. Benar/Salah and kartu stay as they are.
+  QuizQuestion shuffled(String seed) {
+    if (type == 'bs' || isCard || choices.length < 2 || order != null) return this;
+    final shown = [for (var i = 0; i < choices.length; i++) i]..shuffle(Random(_fnv('$seed/$id')));
+    return QuizQuestion._shown(this, shown);
+  }
+
+  /// Shown position -> position on the server; null when not shuffled.
+  final List<int>? order;
+
+  /// The server's index of the choice shown at [shown] (answers are sent and
+  /// graded in the server's order).
+  int serverChoice(int shown) => order == null || shown < 0 || shown >= order!.length ? shown : order![shown];
+
+  /// Where the server's choice [server] is shown.
+  int shownChoice(int server) => order == null ? server : order!.indexOf(server);
 
   final String id;
   final String? unit;
@@ -480,7 +517,9 @@ class QuizSession {
   QuizSession(Map<String, dynamic> j)
       : id = j['id'] as String,
         unit = j['unit'] as String?,
-        questions = [for (final q in j['questions'] as List) QuizQuestion(q as Map<String, dynamic>)],
+        questions = [
+          for (final q in j['questions'] as List) QuizQuestion(q as Map<String, dynamic>).shuffled(j['id'] as String),
+        ],
         answered = {
           for (final a in j['answered'] as List? ?? const [])
             (a as Map)['question_id'] as String: (chosen: _int(a['chosen']), correct: a['correct'] == true),
@@ -490,8 +529,18 @@ class QuizSession {
   final String? unit;
   final List<QuizQuestion> questions;
 
-  /// First answers already sent (a set continued after leaving it).
+  /// First answers already sent (a set continued after leaving it), with
+  /// [chosen] in the server's order.
   final Map<String, ({int chosen, bool correct})> answered;
+}
+
+/// FNV-1a: the same number for the same text on every run.
+int _fnv(String s) {
+  var h = 0x811c9dc5;
+  for (final c in s.codeUnits) {
+    h = ((h ^ c) * 0x01000193) & 0xffffffff;
+  }
+  return h;
 }
 
 class QuizAnswer {
