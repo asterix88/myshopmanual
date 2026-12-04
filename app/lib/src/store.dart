@@ -135,6 +135,18 @@ class AppStore extends ChangeNotifier {
   /// Updates cleared with the bin on the update list: not listed again.
   Set<String> dismissedUpdates = {};
 
+  /// Kelola soal quiz: finished draft runs and "N soal lolos kurator" notices
+  /// closed with X (job ids and question ids), newest last.
+  List<String> quizDismissed = [];
+
+  /// Closes Kelola soal quiz cards for good (see [quizDismissed]).
+  Future<void> dismissQuiz(Iterable<String> ids) {
+    quizDismissed = [...quizDismissed.where((id) => !ids.contains(id)), ...ids];
+    if (quizDismissed.length > 1000) quizDismissed = quizDismissed.sublist(quizDismissed.length - 1000);
+    notifyListeners();
+    return _save();
+  }
+
   /// Every update the bell has announced, newest first: the update list
   /// keeps them after they are seen, until the bin clears them.
   List<ManualUpdate> updateLog = [];
@@ -197,6 +209,7 @@ class AppStore extends ChangeNotifier {
       };
       seenKeys = {...(json['seen'] as List? ?? []).cast<String>()};
       dismissedUpdates = {...(json['dismissed'] as List? ?? []).cast<String>()};
+      quizDismissed = [...(json['quiz_dismissed'] as List? ?? []).cast<String>()];
       updateLog = [
         for (final e in json['update_log'] as List? ?? const []) ?_logEntry(e as Map<String, dynamic>),
       ];
@@ -585,6 +598,7 @@ class AppStore extends ChangeNotifier {
       'local': {for (final e in local.entries) e.key: e.value.toJson()},
       'seen': seenKeys.toList(),
       'dismissed': dismissedUpdates.toList(),
+      'quiz_dismissed': quizDismissed,
       'update_log': [
         for (final u in updateLog)
           {'kind': u.kind.name, 'unit_id': u.file.unitId, 'unit_name': u.unitName, 'file': u.file.toJson()},

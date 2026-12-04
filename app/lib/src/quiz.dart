@@ -181,21 +181,24 @@ class QuizApi {
   }
 
   /// "Buat draf kuis" step 1: Nyel AI picks pages from the table of contents.
+  /// [topics] empty = all topics; [ranges] empty = the whole manual.
   Future<List<PlannedPage>> plan({
     required String unit,
-    required String topic,
+    required List<String> topics,
     required String toc,
     required int pages,
     required int count,
     required QuizMix mix,
+    List<(int, int)> ranges = const [],
   }) async {
     final data = await _call('/admin/quiz/plan', {
       'unit': unit,
-      'topic': topic,
+      'topics': topics,
       'toc': toc,
       'pages': pages,
       'count': count,
       'mix': mix.toJson(),
+      if (ranges.isNotEmpty) 'ranges': [for (final (a, b) in ranges) [a, b]],
     });
     return [for (final p in data['pages'] as List) PlannedPage(p as Map<String, dynamic>)];
   }
@@ -207,7 +210,7 @@ class QuizApi {
     required String unit,
     required String manualId,
     required String title,
-    required String topic,
+    required List<String> topics,
     required int count,
     required QuizMix mix,
     required List<Map<String, dynamic>> pages,
@@ -217,11 +220,20 @@ class QuizApi {
       'unit': unit,
       'manual_id': manualId,
       'title': title,
-      'topic': topic,
+      'topics': topics,
       'count': count,
       'mix': mix.toJson(),
       'pages': pages,
     });
+    return data['id'] as String;
+  }
+
+  /// Stops a "Buat draf kuis" run; the questions it made stay in Draf.
+  Future<void> cancelJob(String id) => _call('/admin/quiz/job/${Uri.encodeComponent(id)}/batal', {});
+
+  /// An admin's own question ("Buat manual"), as a draft or published.
+  Future<String> addQuestion(Map<String, dynamic> question, {bool publish = false}) async {
+    final data = await _call('/admin/quiz/add', {...question, 'publish': publish});
     return data['id'] as String;
   }
 
@@ -693,21 +705,33 @@ class GenerateResult {
 
 /// The share of each question type in "Buat draf kuis", in percent.
 class QuizMix {
-  const QuizMix({this.pg = 60, this.bs = 20, this.gambar = 20});
+  const QuizMix({this.pg = 60, this.bs = 20, this.gambar = 20, this.kartu = 0});
 
   final int pg;
   final int bs;
   final int gambar;
+  final int kartu;
 
-  Map<String, int> toJson() => {'pg': pg, 'bs': bs, 'gambar': gambar};
+  Map<String, int> toJson() => {'pg': pg, 'bs': bs, 'gambar': gambar, 'kartu': kartu};
 
   /// How many of [count] questions are of each type (like the server).
-  ({int pg, int bs, int gambar}) split(int count) {
+  ({int pg, int bs, int gambar, int kartu}) split(int count) {
     final g = (count * gambar / 100).round();
     final b = (count * bs / 100).round();
-    return (pg: count - g - b < 0 ? 0 : count - g - b, bs: b, gambar: g);
+    final k = (count * kartu / 100).round();
+    final p = count - g - b - k;
+    return (pg: p < 0 ? 0 : p, bs: b, gambar: g, kartu: k);
   }
 }
+
+/// "Tipe soal" of Buat draf kuis: what kinds of questions a run makes.
+const quizJobTypes = [
+  (key: 'campuran', label: 'Campuran', mix: QuizMix()),
+  (key: 'gambar', label: 'Gambar', mix: QuizMix(pg: 0, bs: 0, gambar: 100)),
+  (key: 'tanpa', label: 'Tanpa gambar', mix: QuizMix(pg: 80, bs: 20, gambar: 0)),
+  (key: 'bs', label: 'Benar/Salah', mix: QuizMix(pg: 0, bs: 100, gambar: 0)),
+  (key: 'kartu', label: 'Kartu', mix: QuizMix(pg: 0, bs: 0, gambar: 0, kartu: 100)),
+];
 
 class PlannedPage {
   PlannedPage(Map<String, dynamic> j)
@@ -740,7 +764,7 @@ class QuizJob {
   final String title;
   final int count;
 
-  /// antri, jalan, selesai or gagal.
+  /// antri, jalan, selesai, gagal or batal.
   final String status;
   final int pages;
   final int pagesDone;

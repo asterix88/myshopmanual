@@ -18,6 +18,7 @@ import 'package:mymanual/src/screens/chat_screen.dart';
 import 'package:mymanual/src/screens/quiz_admin_screen.dart';
 import 'package:mymanual/src/screens/quiz_crop_screen.dart';
 import 'package:mymanual/src/screens/quiz_hub_screen.dart';
+import 'package:mymanual/src/screens/quiz_job_screen.dart';
 import 'package:mymanual/src/screens/quiz_screen.dart';
 import 'package:mymanual/src/screens/shell.dart';
 import 'package:mymanual/src/search.dart' show pageHeading;
@@ -834,6 +835,10 @@ void main() {
       store: store,
       child: MaterialApp(home: Scaffold(body: QuizGenerateSheet(file: file, page: 12, client: client))),
     ));
+    // First: write it yourself, or let Nyel AI make it.
+    expect(find.text('Buat manual'), findsOneWidget);
+    await tester.tap(find.text('Otomatis oleh AI'));
+    await tester.pump();
     for (final label in ['Pilihan ganda', 'Benar/Salah', 'Gambar', 'Kartu', 'Campur']) {
       expect(find.text(label), findsOneWidget, reason: label);
     }
@@ -947,6 +952,139 @@ void main() {
     await tester.tap(find.text('Hapus'));
     await settle(tester);
     expect(deleted, ['/admin/quiz/image/a2']);
+    await tester.pumpWidget(const SizedBox());
+    await tester.runAsync(() async => store.dispose());
+  });
+
+  testWidgets('Buat draf kuis: source, Tipe soal and several topics', (tester) async {
+    final client = MockClient((request) async => http.Response('{}', 200));
+    tester.view.physicalSize = const Size(390, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final store = await openStore(tester, client, admin: true);
+    await tester.pumpWidget(StoreScope(store: store, child: MaterialApp(home: QuizJobScreen(client: client))));
+    await settle(tester);
+    for (final label in ['Semua isi', 'Pilih bab', 'Halaman', 'Campuran', 'Gambar', 'Tanpa gambar', 'Benar/Salah', 'Kartu']) {
+      expect(find.text(label), findsOneWidget, reason: label);
+    }
+    expect(find.text('Pilihan ganda 18 · Benar/Salah 6 · Gambar 6'), findsOneWidget);
+    await tester.tap(find.text('Kartu'));
+    await tester.pump();
+    expect(find.text('Kartu 30'), findsOneWidget);
+    await tester.tap(find.text('Halaman'));
+    await tester.pump();
+    expect(find.widgetWithText(TextField, 'Dari'), findsOneWidget);
+    await tester.tap(find.text('Semua topik'));
+    await settle(tester);
+    await tester.tap(find.text('Torsi'));
+    await tester.tap(find.text('Sistem'));
+    await tester.pump();
+    await tester.tap(find.text('Pakai 2 topik'));
+    await settle(tester);
+    expect(find.text('Torsi'), findsOneWidget);
+    expect(find.text('Sistem'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await tester.runAsync(() async => store.dispose());
+  });
+
+  testWidgets('Buat manual: the admin writes a question and saves it as a draft', (tester) async {
+    final file = Catalog.fromJson(fixtureCatalog()).units.single.files.first;
+    final sent = <Map<String, dynamic>>[];
+    final client = MockClient((request) async {
+      if (request.url.path == '/admin/quiz/add') {
+        sent.add(jsonDecode(request.body) as Map<String, dynamic>);
+        return http.Response('{"ok":true,"id":"m1"}', 200);
+      }
+      return http.Response('{}', 200);
+    });
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final store = await openStore(tester, client, admin: true);
+    await tester.pumpWidget(StoreScope(
+      store: store,
+      child: MaterialApp(home: Scaffold(body: QuizGenerateSheet(file: file, page: 12, client: client))),
+    ));
+    await tester.tap(find.text('Buat manual'));
+    await settle(tester);
+    expect(find.text('Buat soal manual'), findsOneWidget);
+    await tester.enterText(find.widgetWithText(TextField, 'Pertanyaan'), 'Fungsi main relief valve?');
+    await tester.enterText(find.widgetWithText(TextField, 'Pilihan A'), 'Menambah debit');
+    await tester.enterText(find.widgetWithText(TextField, 'Pilihan B'), 'Membatasi tekanan');
+    await tester.tap(find.byTooltip('Jadikan kunci jawaban').at(1));
+    await tester.enterText(find.widgetWithText(TextField, 'Penjelasan'), 'Relief valve membuka saat tekanan melewati setelan.');
+    await tester.tap(find.text('Simpan ke Draf'));
+    await settle(tester);
+    expect(sent, hasLength(1));
+    expect(sent.single['type'], 'pg');
+    expect(sent.single['choices'], ['Menambah debit', 'Membatasi tekanan']);
+    expect(sent.single['answer'], 1);
+    expect(sent.single['page'], 12);
+    expect(sent.single['publish'], false);
+    await tester.pumpWidget(const SizedBox());
+    await tester.runAsync(() async => store.dispose());
+  });
+
+  testWidgets('Kelola soal: Batalkan a running job, X closes a finished one and the lolos kurator notice, Acak opsi', (tester) async {
+    final posts = <String>[];
+    Map<String, dynamic> job(String id, String status) => {
+          'id': id,
+          'unit': 'TEST1-1',
+          'title': 'SM $id',
+          'count': 10,
+          'status': status,
+          'pages': 10,
+          'pages_done': status == 'jalan' ? 3 : 10,
+          'passed': 4,
+          'flagged': 1,
+          'dropped': 2,
+          'created_at': DateTime.now().millisecondsSinceEpoch,
+        };
+    final client = MockClient((request) async {
+      final body = request.body.isEmpty ? <String, dynamic>{} : jsonDecode(request.body) as Map<String, dynamic>;
+      posts.add('${request.url.path}${body['action'] == null ? '' : ' ${body['action']}'}');
+      return switch (request.url.path) {
+        '/admin/quiz/questions' => http.Response(
+            jsonEncode({
+              'questions': body['status'] == 'draf'
+                  ? [
+                      {...question('a1'), 'section': 'TRACK', 'status': 'draf', 'source': 'ai', 'reports': 0, 'answered': 0, 'passed': true},
+                    ]
+                  : [],
+            }),
+            200),
+        '/admin/quiz/jobs' => http.Response(jsonEncode({'jobs': [job('j1', 'jalan'), job('j2', 'selesai')]}), 200),
+        _ => http.Response(jsonEncode({'ok': true, 'reports': []}), 200),
+      };
+    });
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final store = await openStore(tester, client, admin: true);
+    await tester.pumpWidget(StoreScope(store: store, child: MaterialApp(home: QuizAdminScreen(client: client))));
+    await settle(tester);
+    expect(find.textContaining('SM j2'), findsOneWidget);
+    expect(find.text('1 soal lolos kurator'), findsOneWidget);
+
+    await tester.tap(find.text('Batalkan'));
+    await settle(tester);
+    expect(find.text('Batalkan pembuatan draf?'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Batalkan'));
+    await settle(tester);
+    expect(posts, contains('/admin/quiz/job/j1/batal'));
+
+    // X on the finished job and on the notice: gone, and remembered.
+    await tester.tap(find.byTooltip('Tutup').first);
+    await settle(tester);
+    expect(find.textContaining('SM j2'), findsNothing);
+    await tester.tap(find.byTooltip('Tutup'));
+    await settle(tester);
+    expect(find.text('1 soal lolos kurator'), findsNothing);
+    expect(store.quizDismissed, containsAll(['j2', 'a1']));
+
+    await tester.tap(find.text('Acak opsi'));
+    await settle(tester);
+    expect(posts, contains('/admin/quiz/question/a1 acak'));
     await tester.pumpWidget(const SizedBox());
     await tester.runAsync(() async => store.dispose());
   });
