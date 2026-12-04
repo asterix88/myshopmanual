@@ -22,40 +22,55 @@ const LEASE_MS = 14 * 60_000;
 /// Curator score from which a question counts as "lolos".
 export const PASS_SCORE = 7;
 
-export type Mix = { pg: number; bs: number; gambar: number };
-export const DEFAULT_MIX: Mix = { pg: 60, bs: 20, gambar: 20 };
+export type Mix = { pg: number; bs: number; gambar: number; kartu: number };
+export const DEFAULT_MIX: Mix = { pg: 60, bs: 20, gambar: 20, kartu: 0 };
 
 /// The mix from the app, in whole percents adding up to 100.
 export function mixFrom(raw: unknown): Mix {
   const m = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const n = (v: unknown) => Math.max(0, Math.min(100, Math.round(Number(v) || 0)));
-  const mix = { pg: n(m.pg), bs: n(m.bs), gambar: n(m.gambar) };
-  const sum = mix.pg + mix.bs + mix.gambar;
+  const mix = { pg: n(m.pg), bs: n(m.bs), gambar: n(m.gambar), kartu: n(m.kartu) };
+  const sum = mix.pg + mix.bs + mix.gambar + mix.kartu;
   if (!sum) return { ...DEFAULT_MIX };
-  const pg = Math.round((mix.pg * 100) / sum);
   const bs = Math.round((mix.bs * 100) / sum);
-  return { pg, bs, gambar: 100 - pg - bs };
+  const gambar = Math.round((mix.gambar * 100) / sum);
+  const kartu = Math.round((mix.kartu * 100) / sum);
+  return { pg: 100 - bs - gambar - kartu, bs, gambar, kartu };
 }
 
-/// How many questions of each type the job should end with.
-export function targets(count: number, mix: Mix, hasDrawings: boolean): Wanted {
+/// How many questions of each type the job should end with. Without drawing
+/// pages, picture questions become multiple choice.
+export function targets(count: number, mix: Mix, hasDrawings: boolean): Required<Wanted> {
   const gambar = hasDrawings ? Math.round((count * mix.gambar) / 100) : 0;
   const bs = Math.round((count * mix.bs) / 100);
-  return { pg: Math.max(0, count - gambar - bs), bs, gambar };
+  const kartu = Math.round((count * (mix.kartu ?? 0)) / 100);
+  return { pg: Math.max(0, count - gambar - bs - kartu), bs, gambar, kartu };
 }
 
 /// What to ask for on one page: enough to reach the targets over the pages
 /// left, plus one extra, since the curator throws some away. At most 5.
-export function wantedForPage(kind: "teks" | "gambar", need: Wanted, pagesLeft: { teks: number; gambar: number }): Wanted {
+export function wantedForPage(kind: "teks" | "gambar", need: Wanted, pagesLeft: { teks: number; gambar: number }): Required<Wanted> {
+  const none = { pg: 0, bs: 0, gambar: 0, kartu: 0 };
   if (kind === "gambar" && need.gambar > 0) {
-    return { pg: 0, bs: 0, gambar: Math.min(3, Math.ceil(need.gambar / Math.max(1, pagesLeft.gambar)) + 1) };
+    return { ...none, gambar: Math.min(3, Math.ceil(need.gambar / Math.max(1, pagesLeft.gambar)) + 1) };
   }
-  const textNeed = need.pg + need.bs;
-  if (textNeed <= 0) return { pg: 0, bs: 0, gambar: 0 };
+  const kartuNeed = need.kartu ?? 0;
+  const textNeed = need.pg + need.bs + kartuNeed;
+  if (textNeed <= 0) return none;
   const pages = Math.max(1, pagesLeft.teks + (need.gambar > 0 ? 0 : pagesLeft.gambar));
   const total = Math.min(5, Math.ceil(textNeed / pages) + 1);
-  const bs = need.bs > 0 ? Math.max(1, Math.round((total * need.bs) / textNeed)) : 0;
-  return { pg: Math.max(0, total - bs), bs: Math.min(bs, total), gambar: 0 };
+  const share = (n: number) => (n > 0 ? Math.max(1, Math.round((total * n) / textNeed)) : 0);
+  const bs = Math.min(share(need.bs), total);
+  const kartu = Math.min(share(kartuNeed), total - bs);
+  return { ...none, pg: need.pg > 0 ? Math.max(0, total - bs - kartu) : 0, bs, kartu };
+}
+
+/// Stops a job that is waiting or running. Questions already made stay.
+export async function cancelJob(db: Db, id: string, now = Date.now()): Promise<boolean> {
+  return (await db.run(
+    "UPDATE quiz_job SET status = 'batal', lease_until = 0, updated_at = ? WHERE id = ? AND status IN ('antri', 'jalan')",
+    now, id,
+  )) > 0;
 }
 
 export type JobPage = { page: number; kind: "teks" | "gambar"; topic: string; text: string };
@@ -129,14 +144,14 @@ export async function runJobs(db: Db, ask: Ask, deadline: number, now: () => num
     const id = String(job.id);
     // Take the job; another run that read it at the same moment gets 0 rows.
     const took = await db.run(
-      "UPDATE quiz_job SET status = 'jalan', lease_until = ?, updated_at = ? WHERE id = ? AND lease_until < ?",
+      "UPDATE quiz_job SET status = 'jalan', lease_until = ?, updated_at = ? WHERE id = ? AND lease_until < ? AND status IN ('antri', 'jalan')",
       t + LEASE_MS, t, id, t,
     );
     if (!took) continue;
     worked++;
     const finished = await runOne(db, ask, job, deadline, now);
     await db.run(
-      "UPDATE quiz_job SET status = ?, lease_until = 0, updated_at = ? WHERE id = ?",
+      "UPDATE quiz_job SET status = ?, lease_until = 0, updated_at = ? WHERE id = ? AND status != 'batal'",
       finished ? (finished === "gagal" ? "gagal" : "selesai") : "jalan", now(), id,
     );
   }
@@ -162,9 +177,9 @@ async function runOne(db: Db, ask: Ask, job: Record<string, unknown>, deadline: 
   }));
   const anyDrawings = !!(await db.first("SELECT 1 FROM quiz_job_page WHERE job_id = ? AND kind = 'gambar' LIMIT 1", id));
   const goal = targets(count, mix, anyDrawings);
-  const have = async (): Promise<Wanted> => {
+  const have = async (): Promise<Required<Wanted>> => {
     const rows = await db.all("SELECT type, COUNT(*) AS n FROM question WHERE job_id = ? GROUP BY type", id);
-    const got: Wanted = { pg: 0, bs: 0, gambar: 0 };
+    const got: Required<Wanted> = { pg: 0, bs: 0, gambar: 0, kartu: 0 };
     for (const r of rows) if (String(r.type) in got) got[String(r.type) as keyof Wanted] = Number(r.n);
     return got;
   };
@@ -172,11 +187,13 @@ async function runOne(db: Db, ask: Ask, job: Record<string, unknown>, deadline: 
   for (const [i, p] of pages.entries()) {
     if (now() >= deadline) return null;
     const got = await have();
-    if (got.pg + got.bs + got.gambar >= count) return "selesai";
-    const need: Wanted = {
+    if (got.pg + got.bs + got.gambar + got.kartu >= count) return "selesai";
+    if (await db.first("SELECT 1 FROM quiz_job WHERE id = ? AND status = 'batal'", id)) return "selesai";
+    const need: Required<Wanted> = {
       pg: Math.max(0, goal.pg - got.pg),
       bs: Math.max(0, goal.bs - got.bs),
       gambar: Math.max(0, goal.gambar - got.gambar),
+      kartu: Math.max(0, goal.kartu - got.kartu),
     };
     // Picture questions not needed any more: count the drawing pages as text.
     const rest = pages.slice(i);
@@ -186,7 +203,7 @@ async function runOne(db: Db, ask: Ask, job: Record<string, unknown>, deadline: 
     let passed = 0;
     let flagged = 0;
     let dropped = 0;
-    if (wanted.pg + wanted.bs + wanted.gambar > 0) {
+    if (wanted.pg + wanted.bs + wanted.gambar + wanted.kartu > 0) {
       const base = {
         section: String(job.section),
         unit: (job.unit as string | null) ?? null,
