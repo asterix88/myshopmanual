@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import * as quiz from "../src/quiz-db.ts";
 import { cleanExplain, curate, isRepeat, stripCallouts, planPages, selfCheck, shuffleChoices, wantedFor, writeQuestions } from "../src/quiz-ai.ts";
-import { createJob, listJobs, mixFrom, runJobs, targets, wantedForPage } from "../src/quiz-jobs.ts";
+import { cancelJob, createJob, listJobs, mixFrom, runJobs, targets, wantedForPage } from "../src/quiz-jobs.ts";
 
 function fresh() {
   const d = new DatabaseSync(":memory:");
@@ -56,6 +56,7 @@ function fakeAsk(calls = []) {
       for (let i = 0; i < Number(n); i++) {
         const t = type.replace(/"/g, "");
         if (t === "gambar") out.push({ type: "gambar", prompt: `Komponen nomor 3 adalah? ${own("g", i)}`, choices: ["Boom spool", "Main relief valve", "Arm spool", "Safety-suction valve"], answer: 1, explain: "Keterangan nomor 3.", callout: "3" });
+        else if (t === "kartu") out.push({ type: "kartu", prompt: `Jelaskan cara kerja main relief valve. ${own("k", i)}`, choices: [], answer: -1, explain: "Membuka saat tekanan melebihi setelan.\nMembatasi tekanan sirkuit." });
         else if (t === "bs") out.push({ type: "bs", prompt: `Main relief 37.3 MPa ${own("b", i)}`, choices: ["x"], answer: 0, explain: "Tabel." });
         else out.push({ type: "pg", prompt: i === 0 ? `Soal jelek ${own("j", i)}` : `Tekanan main relief? ${own("p", i)}`, choices: ["37.3 MPa", "28.4 MPa", "3.2 MPa", "31.4 MPa"], answer: 0, explain: "Tabel." });
       }
@@ -65,14 +66,19 @@ function fakeAsk(calls = []) {
 }
 
 test("mix and targets", () => {
-  assert.deepEqual(mixFrom(null), { pg: 60, bs: 20, gambar: 20 });
-  assert.deepEqual(mixFrom({ pg: 1, bs: 1, gambar: 0 }), { pg: 50, bs: 50, gambar: 0 });
-  assert.deepEqual(targets(30, { pg: 60, bs: 20, gambar: 20 }, true), { pg: 18, bs: 6, gambar: 6 });
-  assert.deepEqual(targets(30, { pg: 60, bs: 20, gambar: 20 }, false), { pg: 24, bs: 6, gambar: 0 });
-  assert.deepEqual(wantedForPage("gambar", { pg: 10, bs: 2, gambar: 4 }, { teks: 5, gambar: 2 }), { pg: 0, bs: 0, gambar: 3 });
+  assert.deepEqual(mixFrom(null), { pg: 60, bs: 20, gambar: 20, kartu: 0 });
+  assert.deepEqual(mixFrom({ pg: 1, bs: 1, gambar: 0 }), { pg: 50, bs: 50, gambar: 0, kartu: 0 });
+  assert.deepEqual(mixFrom({ kartu: 100 }), { pg: 0, bs: 0, gambar: 0, kartu: 100 });
+  assert.deepEqual(targets(30, { pg: 60, bs: 20, gambar: 20, kartu: 0 }, true), { pg: 18, bs: 6, gambar: 6, kartu: 0 });
+  assert.deepEqual(targets(30, { pg: 60, bs: 20, gambar: 20, kartu: 0 }, false), { pg: 24, bs: 6, gambar: 0, kartu: 0 });
+  assert.deepEqual(targets(10, { pg: 0, bs: 0, gambar: 0, kartu: 100 }, true), { pg: 0, bs: 0, gambar: 0, kartu: 10 });
+  assert.deepEqual(wantedForPage("gambar", { pg: 10, bs: 2, gambar: 4 }, { teks: 5, gambar: 2 }), { pg: 0, bs: 0, gambar: 3, kartu: 0 });
+  // Only Benar/Salah or only Kartu: no multiple choice slips in.
+  assert.deepEqual(wantedForPage("teks", { pg: 0, bs: 6, gambar: 0 }, { teks: 3, gambar: 0 }), { pg: 0, bs: 3, gambar: 0, kartu: 0 });
+  assert.deepEqual(wantedForPage("teks", { pg: 0, bs: 0, gambar: 0, kartu: 4 }, { teks: 4, gambar: 0 }), { pg: 0, bs: 0, gambar: 0, kartu: 2 });
   // Enough pictures already: a drawing page gives text questions.
   assert.equal(wantedForPage("gambar", { pg: 3, bs: 0, gambar: 0 }, { teks: 0, gambar: 1 }).pg, 4);
-  assert.deepEqual(wantedForPage("teks", { pg: 0, bs: 0, gambar: 2 }, { teks: 3, gambar: 1 }), { pg: 0, bs: 0, gambar: 0 });
+  assert.deepEqual(wantedForPage("teks", { pg: 0, bs: 0, gambar: 2 }, { teks: 3, gambar: 1 }), { pg: 0, bs: 0, gambar: 0, kartu: 0 });
   assert.deepEqual(wantedFor("campur", 5), { pg: 4, bs: 1, gambar: 0 });
   assert.deepEqual(wantedFor("gambar", 2), { pg: 0, bs: 0, gambar: 2 });
 });
@@ -103,10 +109,26 @@ test("writer and curator: bad questions dropped, the rest scored", async () => {
 });
 
 test("plan keeps pages inside the manual, no duplicates", async () => {
-  const pages = await planPages(fakeAsk(), "1\tCover\n402\tStandard value table", 2454, 5, "semua", true);
-  assert.deepEqual(pages.map((p) => [p.page, p.kind]), [[402, "teks"], [118, "gambar"]]);
-  const noPictures = await planPages(fakeAsk(), "1\tCover\n402\tStandard value table", 2454, 5, "semua", false);
+  const pages = await planPages(fakeAsk(), "1\tCover\n402\tStandard value table", 2454, 5, [], 0.2);
+  assert.deepEqual(pages.map((p) => [p.page, p.kind, p.topic]), [[402, "teks", "standar"], [118, "gambar", "struktur"]]);
+  const noPictures = await planPages(fakeAsk(), "1\tCover\n402\tStandard value table", 2454, 5, [], 0);
   assert.equal(noPictures[1].kind, "teks");
+});
+
+test("plan keeps to the chosen chapters and topics", async () => {
+  let asked = "";
+  const ai = fakeAsk();
+  const spy = async (system, user) => {
+    asked = user;
+    return ai(system, user);
+  };
+  const pages = await planPages(spy, "1\tCover\n402\tStandard value table", 2454, 5, ["standar", "fault"], 0.2, [[400, 500]]);
+  assert.deepEqual(pages.map((p) => [p.page, p.topic]), [[402, "standar"]]);
+  assert.match(asked, /Use only pages 400-500/);
+  assert.match(asked, /\("standar"\).*\("fault"\)/);
+  // A topic the admin did not choose becomes their first one.
+  const one = await planPages(fakeAsk(), "1\tCover", 2454, 5, ["fault"], 0.2);
+  assert.ok(one.every((p) => p.topic === "fault"));
 });
 
 test("a job runs page by page into drafts; passed ones can be approved at once", async () => {
@@ -297,4 +319,64 @@ test("saved drafts do not keep the right answer at A", () => {
   const bs = { type: "bs", prompt: "?", choices: ["Benar", "Salah"], answer: 1 };
   assert.equal(shuffleChoices(bs, () => 0), bs);
   assert.deepEqual(shuffleChoices({ type: "kartu", prompt: "?", choices: [], answer: -1 }).choices, []);
+});
+
+test("a cancelled job stops and keeps what it made", async () => {
+  const db = fresh();
+  const NOW = Date.UTC(2026, 11, 5, 2);
+  const id = await createJob(
+    db,
+    { section: "TRACK", unit: "PC210", manual_id: "PC210/sm", title: "SM", topic: "semua", count: 30, mix: { pg: 100, bs: 0, gambar: 0, kartu: 0 }, pages: [402, 403, 404].map((page) => ({ page, kind: "teks", topic: "standar", text: TABLE })) },
+    "ADM",
+    NOW,
+  );
+  let t = NOW;
+  const ai = fakeAsk();
+  const slow = async (...a) => {
+    t += 40_000;
+    return ai(...a);
+  };
+  await runJobs(db, slow, NOW + 100_000, () => t);
+  const made = (await db.first("SELECT COUNT(*) AS n FROM question WHERE job_id = ?", id)).n;
+  assert.ok(made > 0);
+  assert.equal(await cancelJob(db, id, NOW), true);
+  assert.equal(await runJobs(db, fakeAsk(), Infinity, () => NOW + 3_600_000), 0);
+  const [job] = await listJobs(db);
+  assert.equal(job.status, "batal");
+  assert.equal((await db.first("SELECT COUNT(*) AS n FROM question WHERE job_id = ?", id)).n, made);
+  // Only a waiting or running job can be cancelled.
+  assert.equal(await cancelJob(db, id, NOW), false);
+});
+
+test("a Kartu job makes cards only", async () => {
+  const db = fresh();
+  const NOW = Date.UTC(2026, 11, 5, 2);
+  await createJob(
+    db,
+    { section: "TRACK", unit: "PC210", manual_id: "PC210/sm", title: "SM", topic: "sistem", count: 3, mix: { pg: 0, bs: 0, gambar: 0, kartu: 100 }, pages: [402, 403].map((page) => ({ page, kind: "teks", topic: "sistem", text: TABLE })) },
+    "ADM",
+    NOW,
+  );
+  await runJobs(db, fakeAsk(), Infinity, () => NOW);
+  const drafts = await quiz.listQuestions(db, "draf", null);
+  assert.ok(drafts.length >= 3);
+  assert.ok(drafts.every((q) => q.type === "kartu" && q.answer === -1));
+});
+
+test("Acak opsi gives a draft a new order and keeps its right answer", async () => {
+  const db = fresh();
+  const base = { section: "TRACK", unit: "PC210", topic: "standar", manual_id: "sm", page: 4, explain: "x" };
+  const pg = await quiz.addQuestion(db, { ...base, type: "pg", prompt: "Main relief?", choices: ["37.3 MPa", "28.4 MPa", "3.2 MPa", "31.4 MPa"], answer: 0 }, { status: "draf", source: "ai", by: "ADM" });
+  const before = await db.first("SELECT updated_at FROM question WHERE id = ?", pg);
+  assert.equal(await quiz.shuffleQuestion(db, pg, () => 0), true);
+  const q = await db.first("SELECT choices, answer, updated_at FROM question WHERE id = ?", pg);
+  const choices = JSON.parse(q.choices);
+  assert.notDeepEqual(choices, ["37.3 MPa", "28.4 MPa", "3.2 MPa", "31.4 MPa"]);
+  assert.equal(choices[q.answer], "37.3 MPa");
+  assert.equal(q.updated_at, before.updated_at);
+  // Benar/Salah and published questions keep their order.
+  const bs = await quiz.addQuestion(db, { ...base, type: "bs", prompt: "Main relief 37.3 MPa.", choices: ["Benar", "Salah"], answer: 0 }, { status: "draf", source: "ai", by: "ADM" });
+  assert.equal(await quiz.shuffleQuestion(db, bs), false);
+  const live = await quiz.addQuestion(db, { ...base, type: "pg", prompt: "Swing relief?", choices: ["28.4 MPa", "37.3 MPa"], answer: 0 }, { status: "terbit", source: "admin", by: "ADM" });
+  assert.equal(await quiz.shuffleQuestion(db, live), false);
 });

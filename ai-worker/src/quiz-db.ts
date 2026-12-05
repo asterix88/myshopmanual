@@ -744,6 +744,32 @@ export async function approvePassed(db: Db, ids: string[], by: string, now = Dat
 /// An admin's decision on a question: setujui (publish), ubah (save edits,
 /// stays where it is), tolak (reject a draft), tarik (take a published one
 /// out). Approving or pulling closes its open reports.
+/// "Acak opsi" on a draft: its choices in a new random order, the answer
+/// following the right one. Published questions keep their order (answers
+/// and statistics are stored by position); the app shuffles those itself.
+/// updated_at stays, so the draft does not jump in the admin's list.
+export async function shuffleQuestion(db: Db, id: string, random: () => number = Math.random): Promise<boolean> {
+  const q = await db.first("SELECT type, choices, answer FROM question WHERE id = ? AND status != 'terbit'", id);
+  if (!q || q.type === "bs" || q.type === "kartu") return false;
+  const choices = JSON.parse(String(q.choices)) as string[];
+  if (choices.length < 2) return false;
+  const answer = Number(q.answer);
+  // Never the same order again: the admin expects the button to do something.
+  let order = choices.map((_, i) => i);
+  for (let tries = 0; tries < 10 && order.every((v, i) => v === i); tries++) {
+    for (let i = order.length - 1; i > 0; i--) {
+      const j = Math.floor(random() * (i + 1));
+      [order[i], order[j]] = [order[j], order[i]];
+    }
+  }
+  if (order.every((v, i) => v === i)) order = [...order.slice(1), order[0]];
+  await db.run(
+    "UPDATE question SET choices = ?, answer = ? WHERE id = ?",
+    JSON.stringify(order.map((i) => choices[i])), order.indexOf(answer), id,
+  );
+  return true;
+}
+
 export async function decide(
   db: Db,
   id: string,

@@ -130,7 +130,7 @@ class ProfileScreen extends StatelessWidget {
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(
-                        'Dukungan dipakai untuk biaya server dan nyel AI',
+                        'Dukungan dipakai untuk biaya server dan Nyel AI',
                         style: TextStyle(fontSize: 13, color: AppColors.inkSoft, height: 1.45),
                       ),
                     ),

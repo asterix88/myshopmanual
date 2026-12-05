@@ -20,6 +20,10 @@ class _QuizGenerateSheetState extends State<QuizGenerateSheet> {
   String _topic = 'struktur';
   String _kind = 'pg';
   int _count = 3;
+
+  /// false until the admin picks "Otomatis oleh AI"; first the sheet asks
+  /// Buat manual or Otomatis oleh AI.
+  bool _ai = false;
   bool _busy = false;
   String? _status;
 
@@ -97,8 +101,71 @@ class _QuizGenerateSheetState extends State<QuizGenerateSheet> {
     (kind: 'campur', label: 'Campur', glyph: AppGlyph.typeCampur),
   ];
 
+  /// The first step: Buat manual (the admin writes it) or Otomatis oleh AI.
+  Widget _chooser(BuildContext context) {
+    Widget option(AppGlyph glyph, String title, String subtitle, VoidCallback onTap) => Material(
+          color: AppColors.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: BorderSide(color: AppColors.border),
+          ),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Row(
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(color: AppColors.navySoft, borderRadius: BorderRadius.circular(12)),
+                    child: AppIcon(glyph, size: 24),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                        Text(subtitle, style: TextStyle(fontSize: 12, color: AppColors.muted)),
+                      ],
+                    ),
+                  ),
+                  Icon(Icons.chevron_right, color: AppColors.muted),
+                ],
+              ),
+            ),
+          ),
+        );
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _SheetHeader(title: 'Buat soal quiz', subtitle: '${widget.file.title} · hal. ${widget.page}'),
+            const SizedBox(height: 16),
+            option(AppGlyph.pencil, 'Buat manual', 'Tulis soal dan kunci jawaban sendiri', () {
+              Navigator.of(context).pushReplacement(MaterialPageRoute<void>(
+                builder: (_) => QuizWriteScreen(file: widget.file, page: widget.page, client: widget.client),
+              ));
+            }),
+            const SizedBox(height: 10),
+            option(AppGlyph.nyel, 'Otomatis oleh AI', 'Nyel AI membuat 1–5 soal dari halaman ini', () {
+              setState(() => _ai = true);
+            }),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (!_ai) return _chooser(context);
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
@@ -113,7 +180,7 @@ class _QuizGenerateSheetState extends State<QuizGenerateSheet> {
               for (final (i, k) in _kinds.indexed) ...[
                 if (i > 0) const SizedBox(width: 6),
                 Expanded(
-                  child: _KindTile(
+                  child: QuizKindTile(
                     label: k.label,
                     glyph: k.glyph,
                     isNew: k.kind == 'kartu',
@@ -248,8 +315,8 @@ class _SheetLabel extends StatelessWidget {
 }
 
 /// One question type: its icon over its name; [isNew] adds a "BARU" badge.
-class _KindTile extends StatelessWidget {
-  const _KindTile({required this.label, required this.glyph, required this.selected, required this.onTap, this.isNew = false});
+class QuizKindTile extends StatelessWidget {
+  const QuizKindTile({super.key, required this.label, required this.glyph, required this.selected, required this.onTap, this.isNew = false});
 
   final String label;
   final AppGlyph glyph;

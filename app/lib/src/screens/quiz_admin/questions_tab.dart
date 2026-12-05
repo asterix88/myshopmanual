@@ -63,12 +63,39 @@ class _QuestionsTabState extends State<_QuestionsTab> with AutomaticKeepAliveCli
       await widget.api.decide(q.question.id, action, edit: edit);
       if (!mounted) return;
       final done = switch (action) {
+        'acak' => 'Opsi jawaban diacak',
         'setujui' => 'Soal diterbitkan',
         'tolak' => 'Soal ditolak',
         'tarik' => 'Soal ditarik',
         _ => 'Perubahan disimpan',
       };
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(done)));
+      QuizApi.changed.value++;
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
+  }
+
+  /// "Batalkan" on a running job, after a confirmation.
+  Future<void> _cancel(QuizJob job) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Batalkan pembuatan draf?'),
+        content: Text(job.kept > 0 ? '${job.kept} soal yang sudah jadi tetap disimpan di Draf' : 'Soal yang sudah jadi tetap disimpan di Draf'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Lanjutkan')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Batalkan'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    try {
+      await widget.api.cancelJob(job.id);
       QuizApi.changed.value++;
     } catch (e) {
       if (mounted) showError(context, e);
@@ -203,19 +230,30 @@ class _QuestionsTabState extends State<_QuestionsTab> with AutomaticKeepAliveCli
     final list = _type.isEmpty ? all : all.where((q) => q.question.type == _type).toList();
     final passed = all.where((q) => q.passed).toList();
     final counts = {for (final t in quizTypes.keys) t: all.where((q) => q.question.type == t).length};
-    final jobs = _jobs.where((j) => j.running || DateTime.now().difference(j.createdAt).inHours < 24).take(2);
+    final store = StoreScope.of(context);
+    final hidden = store.quizDismissed.toSet();
+    // Running jobs, and finished ones until closed with X (at most a week).
+    final jobs = _jobs
+        .where((j) => j.running || (!hidden.contains(j.id) && DateTime.now().difference(j.createdAt).inDays < 7))
+        .take(3);
+    final newPassed = passed.where((q) => !hidden.contains(q.question.id)).toList();
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView(
         padding: EdgeInsets.fromLTRB(16, 16, 16, 24 + MediaQuery.paddingOf(context).bottom),
         children: [
-          for (final job in jobs) ...[_JobCard(job: job), const SizedBox(height: 12)],
-          if (_drafts && passed.isNotEmpty) ...[
+          for (final job in jobs) ...[
+            _JobCard(job: job, onCancel: () => _cancel(job), onClose: () => store.dismissQuiz([job.id])),
+            const SizedBox(height: 12),
+          ],
+          // Closed with X: back only when more drafts pass the curator.
+          if (_drafts && newPassed.isNotEmpty) ...[
             _BulkCard(
               passed: passed.length,
               toCheck: all.length - passed.length,
               busy: _bulk,
               onApprove: () => _approveAll(passed),
+              onClose: () => store.dismissQuiz([for (final q in passed) q.question.id]),
             ),
             const SizedBox(height: 12),
           ],
@@ -269,9 +307,11 @@ class _QuestionsTabState extends State<_QuestionsTab> with AutomaticKeepAliveCli
 }
 
 class _JobCard extends StatelessWidget {
-  const _JobCard({required this.job});
+  const _JobCard({required this.job, required this.onCancel, required this.onClose});
 
   final QuizJob job;
+  final VoidCallback onCancel;
+  final VoidCallback onClose;
 
   @override
   Widget build(BuildContext context) {
@@ -279,6 +319,7 @@ class _JobCard extends StatelessWidget {
       'antri' => ('Menunggu giliran', AppColors.muted),
       'jalan' => ('Sedang dibuat', AppColors.navy),
       'gagal' => ('Gagal', AppColors.danger),
+      'batal' => ('Dibatalkan', AppColors.muted),
       _ => ('Selesai', AppColors.green),
     };
     final progress = job.pages == 0 ? 0.0 : job.pagesDone / job.pages;
@@ -296,6 +337,18 @@ class _JobCard extends StatelessWidget {
                 ),
               ),
               Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: color)),
+              if (!job.running)
+                SizedBox(
+                  width: 32,
+                  height: 24,
+                  child: IconButton(
+                    tooltip: 'Tutup',
+                    padding: EdgeInsets.zero,
+                    iconSize: 18,
+                    onPressed: onClose,
+                    icon: Icon(Icons.close, color: AppColors.muted),
+                  ),
+                ),
             ],
           ),
           const SizedBox(height: 2),
@@ -317,9 +370,18 @@ class _JobCard extends StatelessWidget {
                 backgroundColor: AppColors.line,
               ),
             ),
-            const SizedBox(height: 6),
-            Text('Nyel AI tetap berjalan di server',
-                style: TextStyle(fontSize: 12, color: AppColors.muted)),
+            Row(
+              children: [
+                Expanded(
+                  child: Text('Nyel AI tetap berjalan di server', style: TextStyle(fontSize: 12, color: AppColors.muted)),
+                ),
+                TextButton(
+                  style: TextButton.styleFrom(foregroundColor: AppColors.danger, visualDensity: VisualDensity.compact),
+                  onPressed: onCancel,
+                  child: const Text('Batalkan'),
+                ),
+              ],
+            ),
           ],
         ],
       ),
@@ -328,12 +390,19 @@ class _JobCard extends StatelessWidget {
 }
 
 class _BulkCard extends StatelessWidget {
-  const _BulkCard({required this.passed, required this.toCheck, required this.busy, required this.onApprove});
+  const _BulkCard({
+    required this.passed,
+    required this.toCheck,
+    required this.busy,
+    required this.onApprove,
+    required this.onClose,
+  });
 
   final int passed;
   final int toCheck;
   final bool busy;
   final VoidCallback onApprove;
+  final VoidCallback onClose;
 
   @override
   Widget build(BuildContext context) {
@@ -360,6 +429,12 @@ class _BulkCard extends StatelessWidget {
             child: busy
                 ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                 : Text('Setujui $passed'),
+          ),
+          IconButton(
+            tooltip: 'Tutup',
+            visualDensity: VisualDensity.compact,
+            onPressed: busy ? null : onClose,
+            icon: const Icon(Icons.close, size: 18, color: Color(0xCCFFFFFF)),
           ),
         ],
       ),
@@ -552,6 +627,8 @@ class _QuestionCard extends StatelessWidget {
             spacing: 4,
             children: [
               _LinkButton(icon: pictureIcon, label: pictureLabel, onPressed: () => onAction('gambar')),
+              if (item.status != 'terbit' && (q.type == 'pg' || q.type == 'gambar') && q.choices.length > 1)
+                _LinkButton(icon: Icons.shuffle, label: 'Acak opsi', onPressed: () => onAction('acak')),
               if (q.image != null && !q.needsPagePicture)
                 _LinkButton(
                   icon: Icons.delete_outline,
