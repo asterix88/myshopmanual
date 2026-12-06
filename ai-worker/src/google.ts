@@ -20,7 +20,8 @@ export interface Sheets {
   /// Writes each range as if typed into the sheet (formulas and dates are
   /// read the way the sheet reads typing). With [mustBeEmpty], nothing is
   /// written (SheetsError 409) when one of those ranges has a value.
-  write(data: { range: string; values: string[][] }[], mustBeEmpty?: string[]): Promise<void>;
+  /// [mark] ranges get a yellow background (Apps Script robot only).
+  write(data: { range: string; values: string[][] }[], mustBeEmpty?: string[], mark?: string[]): Promise<void>;
 }
 
 export class SheetsError extends Error {
@@ -162,8 +163,8 @@ export function appsScriptSheets(url: string, key: string): Sheets {
         rows.map((row) => row.map((c) => String(c ?? ""))),
       );
     },
-    async write(data, mustBeEmpty) {
-      await call({ op: "write", data, guard: mustBeEmpty ?? [] });
+    async write(data, mustBeEmpty, mark) {
+      await call({ op: "write", data, guard: mustBeEmpty ?? [], mark: mark ?? [] });
     },
   };
 }
