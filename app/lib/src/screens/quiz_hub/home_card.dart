@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
 import '../../quiz.dart';
+import '../../quiz_reminders.dart' show quizDayOf, quizMotivation;
 import '../../theme.dart';
 import '../../widgets/app_icons.dart';
 import '../../widgets/common.dart';
@@ -15,6 +16,7 @@ import '../quiz_admin_screen.dart';
 import '../quiz_hub_screen.dart';
 import '../quiz_screen.dart';
 import '../shell.dart';
+import 'leaderboard_screen.dart';
 
 /// The Quiz card at the top of Home: today's Quiz harian and the streak.
 /// Hidden while there is no login, and for mechanics while no question is
@@ -93,7 +95,10 @@ class _QuizHomeCardState extends State<QuizHomeCard> {
     } else if (home.done) {
       look = FlameLook.done;
       title = 'Streak ${home.streak} hari';
-      sub = Text('Quiz hari ini selesai', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.green));
+      sub = Text(
+        'Quiz hari ini selesai',
+        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.green),
+      );
       cta = 'Lihat';
       onTap = () => _hub(context);
     } else if (home.daily == 'lanjutkan') {
@@ -109,11 +114,14 @@ class _QuizHomeCardState extends State<QuizHomeCard> {
       look = FlameLook.today;
       title = 'Jaga streakmu';
       final h = hoursLeft < 1 ? 'kurang dari 1 jam' : '${hoursLeft.floor()} jam';
-      sub = Text('Berakhir $h lagi', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.amber));
+      sub = Text(
+        'Berakhir $h lagi',
+        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.amber),
+      );
     } else {
       look = home.streak > 0 ? FlameLook.today : FlameLook.off;
       title = home.streak > 0 ? 'Quiz harian' : 'Mulai streak baru';
-      sub = Text('10 soal · sekitar 4 menit', style: muted);
+      sub = Text('10 soal · ${quizMotivation(home.day.isEmpty ? quizDayOf(DateTime.now()) : home.day)}', style: muted);
     }
 
     return Padding(
@@ -121,32 +129,76 @@ class _QuizHomeCardState extends State<QuizHomeCard> {
       child: AppCard(
         onTap: onTap,
         padding: const EdgeInsets.all(14),
-        child: Row(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            StreakRing(streak: home.streak, look: look),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
-                  const SizedBox(height: 2),
-                  if (_offline)
-                    Row(
-                      children: [
-                        AppIcon(AppGlyph.cloudOff, size: 14, color: AppColors.amber),
-                        const SizedBox(width: 4),
-                        Flexible(child: Text('Quiz butuh internet', style: TextStyle(fontSize: 12, color: AppColors.amber))),
-                      ],
-                    )
-                  else
-                    sub,
-                ],
-              ),
+            Row(
+              children: [
+                StreakRing(streak: home.streak, look: look),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                      const SizedBox(height: 2),
+                      if (_offline)
+                        Row(
+                          children: [
+                            AppIcon(AppGlyph.cloudOff, size: 14, color: AppColors.amber),
+                            const SizedBox(width: 4),
+                            Flexible(
+                              child: Text(
+                                'Quiz butuh internet',
+                                style: TextStyle(fontSize: 12, color: AppColors.amber),
+                              ),
+                            ),
+                          ],
+                        )
+                      else
+                        sub,
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  cta,
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.navy),
+                ),
+                Icon(Icons.chevron_right, size: 20, color: AppColors.navy),
+              ],
             ),
-            const SizedBox(width: 8),
-            Text(cta, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.navy)),
-            Icon(Icons.chevron_right, size: 20, color: AppColors.navy),
+            // This week's place, open before today's quiz is done.
+            if (home.questions > 0) ...[
+              const SizedBox(height: 12),
+              Divider(height: 1, color: AppColors.divider),
+              InkWell(
+                onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const LeaderboardScreen())),
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Row(
+                    children: [
+                      const SizedBox(width: 54, child: Center(child: AppIcon(AppGlyph.trophy, size: 20))),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          home.rankWeek > 0
+                              ? 'Peringkat ${home.rankWeek} · ${home.xpWeek} XP'
+                              : 'Belum ada XP minggu ini',
+                          style: TextStyle(fontSize: 13, color: AppColors.inkSoft),
+                        ),
+                      ),
+                      Text(
+                        'Leaderboard',
+                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.navy),
+                      ),
+                      Icon(Icons.chevron_right, size: 20, color: AppColors.navy),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ],
         ),
       ),
@@ -156,7 +208,8 @@ class _QuizHomeCardState extends State<QuizHomeCard> {
   void _play(BuildContext context) =>
       Navigator.of(context).push(MaterialPageRoute(builder: (_) => const QuizPlayScreen()));
 
-  void _hub(BuildContext context) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const QuizHubScreen()));
+  void _hub(BuildContext context) =>
+      Navigator.of(context).push(MaterialPageRoute(builder: (_) => const QuizHubScreen()));
 }
 
 /// "2026-11-06" moved by [days].

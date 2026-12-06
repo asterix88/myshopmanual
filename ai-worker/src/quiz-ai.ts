@@ -172,6 +172,19 @@ function fitType(q: Draft): void {
   }
 }
 
+/// The model nearly always puts the right answer first. Before a question is
+/// saved its choices are put in random order (pg and gambar; bs keeps
+/// Benar/Salah, a kartu has none), and [answer] follows the right one.
+export function shuffleChoices<T extends { type: string; choices: string[]; answer: number }>(q: T, random: () => number = Math.random): T {
+  if (q.type === "bs" || q.type === "kartu" || q.choices.length < 2) return q;
+  const order = q.choices.map((_, i) => i);
+  for (let i = order.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  return { ...q, choices: order.map((i) => q.choices[i]), answer: order.indexOf(q.answer) };
+}
+
 /// What the server can check by itself: numbers in the right answer must be
 /// on the page; for a picture question, its number and the part's name too.
 /// A kartu has no single answer to check; its key points go to the curator.
@@ -282,24 +295,43 @@ Reply with JSON only: {"pages": [{"page": 412, "kind": "teks", "topic": "standar
 export type PlannedPage = { page: number; kind: "teks" | "gambar"; topic: string };
 
 /// Picks [want] pages from the table of contents ([toc]: "page<TAB>title"
-/// lines). [topic] 'semua' leaves the choice of topics to the AI.
-export async function planPages(ask: Ask, toc: string, pages: number, want: number, topic: string, gambar: boolean): Promise<PlannedPage[] | null> {
+/// lines). [topics] empty leaves the choice of topics to the AI. [gambarShare]:
+/// the part of the pages (0..1) that should be drawings. [ranges]: when set,
+/// only pages inside them (the chapters or pages the admin chose).
+export async function planPages(
+  ask: Ask,
+  toc: string,
+  pages: number,
+  want: number,
+  topics: string[],
+  gambarShare: number,
+  ranges: [number, number][] = [],
+): Promise<PlannedPage[] | null> {
+  const names = topics.map((t) => `${TOPIC_NAMES[t] ?? t} ("${t}")`).join(", ");
+  const drawings = gambarShare >= 1
+    ? ', all of them drawing pages (kind "gambar")'
+    : gambarShare > 0
+      ? `, of which about ${Math.max(1, Math.round(want * gambarShare))} drawing pages (kind "gambar")`
+      : ", no drawing pages";
+  const where = ranges.length ? ` Use only pages ${ranges.map(([a, b]) => (a === b ? `${a}` : `${a}-${b}`)).join(", ")}.` : "";
   const reply = await ask(
     PLAN_PROMPT,
-    `The manual has ${pages} pages. Choose ${want} pages${topic === "semua" ? "" : ` about ${TOPIC_NAMES[topic] ?? topic} only (topic "${topic}")`}${gambar ? `, of which about ${Math.max(1, Math.round(want / 4))} drawing pages (kind "gambar")` : ', no drawing pages'}.\n\nTable of contents (page, title):\n${toc.slice(0, 60_000)}`,
+    `The manual has ${pages} pages. Choose ${want} pages${topics.length ? ` about these topics only: ${names}` : ""}${drawings}.${where}\n\nTable of contents (page, title):\n${toc.slice(0, 60_000)}`,
     2000,
   );
   if (!reply || !Array.isArray(reply.pages)) return null;
+  const inside = (page: number) => !ranges.length || ranges.some(([a, b]) => page >= a && page <= b);
   const seen = new Set<number>();
   const out: PlannedPage[] = [];
   for (const p of reply.pages as Record<string, unknown>[]) {
     const page = Math.round(Number(p.page));
-    if (!(page >= 1 && page <= pages) || seen.has(page)) continue;
+    if (!(page >= 1 && page <= pages) || seen.has(page) || !inside(page)) continue;
     seen.add(page);
+    const t = String(p.topic);
     out.push({
       page,
-      kind: p.kind === "gambar" && gambar ? "gambar" : "teks",
-      topic: topic !== "semua" ? topic : TOPIC_NAMES[String(p.topic)] ? String(p.topic) : "struktur",
+      kind: p.kind === "gambar" && gambarShare > 0 ? "gambar" : "teks",
+      topic: topics.length ? (topics.includes(t) ? t : topics[0]) : TOPIC_NAMES[t] ? t : "struktur",
     });
   }
   return out.slice(0, Math.max(want, 1) + 5);

@@ -17,7 +17,9 @@ import 'package:mymanual/src/quiz_reminders.dart';
 import 'package:mymanual/src/screens/chat_screen.dart';
 import 'package:mymanual/src/screens/quiz_admin_screen.dart';
 import 'package:mymanual/src/screens/quiz_crop_screen.dart';
+import 'package:mymanual/src/screens/quiz_hub/leaderboard_screen.dart';
 import 'package:mymanual/src/screens/quiz_hub_screen.dart';
+import 'package:mymanual/src/screens/quiz_job_screen.dart';
 import 'package:mymanual/src/screens/quiz_screen.dart';
 import 'package:mymanual/src/screens/shell.dart';
 import 'package:mymanual/src/search.dart' show pageHeading;
@@ -112,6 +114,56 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
     }
   }
+
+  testWidgets('Home card: this week\'s place opens the Leaderboard before today\'s quiz', (tester) async {
+    final client = MockClient((request) async => request.url.path == '/quiz/leaderboard'
+        ? http.Response(jsonEncode({'period': 'week', 'count': 0, 'rows': [], 'me': null}), 200)
+        : http.Response(jsonEncode(homeJson()), 200));
+    final store = await openStore(tester, client);
+    await tester.pumpWidget(StoreScope(
+      store: store,
+      child: MaterialApp(home: Scaffold(body: QuizHomeCard(client: client))),
+    ));
+    await settle(tester);
+    expect(find.text('Mulai'), findsOneWidget);
+    expect(find.text('Peringkat 2 · 120 XP'), findsOneWidget);
+    await tester.tap(find.text('Leaderboard'));
+    await settle(tester);
+    expect(find.byType(LeaderboardScreen), findsOneWidget);
+    await tester.runAsync(() async => store.dispose());
+  });
+
+  testWidgets('after the daily quiz the streak rolls up and today lights up', (tester) async {
+    final client = MockClient((request) async => http.Response(jsonEncode(homeJson()), 200));
+    final store = await openStore(tester, client);
+    await tester.pumpWidget(StoreScope(
+      store: store,
+      child: MaterialApp(
+        home: QuizSummaryScreen(
+          daily: true,
+          unit: null,
+          questions: const [],
+          first: const {},
+          chosen: const {},
+          result: FinishResult({'score': 8, 'total': 10, 'xp_session': 50, 'streak': 4, 'rank': 2}),
+          offline: false,
+          xpWithoutBonus: 50,
+          minutes: 3,
+          streakBefore: 3,
+          day: '2026-11-06',
+        ),
+      ),
+    ));
+    await tester.pump();
+    expect(find.text('3'), findsOneWidget);
+    await tester.pumpAndSettle(const Duration(milliseconds: 100));
+    expect(find.text('hari streak · pertahankan besok'), findsOneWidget);
+    for (final d in ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min']) {
+      expect(find.text(d), findsOneWidget);
+    }
+    expect(find.text('3'), findsNothing);
+    expect(find.text('4'), findsOneWidget);
+  });
 
   testWidgets('the Home card shows the streak and hides with no questions', (tester) async {
     var questions = 30;
@@ -802,6 +854,10 @@ void main() {
       store: store,
       child: MaterialApp(home: Scaffold(body: QuizGenerateSheet(file: file, page: 12, client: client))),
     ));
+    // First: write it yourself, or let Nyel AI make it.
+    expect(find.text('Buat manual'), findsOneWidget);
+    await tester.tap(find.text('Otomatis oleh AI'));
+    await tester.pump();
     for (final label in ['Pilihan ganda', 'Benar/Salah', 'Gambar', 'Kartu', 'Campur']) {
       expect(find.text(label), findsOneWidget, reason: label);
     }
@@ -919,6 +975,139 @@ void main() {
     await tester.runAsync(() async => store.dispose());
   });
 
+  testWidgets('Buat draf kuis: source, Tipe soal and several topics', (tester) async {
+    final client = MockClient((request) async => http.Response('{}', 200));
+    tester.view.physicalSize = const Size(390, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final store = await openStore(tester, client, admin: true);
+    await tester.pumpWidget(StoreScope(store: store, child: MaterialApp(home: QuizJobScreen(client: client))));
+    await settle(tester);
+    for (final label in ['Semua isi', 'Pilih bab', 'Halaman', 'Campuran', 'Gambar', 'Tanpa gambar', 'Benar/Salah', 'Kartu']) {
+      expect(find.text(label), findsOneWidget, reason: label);
+    }
+    expect(find.text('Pilihan ganda 18 · Benar/Salah 6 · Gambar 6'), findsOneWidget);
+    await tester.tap(find.text('Kartu'));
+    await tester.pump();
+    expect(find.text('Kartu 30'), findsOneWidget);
+    await tester.tap(find.text('Halaman'));
+    await tester.pump();
+    expect(find.widgetWithText(TextField, 'Dari'), findsOneWidget);
+    await tester.tap(find.text('Semua topik'));
+    await settle(tester);
+    await tester.tap(find.text('Torsi'));
+    await tester.tap(find.text('Sistem'));
+    await tester.pump();
+    await tester.tap(find.text('Pakai 2 topik'));
+    await settle(tester);
+    expect(find.text('Torsi'), findsOneWidget);
+    expect(find.text('Sistem'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await tester.runAsync(() async => store.dispose());
+  });
+
+  testWidgets('Buat manual: the admin writes a question and saves it as a draft', (tester) async {
+    final file = Catalog.fromJson(fixtureCatalog()).units.single.files.first;
+    final sent = <Map<String, dynamic>>[];
+    final client = MockClient((request) async {
+      if (request.url.path == '/admin/quiz/add') {
+        sent.add(jsonDecode(request.body) as Map<String, dynamic>);
+        return http.Response('{"ok":true,"id":"m1"}', 200);
+      }
+      return http.Response('{}', 200);
+    });
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final store = await openStore(tester, client, admin: true);
+    await tester.pumpWidget(StoreScope(
+      store: store,
+      child: MaterialApp(home: Scaffold(body: QuizGenerateSheet(file: file, page: 12, client: client))),
+    ));
+    await tester.tap(find.text('Buat manual'));
+    await settle(tester);
+    expect(find.text('Buat soal manual'), findsOneWidget);
+    await tester.enterText(find.widgetWithText(TextField, 'Pertanyaan'), 'Fungsi main relief valve?');
+    await tester.enterText(find.widgetWithText(TextField, 'Pilihan A'), 'Menambah debit');
+    await tester.enterText(find.widgetWithText(TextField, 'Pilihan B'), 'Membatasi tekanan');
+    await tester.tap(find.byTooltip('Jadikan kunci jawaban').at(1));
+    await tester.enterText(find.widgetWithText(TextField, 'Penjelasan'), 'Relief valve membuka saat tekanan melewati setelan.');
+    await tester.tap(find.text('Simpan ke Draf'));
+    await settle(tester);
+    expect(sent, hasLength(1));
+    expect(sent.single['type'], 'pg');
+    expect(sent.single['choices'], ['Menambah debit', 'Membatasi tekanan']);
+    expect(sent.single['answer'], 1);
+    expect(sent.single['page'], 12);
+    expect(sent.single['publish'], false);
+    await tester.pumpWidget(const SizedBox());
+    await tester.runAsync(() async => store.dispose());
+  });
+
+  testWidgets('Kelola soal: Batalkan a running job, X closes a finished one and the lolos kurator notice, Acak opsi', (tester) async {
+    final posts = <String>[];
+    Map<String, dynamic> job(String id, String status) => {
+          'id': id,
+          'unit': 'TEST1-1',
+          'title': 'SM $id',
+          'count': 10,
+          'status': status,
+          'pages': 10,
+          'pages_done': status == 'jalan' ? 3 : 10,
+          'passed': 4,
+          'flagged': 1,
+          'dropped': 2,
+          'created_at': DateTime.now().millisecondsSinceEpoch,
+        };
+    final client = MockClient((request) async {
+      final body = request.body.isEmpty ? <String, dynamic>{} : jsonDecode(request.body) as Map<String, dynamic>;
+      posts.add('${request.url.path}${body['action'] == null ? '' : ' ${body['action']}'}');
+      return switch (request.url.path) {
+        '/admin/quiz/questions' => http.Response(
+            jsonEncode({
+              'questions': body['status'] == 'draf'
+                  ? [
+                      {...question('a1'), 'section': 'TRACK', 'status': 'draf', 'source': 'ai', 'reports': 0, 'answered': 0, 'passed': true},
+                    ]
+                  : [],
+            }),
+            200),
+        '/admin/quiz/jobs' => http.Response(jsonEncode({'jobs': [job('j1', 'jalan'), job('j2', 'selesai')]}), 200),
+        _ => http.Response(jsonEncode({'ok': true, 'reports': []}), 200),
+      };
+    });
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final store = await openStore(tester, client, admin: true);
+    await tester.pumpWidget(StoreScope(store: store, child: MaterialApp(home: QuizAdminScreen(client: client))));
+    await settle(tester);
+    expect(find.textContaining('SM j2'), findsOneWidget);
+    expect(find.text('1 soal lolos kurator'), findsOneWidget);
+
+    await tester.tap(find.text('Batalkan'));
+    await settle(tester);
+    expect(find.text('Batalkan pembuatan draf?'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Batalkan'));
+    await settle(tester);
+    expect(posts, contains('/admin/quiz/job/j1/batal'));
+
+    // X on the finished job and on the notice: gone, and remembered.
+    await tester.tap(find.byTooltip('Tutup').first);
+    await settle(tester);
+    expect(find.textContaining('SM j2'), findsNothing);
+    await tester.tap(find.byTooltip('Tutup'));
+    await settle(tester);
+    expect(find.text('1 soal lolos kurator'), findsNothing);
+    expect(store.quizDismissed, containsAll(['j2', 'a1']));
+
+    await tester.tap(find.text('Acak opsi'));
+    await settle(tester);
+    expect(posts, contains('/admin/quiz/question/a1 acak'));
+    await tester.pumpWidget(const SizedBox());
+    await tester.runAsync(() async => store.dispose());
+  });
+
   group('quiz reminders', () {
     QuizHome h({String daily = 'belum', int streak = 3, int questions = 30}) =>
         QuizHome(homeJson(daily: daily, streak: streak, questions: questions));
@@ -927,21 +1116,22 @@ void main() {
     test('not done yet: today 07.00 with the streak, 20.00 warning, then each day at 07.00', () {
       final plan = planReminders(morning, const ReminderSettings(), h());
       expect(plan.first.at, DateTime(2026, 11, 6, 7));
-      expect(plan.first.body, '10 soal, sekitar 4 menit. Streak 3 hari.');
+      expect(plan.first.body, '${quizMotivation('2026-11-06')} · Streak 3 hari');
       final warnings = plan.where((r) => r.title.startsWith('Streak')).toList();
       expect(warnings.single.at, DateTime(2026, 11, 6, 20));
       expect(warnings.single.title, 'Streak 3 hari belum aman');
       final daily = plan.where((r) => r.title == 'Quiz harian menunggu').toList();
       expect(daily.length, 7);
       // Tomorrow the streak is only safe if today's quiz gets done.
-      expect(daily[1].body, '10 soal, sekitar 4 menit.');
+      expect(daily[1].body, quizMotivation('2026-11-07'));
+      expect(quizMotivation('2026-11-07'), isNot(quizMotivation('2026-11-06')));
     });
 
     test('done today: nothing today, tomorrow keeps the streak', () {
       final plan = planReminders(DateTime(2026, 11, 6, 9), const ReminderSettings(), h(daily: 'selesai'));
       expect(plan.every((r) => r.at.isAfter(DateTime(2026, 11, 7, 4))), isTrue);
       expect(plan.first.at, DateTime(2026, 11, 7, 7));
-      expect(plan.first.body, endsWith('Streak 3 hari.'));
+      expect(plan.first.body, endsWith(' · Streak 3 hari'));
       expect(plan.where((r) => r.title.startsWith('Streak')).single.at, DateTime(2026, 11, 7, 20));
     });
 
@@ -981,5 +1171,28 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       await tester.runAsync(() async => store.dispose());
     });
+  });
+
+  test('a set shows the choices in its own order, answers go back in the server order', () {
+    final q = QuizQuestion(question('q1'));
+    final positions = <int>{};
+    for (var n = 0; n < 40; n++) {
+      final s = q.shuffled('set$n');
+      expect(s.answerText, 'Membatasi tekanan');
+      expect(s.choices.toSet(), q.choices.toSet());
+      expect(s.serverChoice(s.answer), 0);
+      for (var i = 0; i < 4; i++) {
+        expect(s.choices[i], q.choices[s.serverChoice(i)]);
+        expect(s.shownChoice(s.serverChoice(i)), i);
+      }
+      positions.add(s.answer);
+    }
+    expect(positions, {0, 1, 2, 3});
+    // A set continued shows the same order.
+    expect(q.shuffled('set1').choices, q.shuffled('set1').choices);
+    // Benar/Salah and kartu stay as they are.
+    final bs = QuizQuestion({...question('b1'), 'type': 'bs', 'choices': ['Benar', 'Salah'], 'answer': 1});
+    expect(identical(bs.shuffled('x'), bs), isTrue);
+    expect(QuizSession({'id': 's1', 'questions': [question('q1')]}).questions.single.answerText, 'Membatasi tekanan');
   });
 }

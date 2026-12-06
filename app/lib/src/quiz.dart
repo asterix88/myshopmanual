@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' show Random;
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -180,21 +181,24 @@ class QuizApi {
   }
 
   /// "Buat draf kuis" step 1: Nyel AI picks pages from the table of contents.
+  /// [topics] empty = all topics; [ranges] empty = the whole manual.
   Future<List<PlannedPage>> plan({
     required String unit,
-    required String topic,
+    required List<String> topics,
     required String toc,
     required int pages,
     required int count,
     required QuizMix mix,
+    List<(int, int)> ranges = const [],
   }) async {
     final data = await _call('/admin/quiz/plan', {
       'unit': unit,
-      'topic': topic,
+      'topics': topics,
       'toc': toc,
       'pages': pages,
       'count': count,
       'mix': mix.toJson(),
+      if (ranges.isNotEmpty) 'ranges': [for (final (a, b) in ranges) [a, b]],
     });
     return [for (final p in data['pages'] as List) PlannedPage(p as Map<String, dynamic>)];
   }
@@ -206,7 +210,7 @@ class QuizApi {
     required String unit,
     required String manualId,
     required String title,
-    required String topic,
+    required List<String> topics,
     required int count,
     required QuizMix mix,
     required List<Map<String, dynamic>> pages,
@@ -216,11 +220,20 @@ class QuizApi {
       'unit': unit,
       'manual_id': manualId,
       'title': title,
-      'topic': topic,
+      'topics': topics,
       'count': count,
       'mix': mix.toJson(),
       'pages': pages,
     });
+    return data['id'] as String;
+  }
+
+  /// Stops a "Buat draf kuis" run; the questions it made stay in Draf.
+  Future<void> cancelJob(String id) => _call('/admin/quiz/job/${Uri.encodeComponent(id)}/batal', {});
+
+  /// An admin's own question ("Buat manual"), as a draft or published.
+  Future<String> addQuestion(Map<String, dynamic> question, {bool publish = false}) async {
+    final data = await _call('/admin/quiz/add', {...question, 'publish': publish});
     return data['id'] as String;
   }
 
@@ -418,7 +431,43 @@ class QuizQuestion {
         image = j['image'] as String?,
         imageEdit = j['image_edit'],
         review = j['review'] == true,
-        level = (j['level'] as num?)?.toInt();
+        level = (j['level'] as num?)?.toInt(),
+        order = null;
+
+  QuizQuestion._shown(QuizQuestion q, List<int> this.order)
+      : id = q.id,
+        unit = q.unit,
+        topic = q.topic,
+        type = q.type,
+        prompt = q.prompt,
+        choices = [for (final i in order) q.choices[i]],
+        answer = order.indexOf(q.answer),
+        explain = q.explain,
+        manualId = q.manualId,
+        page = q.page,
+        image = q.image,
+        imageEdit = q.imageEdit,
+        review = q.review,
+        level = q.level;
+
+  /// The choices in an order of their own for [seed] (the set's id), so the
+  /// right answer is not always in the same place and a set continued shows
+  /// the same order. Benar/Salah and kartu stay as they are.
+  QuizQuestion shuffled(String seed) {
+    if (type == 'bs' || isCard || choices.length < 2 || order != null) return this;
+    final shown = [for (var i = 0; i < choices.length; i++) i]..shuffle(Random(_fnv('$seed/$id')));
+    return QuizQuestion._shown(this, shown);
+  }
+
+  /// Shown position -> position on the server; null when not shuffled.
+  final List<int>? order;
+
+  /// The server's index of the choice shown at [shown] (answers are sent and
+  /// graded in the server's order).
+  int serverChoice(int shown) => order == null || shown < 0 || shown >= order!.length ? shown : order![shown];
+
+  /// Where the server's choice [server] is shown.
+  int shownChoice(int server) => order == null ? server : order!.indexOf(server);
 
   final String id;
   final String? unit;
@@ -480,7 +529,9 @@ class QuizSession {
   QuizSession(Map<String, dynamic> j)
       : id = j['id'] as String,
         unit = j['unit'] as String?,
-        questions = [for (final q in j['questions'] as List) QuizQuestion(q as Map<String, dynamic>)],
+        questions = [
+          for (final q in j['questions'] as List) QuizQuestion(q as Map<String, dynamic>).shuffled(j['id'] as String),
+        ],
         answered = {
           for (final a in j['answered'] as List? ?? const [])
             (a as Map)['question_id'] as String: (chosen: _int(a['chosen']), correct: a['correct'] == true),
@@ -490,8 +541,18 @@ class QuizSession {
   final String? unit;
   final List<QuizQuestion> questions;
 
-  /// First answers already sent (a set continued after leaving it).
+  /// First answers already sent (a set continued after leaving it), with
+  /// [chosen] in the server's order.
   final Map<String, ({int chosen, bool correct})> answered;
+}
+
+/// FNV-1a: the same number for the same text on every run.
+int _fnv(String s) {
+  var h = 0x811c9dc5;
+  for (final c in s.codeUnits) {
+    h = ((h ^ c) * 0x01000193) & 0xffffffff;
+  }
+  return h;
 }
 
 class QuizAnswer {
@@ -644,21 +705,33 @@ class GenerateResult {
 
 /// The share of each question type in "Buat draf kuis", in percent.
 class QuizMix {
-  const QuizMix({this.pg = 60, this.bs = 20, this.gambar = 20});
+  const QuizMix({this.pg = 60, this.bs = 20, this.gambar = 20, this.kartu = 0});
 
   final int pg;
   final int bs;
   final int gambar;
+  final int kartu;
 
-  Map<String, int> toJson() => {'pg': pg, 'bs': bs, 'gambar': gambar};
+  Map<String, int> toJson() => {'pg': pg, 'bs': bs, 'gambar': gambar, 'kartu': kartu};
 
   /// How many of [count] questions are of each type (like the server).
-  ({int pg, int bs, int gambar}) split(int count) {
+  ({int pg, int bs, int gambar, int kartu}) split(int count) {
     final g = (count * gambar / 100).round();
     final b = (count * bs / 100).round();
-    return (pg: count - g - b < 0 ? 0 : count - g - b, bs: b, gambar: g);
+    final k = (count * kartu / 100).round();
+    final p = count - g - b - k;
+    return (pg: p < 0 ? 0 : p, bs: b, gambar: g, kartu: k);
   }
 }
+
+/// "Tipe soal" of Buat draf kuis: what kinds of questions a run makes.
+const quizJobTypes = [
+  (key: 'campuran', label: 'Campuran', mix: QuizMix()),
+  (key: 'gambar', label: 'Gambar', mix: QuizMix(pg: 0, bs: 0, gambar: 100)),
+  (key: 'tanpa', label: 'Tanpa gambar', mix: QuizMix(pg: 80, bs: 20, gambar: 0)),
+  (key: 'bs', label: 'Benar/Salah', mix: QuizMix(pg: 0, bs: 100, gambar: 0)),
+  (key: 'kartu', label: 'Kartu', mix: QuizMix(pg: 0, bs: 0, gambar: 0, kartu: 100)),
+];
 
 class PlannedPage {
   PlannedPage(Map<String, dynamic> j)
@@ -691,7 +764,7 @@ class QuizJob {
   final String title;
   final int count;
 
-  /// antri, jalan, selesai or gagal.
+  /// antri, jalan, selesai, gagal or batal.
   final String status;
   final int pages;
   final int pagesDone;

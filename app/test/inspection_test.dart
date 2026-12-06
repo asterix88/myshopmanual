@@ -189,9 +189,9 @@ void main() {
     await tester.pumpWidget(MyManualApp(store: store));
     await tester.pumpAndSettle();
 
-    await tester.ensureVisible(find.text('Daily Inspection'));
+    await tester.ensureVisible(find.text('DIM'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Daily Inspection'));
+    await tester.tap(find.text('DIM'));
     Future<void> settle(Finder f) async {
       for (var i = 0; i < 30 && f.evaluate().isEmpty; i++) {
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
@@ -224,6 +224,21 @@ void main() {
     expect(find.text('PIN BUCKET AUS'), findsNothing);
     expect(find.text('HOSE RETURN FUEL LEAKING'), findsOneWidget);
     await tester.tap(find.text('Hapus filter'));
+    await tester.pumpAndSettle();
+
+    // A finding opened from a typed search: closing it leaves the keyboard down.
+    final search = find.byKey(const Key('inspection-search'));
+    bool searchFocused() =>
+        tester.widget<EditableText>(find.descendant(of: search, matching: find.byType(EditableText))).focusNode.hasFocus;
+    await tester.enterText(search, 'e5138');
+    await tester.pumpAndSettle();
+    expect(searchFocused(), isTrue);
+    await tester.tap(find.text('SEAL CYLINDER BOCOR'));
+    await tester.pumpAndSettle();
+    Navigator.of(tester.element(find.text('Inspector'))).pop();
+    await tester.pumpAndSettle();
+    expect(searchFocused(), isFalse);
+    await tester.enterText(search, '');
     await tester.pumpAndSettle();
 
     // Close a finding.

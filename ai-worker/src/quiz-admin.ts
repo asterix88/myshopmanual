@@ -4,8 +4,9 @@
 //
 //   POST /admin/quiz/generate           {section, unit, topic, manual_id, page, text, count, kind}
 //                                       one page -> drafts (kind: campur | pg | bs | gambar | kartu)
-//   POST /admin/quiz/plan               {unit, topic, toc, pages, count, mix} -> pages to use
-//   POST /admin/quiz/job                {section, unit, manual_id, title, topic, count, mix, pages}
+//   POST /admin/quiz/plan               {unit, topics, toc, pages, count, mix, ranges?} -> pages to use
+//   POST /admin/quiz/job                {section, unit, manual_id, title, topics, count, mix, pages}
+//   POST /admin/quiz/job/<id>/batal     stops a job; questions already made stay
 //                                       -> a "Buat draf kuis" job, run by the cron (quiz-jobs.ts)
 //   POST /admin/quiz/jobs               recent jobs with their progress
 //   POST /admin/quiz/approve            {ids} -> publishes those that passed the curator
@@ -14,7 +15,7 @@
 //   PUT  /admin/quiz/image-edit/<id>    {edit}: the editor's data for that picture
 //   POST /admin/quiz/questions          {status, unit?} -> list (draf, terbit, ditarik, ...)
 //   POST /admin/quiz/add                an admin's own question {..., publish?}
-//   POST /admin/quiz/question/<id>      {action: setujui|ubah|tolak|tarik, question?}
+//   POST /admin/quiz/question/<id>      {action: setujui|ubah|tolak|tarik|acak, question?}
 //   POST /admin/quiz/reports            open "Soal salah" reports
 //   POST /admin/quiz/leaderboard/hide   {nrp, hidden}
 //
@@ -23,9 +24,9 @@
 // on that page and writes what it found in check_note.
 
 import { requireQuizAdmin } from "./auth";
-import { askWith, curate, isRepeat, planPages, selfCheck, wantedFor, writeQuestions, MAX_PAGE_TEXT } from "./quiz-ai.ts";
+import { askWith, curate, isRepeat, planPages, selfCheck, shuffleChoices, wantedFor, writeQuestions, MAX_PAGE_TEXT } from "./quiz-ai.ts";
 import * as quiz from "./quiz-db.ts";
-import { createJob, listJobs, mixFrom, MAX_JOB_PAGES, MAX_JOB_QUESTIONS, PASS_SCORE, targets, type JobPage } from "./quiz-jobs.ts";
+import { cancelJob, createJob, listJobs, mixFrom, MAX_JOB_PAGES, MAX_JOB_QUESTIONS, PASS_SCORE, type JobPage } from "./quiz-jobs.ts";
 import { questionProblem, STATUSES, TOPICS, type QuestionInput } from "./quiz-rules.ts";
 import { json, readBody, type QuizEnv } from "./quiz.ts";
 
@@ -81,7 +82,7 @@ async function generate(env: QuizEnv, b: Record<string, unknown>, by: string): P
   const saved: { id: string; type: string; callout: string | null }[] = [];
   for (const q of reviewed.kept) {
     const check = selfCheck(q, text);
-    const id = await quiz.addQuestion(db, q, {
+    const id = await quiz.addQuestion(db, shuffleChoices(q), {
       status: "draf",
       source: "ai",
       by,
@@ -106,19 +107,39 @@ async function generate(env: QuizEnv, b: Record<string, unknown>, by: string): P
   });
 }
 
+/// The topics the admin chose ([] = all). Takes the old single "topic" too.
+function topicsFrom(b: Record<string, unknown>): string[] {
+  const raw = Array.isArray(b.topics) ? b.topics.map(String) : [String(b.topic ?? "")];
+  return [...new Set(raw.filter((t) => TOPICS.includes(t)))];
+}
+
+/// Page ranges [[from, to], ...] the admin chose; [] = the whole manual.
+function rangesFrom(raw: unknown, pages: number): [number, number][] {
+  if (!Array.isArray(raw)) return [];
+  const out: [number, number][] = [];
+  for (const r of raw.slice(0, 50)) {
+    if (!Array.isArray(r)) continue;
+    const a = Math.max(1, Math.round(Number(r[0])));
+    const b = Math.min(pages, Math.round(Number(r[1])));
+    if (a >= 1 && b >= a) out.push([a, b]);
+  }
+  return out;
+}
+
 /// "Buat draf kuis", step 1: pages to use, chosen from the table of contents.
 async function plan(env: QuizEnv, b: Record<string, unknown>): Promise<Response> {
   const toc = String(b.toc ?? "");
   const pages = Math.round(Number(b.pages) || 0);
   const count = Math.max(1, Math.min(MAX_JOB_QUESTIONS, Math.round(Number(b.count) || 20)));
-  const topic = TOPICS.includes(String(b.topic)) ? String(b.topic) : "semua";
+  const topics = topicsFrom(b);
+  const ranges = rangesFrom(b.ranges, pages);
   if (toc.trim().length < 20 || pages < 1) {
     return json({ error: "bad_request", message: "File ini tidak punya bookmark, halaman tidak bisa dipilih otomatis" }, 400);
   }
   const mix = mixFrom(b.mix);
   // About 2-3 kept questions per page; a few spare pages for the curator.
   const want = Math.min(MAX_JOB_PAGES, Math.ceil(count / 2.5) + 3);
-  const chosen = await planPages(askWith(env), toc, pages, want, topic, targets(count, mix, true).gambar > 0);
+  const chosen = await planPages(askWith(env), toc, pages, want, topics, mix.gambar / 100, ranges);
   if (!chosen) return json({ error: "upstream", message: "Nyel AI belum bisa memilih halaman sekarang. Coba lagi nanti." }, 502);
   if (!chosen.length) return json({ error: "empty", message: "Nyel AI tidak menemukan halaman yang cocok di daftar isi file ini." }, 404);
   return json({ pages: chosen });
@@ -145,7 +166,7 @@ async function startJob(env: QuizEnv, b: Record<string, unknown>, by: string): P
       unit: String(b.unit ?? "").trim() || null,
       manual_id: manualId,
       title: String(b.title ?? manualId).slice(0, 120),
-      topic: TOPICS.includes(String(b.topic)) ? String(b.topic) : "semua",
+      topic: topicsFrom(b).join(",") || "semua",
       count: Number(b.count) || 20,
       mix: mixFrom(b.mix),
       pages: usable,
@@ -204,6 +225,10 @@ export async function handleQuizAdmin(request: Request, env: QuizEnv, path: stri
   if (path === "/admin/quiz/plan") return plan(env, b);
   if (path === "/admin/quiz/job") return startJob(env, b, by);
   if (path === "/admin/quiz/jobs") return json({ jobs: await listJobs(db) });
+  if (path.startsWith("/admin/quiz/job/") && path.endsWith("/batal")) {
+    const id = decodeURIComponent(path.slice("/admin/quiz/job/".length, -"/batal".length));
+    return (await cancelJob(db, id)) ? json({ ok: true }) : json({ error: "not_found", message: "Proses sudah selesai." }, 404);
+  }
   if (path === "/admin/quiz/approve") {
     const ids = Array.isArray(b.ids) ? b.ids.map(String) : [];
     return json({ ok: true, ...(await quiz.approvePassed(db, ids, by)) });
@@ -223,6 +248,10 @@ export async function handleQuizAdmin(request: Request, env: QuizEnv, path: stri
   if (path.startsWith("/admin/quiz/question/")) {
     const id = decodeURIComponent(path.slice("/admin/quiz/question/".length));
     const action = String(b.action ?? "");
+    if (action === "acak") {
+      const ok = await quiz.shuffleQuestion(db, id);
+      return ok ? json({ ok: true }) : json({ error: "not_found", message: "Soal tidak bisa diacak." }, 404);
+    }
     if (!["setujui", "ubah", "tolak", "tarik"].includes(action)) return json({ error: "bad_request" }, 400);
     let edit = null;
     if (b.question && typeof b.question === "object") {
