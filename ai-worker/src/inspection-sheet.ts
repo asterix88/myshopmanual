@@ -243,7 +243,12 @@ export async function addFindings(ctx: Ctx, b: NewFindings): Promise<{ rows: num
     });
     data.push({ range: `${tab}!T3`, values: [[wibStamp(ctx.now)]] });
     try {
-      await ctx.sheets.write(data, [`${tab}!F${start}:F${end}`, `${tab}!J${start}:J${end}`]);
+      await ctx.sheets.write(
+        data,
+        [`${tab}!F${start}:F${end}`, `${tab}!J${start}:J${end}`],
+        // The new rows in yellow, so the admin sees what came from the app.
+        [`${tab}!B${start}:Q${end}`],
+      );
       return { rows };
     } catch (e) {
       if (!(e instanceof SheetsError && e.status === 409) || attempt >= 2) throw e;

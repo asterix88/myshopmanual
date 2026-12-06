@@ -14,12 +14,14 @@
  * (ai-worker/src/google.ts) sends:
  *   {key, op: "read",  ranges: ["'TAB'!B5:Q3000", ...]}
  *     -> {values: [rows of each range, as the sheet shows them]}
- *   {key, op: "write", data: [{range, values}], guard: [ranges]}
+ *   {key, op: "write", data: [{range, values}], guard: [ranges], mark: [ranges]}
  *     -> {ok: true}; values are entered as if typed (formulas, dates);
- *        nothing is written ({error: "taken"}) when a guard range has a value.
+ *        nothing is written ({error: "taken"}) when a guard range has a value;
+ *        mark ranges get a yellow background (new findings from the app).
  */
 const KEY = 'GANTI_DENGAN_KODE_RAHASIA';
 const SHEET_ID = '1fm-KQv-b1ZKV08oT45LJ-GxEL6meSieANMF-Bf-Tw-E';
+const MARK_COLOR = '#FFFF00';
 
 function doPost(e) {
   let req;
@@ -50,6 +52,9 @@ function doPost(e) {
         });
         if (taken) return out_({ error: 'taken', message: 'Baris sudah terisi.' });
         (req.data || []).forEach(function (d) { range_(ss, d.range, true).setValues(d.values); });
+        // New findings from the app: the whole row in yellow, so the admin
+        // sees which rows came from MyManual.
+        (req.mark || []).forEach(function (r) { range_(ss, r, true).setBackground(MARK_COLOR); });
         SpreadsheetApp.flush();
       } finally {
         lock.releaseLock();
@@ -67,7 +72,7 @@ function doPost(e) {
 // Opening the Web App link in a browser shows which script version runs and
 // whether KEY was filled in (its length only, never the code itself).
 function doGet() {
-  return out_({ ok: true, sheet: SpreadsheetApp.openById(SHEET_ID).getName(), script: 2, keyReady: keyReady_(), keyLength: KEY.trim().length });
+  return out_({ ok: true, sheet: SpreadsheetApp.openById(SHEET_ID).getName(), script: 3, keyReady: keyReady_(), keyLength: KEY.trim().length });
 }
 
 /// "'TAB'!B5:Q3000" in tab TAB. Rows past the end of the tab are left out
