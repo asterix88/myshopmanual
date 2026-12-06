@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show ScrollDirection;
 
 import '../quiz_reminders.dart';
 import '../store.dart';
@@ -41,9 +40,6 @@ class _HomeShellState extends State<HomeShell> {
   int _tab = 0;
   int _aiAsks = 0;
 
-  /// The bottom bar slides away while the page is scrolled down and comes
-  /// back on scrolling up, at the top of the page, or on a tab change.
-  bool _barHidden = false;
   final _pages = PageController();
 
   static const chatTab = 2;
@@ -71,29 +67,8 @@ class _HomeShellState extends State<HomeShell> {
 
   void _select(int tab) {
     if (tab == _tab) return;
-    setState(() {
-      _tab = tab;
-      _barHidden = false;
-    });
+    setState(() => _tab = tab);
     _pages.animateToPage(tab, duration: const Duration(milliseconds: 320), curve: Curves.easeOutCubic);
-  }
-
-  /// Vertical scrolling on a page hides or shows the bottom bar.
-  bool _onPageScroll(ScrollNotification n) {
-    if (n.metrics.axis == Axis.vertical) _onVerticalScroll(n);
-    return false;
-  }
-
-  void _onVerticalScroll(ScrollNotification n) {
-    // The chat keeps its bar: its input field sits right above it.
-    if (_tab == chatTab) return;
-    bool? hide;
-    if (n is UserScrollNotification) {
-      if (n.direction == ScrollDirection.reverse) hide = true;
-      if (n.direction == ScrollDirection.forward) hide = false;
-    }
-    if (n is ScrollUpdateNotification && n.metrics.pixels <= n.metrics.minScrollExtent) hide = false;
-    if (hide != null && hide != _barHidden) setState(() => _barHidden = hide!);
   }
 
   @override
@@ -126,34 +101,27 @@ class _HomeShellState extends State<HomeShell> {
         // last rows clear of it with MediaQuery's bottom padding.
         extendBody: true,
         // Tabs change only from the bar; no sideways swipe between them.
-        body: NotificationListener<ScrollNotification>(
-          onNotification: _onPageScroll,
-          child: PageView(
-            controller: _pages,
-            physics: const NeverScrollableScrollPhysics(),
-            onPageChanged: (i) => setState(() {
-              _tab = i;
-              _barHidden = false;
-            }),
-            children: [
-              for (final (i, page) in pages.indexed)
-                // Each tab keeps its scroll position and typed search; only
-                // the shown one runs its animations.
-                _KeepAlive(
-                  // A tab off screen holds no focus: its search box must not
-                  // take the keyboard back when a page or menu closes.
-                  child: ExcludeFocus(
-                    excluding: i != _tab,
-                    child: TickerMode(enabled: i == _tab, child: page),
-                  ),
+        // The bar stays on every tab, also while a page scrolls.
+        body: PageView(
+          controller: _pages,
+          physics: const NeverScrollableScrollPhysics(),
+          onPageChanged: (i) => setState(() => _tab = i),
+          children: [
+            for (final (i, page) in pages.indexed)
+              // Each tab keeps its scroll position and typed search; only
+              // the shown one runs its animations.
+              _KeepAlive(
+                // A tab off screen holds no focus: its search box must not
+                // take the keyboard back when a page or menu closes.
+                child: ExcludeFocus(
+                  excluding: i != _tab,
+                  child: TickerMode(enabled: i == _tab, child: page),
                 ),
-            ],
-          ),
+              ),
+          ],
         ),
-        bottomNavigationBar: AnimatedSlide(
-          offset: _barHidden ? const Offset(0, 1) : Offset.zero,
-          duration: const Duration(milliseconds: 220),
-          curve: Curves.easeOutCubic,
+        // The bar has a fixed height: its labels keep one size on every phone.
+        bottomNavigationBar: MediaQuery.withNoTextScaling(
           child: _NavBar(pages: _pages, current: _tab, onSelect: _select),
         ),
       ),

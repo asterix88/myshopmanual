@@ -150,7 +150,7 @@ class _QuizHomeCardState extends State<QuizHomeCard> {
                             const SizedBox(width: 4),
                             Flexible(
                               child: Text(
-                                'Quiz butuh internet',
+                                'Perlu koneksi internet',
                                 style: TextStyle(fontSize: 12, color: AppColors.amber),
                               ),
                             ),
@@ -181,18 +181,21 @@ class _QuizHomeCardState extends State<QuizHomeCard> {
                     children: [
                       const SizedBox(width: 54, child: Center(child: AppIcon(AppGlyph.trophy, size: 20))),
                       const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          home.rankWeek > 0
-                              ? 'Peringkat ${home.rankWeek} · ${home.xpWeek} XP'
-                              : 'Belum ada XP minggu ini',
-                          style: TextStyle(fontSize: 13, color: AppColors.inkSoft),
-                        ),
-                      ),
                       Text(
                         'Leaderboard',
-                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.navy),
+                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.ink),
                       ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          home.rankWeek > 0 ? 'Peringkat ${home.rankWeek} · ${home.xpWeek} XP' : 'Belum ada XP',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.end,
+                          style: TextStyle(fontSize: 12, color: AppColors.muted),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
                       Icon(Icons.chevron_right, size: 20, color: AppColors.navy),
                     ],
                   ),

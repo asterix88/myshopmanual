@@ -112,8 +112,7 @@ class HomeScreen extends StatelessWidget {
                             const QuizHomeCard(),
                             _MachineFolders(store: store),
                             const SizedBox(height: 20),
-                            const _HomeLabel('Fitur lainnya'),
-                            const _Tools(),
+                            ..._toolSections(),
                           ],
                         ),
                       ),
@@ -790,7 +789,7 @@ class _FolderCard extends StatelessWidget {
                         ),
                       ),
                     ),
-                    Padding(padding: const EdgeInsets.only(bottom: 10), child: MachineIcon(machine, width: 124)),
+                    Padding(padding: const EdgeInsets.only(bottom: 8), child: MachineIcon(machine, width: 124)),
                   ],
                 ),
               ),
@@ -840,59 +839,65 @@ class _FolderCard extends StatelessWidget {
   }
 }
 
-/// Fitur lainnya: the tools beside the manuals, icon on top, name below.
-/// Up to three sit in one row; four make two rows of two.
-class _Tools extends StatelessWidget {
-  const _Tools();
+/// Monitoring (Cetok Online, DIM, Daily Check), then Fitur lainnya
+/// (Konversi satuan), each a row of small cards.
+List<Widget> _toolSections() => const [
+      _HomeLabel('Monitoring'),
+      _TileRow(convert: false),
+      SizedBox(height: 20),
+      _HomeLabel('Fitur lainnya'),
+      _TileRow(convert: true),
+    ];
+
+/// Small tool cards in one row of three, icon on top, name below.
+class _TileRow extends StatelessWidget {
+  const _TileRow({required this.convert});
+
+  final bool convert;
 
   @override
   Widget build(BuildContext context) {
     final tiles = <Widget>[
-      _ToolTile(
-        key: const Key('tool-convert'),
-        icon: const ToolIcon.gauge(),
-        title: 'Konversi satuan',
-        onTap: () => openConvert(context),
-      ),
-      _ToolTile(
-        key: const Key('tool-cetok'),
-        icon: const ToolIcon.box(),
-        title: 'Cetok Online',
-        onTap: () => openCetok(context),
-      ),
-      if (StoreScope.of(context).seesInspection)
+      if (convert)
         _ToolTile(
-          key: const Key('tool-inspection'),
-          icon: const ToolIcon.clipboard(),
-          title: 'DIM',
-          onTap: () => openInspection(context),
+          key: const Key('tool-convert'),
+          icon: const ToolIcon.gauge(),
+          title: 'Konversi satuan',
+          onTap: () => openConvert(context),
+        )
+      else ...[
+        _ToolTile(
+          key: const Key('tool-cetok'),
+          icon: const ToolIcon.box(),
+          title: 'Cetok Online',
+          onTap: () => openCetok(context),
         ),
-      _ToolTile(
-        key: const Key('tool-daily-check'),
-        icon: const ToolIcon.checklist(),
-        title: 'Daily Check',
-        onTap: () => openDailyCheck(context),
-      ),
-    ];
-    final perRow = tiles.length <= 3 ? tiles.length : 2;
-    Widget row(List<Widget> items) => IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (var i = 0; i < perRow; i++) ...[
-                if (i > 0) const SizedBox(width: 12),
-                Expanded(child: i < items.length ? items[i] : const SizedBox()),
-              ],
-            ],
+        if (StoreScope.of(context).seesInspection)
+          _ToolTile(
+            key: const Key('tool-inspection'),
+            icon: const ToolIcon.clipboard(),
+            title: 'DIM',
+            onTap: () => openInspection(context),
           ),
-        );
-    return Column(
-      children: [
-        for (var i = 0; i < tiles.length; i += perRow) ...[
-          if (i > 0) const SizedBox(height: 12),
-          row(tiles.sublist(i, (i + perRow).clamp(0, tiles.length))),
-        ],
+        _ToolTile(
+          key: const Key('tool-daily-check'),
+          icon: const ToolIcon.checklist(),
+          title: 'Daily Check',
+          onTap: () => openDailyCheck(context),
+        ),
       ],
+    ];
+    const perRow = 3;
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var i = 0; i < perRow; i++) ...[
+            if (i > 0) const SizedBox(width: 12),
+            Expanded(child: i < tiles.length ? tiles[i] : const SizedBox()),
+          ],
+        ],
+      ),
     );
   }
 }
@@ -908,17 +913,17 @@ class _ToolTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return AppCard(
       onTap: onTap,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
+      padding: const EdgeInsets.fromLTRB(4, 12, 4, 10),
       child: Column(
         children: [
-          icon,
-          const SizedBox(height: 10),
+          SizedBox.square(dimension: 40, child: FittedBox(child: icon)),
+          const SizedBox(height: 8),
           Text(
             title,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.ink, height: 1.3),
+            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.ink, height: 1.3),
           ),
         ],
       ),
@@ -1013,3 +1018,4 @@ class _CetokDataDialogState extends State<_CetokDataDialog> {
     );
   }
 }
+
