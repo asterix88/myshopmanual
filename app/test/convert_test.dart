@@ -176,9 +176,14 @@ void main() {
     expect(find.text('3 225'), findsOneWidget);
     expect(find.text('Psi = Torque / 0.3225'), findsOneWidget);
     expect(typing(), isFalse);
+    // Fold it again; the list is lazy, so the brand row at the top comes back.
+    await tester.tap(find.byKey(const Key('simplex-table')));
+    await tester.pumpAndSettle();
+    expect(find.text('3 225'), findsNothing);
+    await tester.dragUntilVisible(find.byKey(const Key('simplex-brand')), find.byType(ListView), const Offset(0, 300));
+    await tester.pumpAndSettle();
 
     // Hytorc, 3MXT: past 10 000 psi is past the tool.
-    await tester.ensureVisible(find.byKey(const Key('simplex-brand')));
     await tester.tap(find.byKey(const Key('simplex-brand')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Hytorc').last);
