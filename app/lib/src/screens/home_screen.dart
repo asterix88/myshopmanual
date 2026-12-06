@@ -675,12 +675,7 @@ class _MachineFolders extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _HomeLabel(
-          'Dokumen teknis',
-          trailing: units.isEmpty
-              ? null
-              : Text('${units.length} model unit', style: TextStyle(fontSize: 12, color: AppColors.muted)),
-        ),
+        const _HomeLabel('Dokumen teknis'),
         for (var i = 0; i < machines.length; i += 2)
           Padding(
             padding: EdgeInsets.only(top: i == 0 ? 0 : 12),
@@ -716,26 +711,17 @@ class _MachineFolders extends StatelessWidget {
   }
 }
 
-/// A Home section title: Dokumen teknis, Fitur lainnya.
+/// A Home section title: Dokumen teknis, Monitoring, Fitur lainnya.
 class _HomeLabel extends StatelessWidget {
-  const _HomeLabel(this.text, {this.trailing});
+  const _HomeLabel(this.text);
 
   final String text;
-  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(2, 0, 2, 10),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          Expanded(
-            child: Text(text, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: AppColors.ink)),
-          ),
-          ?trailing,
-        ],
-      ),
+      child: Text(text, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: AppColors.ink)),
     );
   }
 }
