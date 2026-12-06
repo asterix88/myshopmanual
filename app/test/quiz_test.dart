@@ -17,6 +17,7 @@ import 'package:mymanual/src/quiz_reminders.dart';
 import 'package:mymanual/src/screens/chat_screen.dart';
 import 'package:mymanual/src/screens/quiz_admin_screen.dart';
 import 'package:mymanual/src/screens/quiz_crop_screen.dart';
+import 'package:mymanual/src/screens/quiz_hub/leaderboard_screen.dart';
 import 'package:mymanual/src/screens/quiz_hub_screen.dart';
 import 'package:mymanual/src/screens/quiz_job_screen.dart';
 import 'package:mymanual/src/screens/quiz_screen.dart';
@@ -113,6 +114,24 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
     }
   }
+
+  testWidgets('Home card: this week\'s place opens the Leaderboard before today\'s quiz', (tester) async {
+    final client = MockClient((request) async => request.url.path == '/quiz/leaderboard'
+        ? http.Response(jsonEncode({'period': 'week', 'count': 0, 'rows': [], 'me': null}), 200)
+        : http.Response(jsonEncode(homeJson()), 200));
+    final store = await openStore(tester, client);
+    await tester.pumpWidget(StoreScope(
+      store: store,
+      child: MaterialApp(home: Scaffold(body: QuizHomeCard(client: client))),
+    ));
+    await settle(tester);
+    expect(find.text('Mulai'), findsOneWidget);
+    expect(find.text('Peringkat 2 · 120 XP'), findsOneWidget);
+    await tester.tap(find.text('Leaderboard'));
+    await settle(tester);
+    expect(find.byType(LeaderboardScreen), findsOneWidget);
+    await tester.runAsync(() async => store.dispose());
+  });
 
   testWidgets('after the daily quiz the streak rolls up and today lights up', (tester) async {
     final client = MockClient((request) async => http.Response(jsonEncode(homeJson()), 200));
