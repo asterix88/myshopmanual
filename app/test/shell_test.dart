@@ -46,7 +46,7 @@ void main() {
     root.deleteSync(recursive: true);
   });
 
-  testWidgets('the bottom bar hides while scrolling down and comes back on scrolling up', (tester) async {
+  testWidgets('the bottom bar stays on every tab while scrolling', (tester) async {
     late AppStore store;
     final root = Directory.systemTemp.createTempSync('shell');
     await tester.runAsync(() async {
@@ -54,17 +54,19 @@ void main() {
     });
     await tester.pumpWidget(MyManualApp(store: store));
     await tester.pumpAndSettle();
-    double slide() => tester.widget<AnimatedSlide>(find.byType(AnimatedSlide).last).offset.dy;
-    expect(slide(), 0);
+    Rect bar() => tester.getRect(find.text('Servis').last);
+    final start = bar();
 
-    final list = find.byType(Scrollable).first;
-    await tester.drag(list, const Offset(0, -120));
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -120));
     await tester.pumpAndSettle();
-    expect(slide(), 1);
+    expect(bar(), start);
 
-    await tester.drag(list, const Offset(0, 40));
+    await tester.tap(find.text('Cari').last);
     await tester.pumpAndSettle();
-    expect(slide(), 0);
+    final cari = find.descendant(of: find.byType(SearchScreen), matching: find.byType(Scrollable)).first;
+    await tester.drag(cari, const Offset(0, -120));
+    await tester.pumpAndSettle();
+    expect(bar(), start);
     root.deleteSync(recursive: true);
   });
 

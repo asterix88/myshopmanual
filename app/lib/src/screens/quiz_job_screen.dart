@@ -168,7 +168,7 @@ class _QuizJobScreenState extends State<QuizJobScreen> {
       if (!mounted) return;
       final messenger = ScaffoldMessenger.of(context);
       Navigator.pop(context);
-      messenger.showSnackBar(const SnackBar(content: Text('Sedang membuat draf…')));
+      messenger.showSnackBar(const AppSnackBar(content: Text('Sedang membuat draf…')));
     } catch (e) {
       if (!mounted) return;
       setState(() {

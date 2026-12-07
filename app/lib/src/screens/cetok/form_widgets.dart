@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 
 import '../../cetok.dart';
 import '../../theme.dart';
+import '../../widgets/common.dart';
 import '../../widgets/rise.dart';
 import 'style.dart';
 import 'widgets.dart';
@@ -214,7 +215,7 @@ Future<bool> confirmSheet(
 
 void showToast(BuildContext context, String text) => ScaffoldMessenger.of(context)
   ..hideCurrentSnackBar()
-  ..showSnackBar(SnackBar(content: Text(text), behavior: SnackBarBehavior.floating));
+  ..showSnackBar(AppSnackBar(content: Text(text)));
 
 int qtyOf(TextEditingController c) => int.tryParse(c.text.trim()) ?? 0;
 

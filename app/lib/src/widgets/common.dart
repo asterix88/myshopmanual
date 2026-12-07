@@ -158,7 +158,7 @@ void showError(BuildContext context, Object error) {
     final Exception e => e.toString().replaceFirst(RegExp(r'^\w+Exception:?\s*'), ''),
     _ => '$error',
   };
-  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Gagal: $text')));
+  ScaffoldMessenger.of(context).showSnackBar(AppSnackBar(content: Text('Gagal: $text')));
 }
 
 /// "Coba lagi" under an empty state that waits for the manual list: fetches
@@ -181,7 +181,7 @@ class _RetryButtonState extends State<RetryButton> {
     if (!mounted) return;
     setState(() => _busy = false);
     if (store.online != true) {
-      messenger.showSnackBar(const SnackBar(content: Text('Belum tersambung ke internet')));
+      messenger.showSnackBar(const AppSnackBar(content: Text('Belum tersambung ke internet')));
     }
   }
 
@@ -189,4 +189,18 @@ class _RetryButtonState extends State<RetryButton> {
   Widget build(BuildContext context) {
     return TextButton(onPressed: _busy ? null : _retry, child: Text(_busy ? 'Memuat…' : 'Coba lagi'));
   }
+}
+
+/// Every notice in the app: gone after 1.5 seconds, also when it has a
+/// button (Flutter keeps those until closed), and a sideways swipe hides it
+/// sooner.
+class AppSnackBar extends SnackBar {
+  const AppSnackBar({
+    super.key,
+    required super.content,
+    super.action,
+    super.duration = const Duration(milliseconds: 1500),
+    super.persist = false,
+    super.dismissDirection = DismissDirection.horizontal,
+  });
 }

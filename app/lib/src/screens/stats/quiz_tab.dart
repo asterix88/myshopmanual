@@ -365,7 +365,7 @@ class QuizQuestionSheet extends StatelessWidget {
                     await QuizApi(store, http.Client()).decide(q.id, 'tarik');
                     if (!context.mounted) return;
                     Navigator.pop(context);
-                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Soal ditarik')));
+                    ScaffoldMessenger.of(context).showSnackBar(const AppSnackBar(content: Text('Soal ditarik')));
                   } on Object catch (e) {
                     if (context.mounted) showError(context, e);
                   }

@@ -145,7 +145,7 @@ class InactivePage extends StatelessWidget {
             onPressed: () async {
               await Clipboard.setData(ClipboardData(text: inactiveText(people, order, groups)));
               if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Daftar disalin')));
+                ScaffoldMessenger.of(context).showSnackBar(const AppSnackBar(content: Text('Daftar disalin')));
               }
             },
           ),

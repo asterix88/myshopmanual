@@ -95,9 +95,9 @@ class _InspectionScreenState extends State<InspectionScreen> {
 
   void _toast(String text, {VoidCallback? undo}) {
     final messenger = ScaffoldMessenger.of(context)..hideCurrentSnackBar();
-    messenger.showSnackBar(SnackBar(
+    messenger.showSnackBar(AppSnackBar(
       content: Text(text),
-      duration: const Duration(seconds: 5),
+      duration: const Duration(seconds: 3),
       action: undo == null ? null : SnackBarAction(label: 'Urungkan', onPressed: undo),
     ));
   }

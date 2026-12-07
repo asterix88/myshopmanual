@@ -88,6 +88,9 @@ Future<void> _clearOldPdfCache() async {
 var _navigator = GlobalKey<NavigatorState>();
 String? _navigatorLook;
 
+/// The largest text size the app follows from the phone's font setting.
+const maxTextScale = 1.15;
+
 class MyManualApp extends StatefulWidget {
   const MyManualApp({
     super.key,
@@ -192,6 +195,12 @@ class _MyManualAppState extends State<MyManualApp> with WidgetsBindingObserver {
             navigatorKey: _navigator,
             debugShowCheckedModeBanner: false,
             theme: buildTheme(dark: dark),
+            // The phone's font size setting enlarges text up to 115%; beyond
+            // that cards and the bottom bar run out of room.
+            builder: (context, child) => MediaQuery.withClampedTextScaling(
+              maxScaleFactor: maxTextScale,
+              child: child!,
+            ),
             home: switch (phase) {
               'splash' => SplashScreen(
                   ready: widget.splashReady,

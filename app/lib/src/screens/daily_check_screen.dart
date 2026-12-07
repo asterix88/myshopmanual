@@ -160,7 +160,7 @@ class _DailyCheckScreenState extends State<DailyCheckScreen> {
       return [for (final f in files) Uri.file(f.path).toString()];
     } on PlatformException {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Foto tidak dapat diambil')));
+        ScaffoldMessenger.of(context).showSnackBar(const AppSnackBar(content: Text('Foto tidak dapat diambil')));
       }
       return [];
     }
@@ -175,7 +175,7 @@ class _DailyCheckScreenState extends State<DailyCheckScreen> {
       setState(() => _settingGood = false);
       final skipped = int.tryParse(parts[2]) ?? 0;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('${parts[1]} kolom diisi Good${skipped > 0 ? ', $skipped dilewati' : ''}')),
+        AppSnackBar(content: Text('${parts[1]} kolom diisi Good${skipped > 0 ? ', $skipped dilewati' : ''}')),
       );
     }
   }
@@ -192,7 +192,7 @@ class _DailyCheckScreenState extends State<DailyCheckScreen> {
   Future<void> _openOutside(Uri uri) async {
     final ok = await launchUrl(uri, mode: LaunchMode.externalApplication).catchError((_) => false);
     if (!ok && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Tautan tidak dapat dibuka')));
+      ScaffoldMessenger.of(context).showSnackBar(const AppSnackBar(content: Text('Tautan tidak dapat dibuka')));
     }
   }
 
