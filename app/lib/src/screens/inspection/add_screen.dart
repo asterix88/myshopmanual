@@ -142,16 +142,7 @@ class _AddInspectionScreenState extends State<AddInspectionScreen> {
       child: Scaffold(
         backgroundColor: AppColors.background,
         appBar: AppBar(
-          title: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('Temuan baru'),
-              Text(
-                'Masuk ke sheet Inspection ${sectionLabel(section)} Open 2026',
-                style: TextStyle(fontSize: 12, color: AppColors.muted, fontWeight: FontWeight.w400),
-              ),
-            ],
-          ),
+          title: const Text('Temuan baru'),
         ),
         body: ListView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
@@ -270,21 +261,30 @@ class _AddInspectionScreenState extends State<AddInspectionScreen> {
               if (leaders.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(top: 10),
-                  child: Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final l in leaders)
-                        ChoiceChip(
-                          key: Key('leader-$l'),
-                          label: Text(l, style: const TextStyle(fontSize: 12)),
-                          selected: _leader.text.trim() == l,
-                          onSelected: (_) => setState(() {
-                            _leader.text = l;
-                            _leader.selection = TextSelection.collapsed(offset: l.length);
-                          }),
-                        ),
-                    ],
+                  // Three equal columns, so the names line up in a tidy grid.
+                  child: LayoutBuilder(
+                    builder: (context, box) {
+                      final width = (box.maxWidth - 16) / 3;
+                      return Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final l in leaders)
+                            SizedBox(
+                              width: width,
+                              child: _LeaderChip(
+                                key: Key('leader-$l'),
+                                name: l,
+                                selected: _leader.text.trim() == l,
+                                onTap: () => setState(() {
+                                  _leader.text = l;
+                                  _leader.selection = TextSelection.collapsed(offset: l.length);
+                                }),
+                              ),
+                            ),
+                        ],
+                      );
+                    },
                   ),
                 ),
             ]),
@@ -341,6 +341,50 @@ class _AddInspectionScreenState extends State<AddInspectionScreen> {
                 child: _saving
                     ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white))
                     : Text('Simpan ${_problems.length} temuan', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A leader name to pick: equal width, name centred, navy when picked.
+class _LeaderChip extends StatelessWidget {
+  const _LeaderChip({super.key, required this.name, required this.selected, required this.onTap});
+
+  final String name;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: selected ? AppColors.navyFill : AppColors.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(10),
+        side: BorderSide(color: selected ? AppColors.navyFill : AppColors.border),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: onTap,
+        child: SizedBox(
+          height: 38,
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  name,
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                    color: selected ? Colors.white : AppColors.ink,
+                  ),
+                ),
               ),
             ),
           ),

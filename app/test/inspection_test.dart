@@ -289,7 +289,7 @@ void main() {
     await tester.tap(find.byKey(const Key('inspection-add')));
     await tester.pumpAndSettle();
     expect(find.text('Temuan baru'), findsOneWidget);
-    expect(find.text('Masuk ke sheet Inspection Track Open 2026'), findsOneWidget);
+    expect(find.textContaining('Masuk ke sheet'), findsNothing);
     expect(find.text('BUDI'), findsOneWidget);
     await tester.ensureVisible(find.byKey(const Key('add-unit')));
     await tester.pumpAndSettle();
