@@ -241,6 +241,34 @@ void main() {
     await tester.enterText(search, '');
     await tester.pumpAndSettle();
 
+    // The detail sheet follows a downward drag: short = back, long = closed,
+    // and with unsaved Action it asks first.
+    await tester.tap(find.text('SEAL CYLINDER BOCOR'));
+    await tester.pumpAndSettle();
+    await tester.drag(find.text('Inspector'), const Offset(0, 30));
+    await tester.pumpAndSettle();
+    expect(find.text('Inspector'), findsOneWidget);
+    await tester.drag(find.text('Inspector'), const Offset(0, 400));
+    await tester.pumpAndSettle();
+    expect(find.text('Inspector'), findsNothing);
+    await tester.tap(find.text('SEAL CYLINDER BOCOR'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('inspection-action')), 'x');
+    await tester.pump();
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+    await tester.drag(find.text('Inspector'), const Offset(0, 400));
+    await tester.pumpAndSettle();
+    expect(find.text('Buang isian Action?'), findsOneWidget);
+    await tester.tap(find.text('Lanjut isi'));
+    await tester.pumpAndSettle();
+    expect(find.text('Inspector'), findsOneWidget);
+    await tester.drag(find.text('Inspector'), const Offset(0, 400));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Buang'));
+    await tester.pumpAndSettle();
+    expect(find.text('Inspector'), findsNothing);
+
     // Close a finding.
     await tester.tap(find.text('PIN BUCKET AUS'));
     await tester.pumpAndSettle();

@@ -2,12 +2,45 @@ part of '../inspection_screen.dart';
 
 // One finding's detail sheet, where Action is filled in to close it.
 
-/// White sheet with rounded top and a grab handle.
-class _SheetFrame extends StatelessWidget {
+/// White sheet with rounded top and a grab handle. With [onDragDown] the
+/// whole sheet follows the finger downwards; dragged far or fast enough it
+/// asks to close (which may say no, e.g. unsaved Action), else it slides back.
+class _SheetFrame extends StatefulWidget {
   const _SheetFrame({required this.child, this.onDragDown});
 
   final Widget child;
-  final VoidCallback? onDragDown;
+  final Future<void> Function()? onDragDown;
+
+  @override
+  State<_SheetFrame> createState() => _SheetFrameState();
+}
+
+class _SheetFrameState extends State<_SheetFrame> with SingleTickerProviderStateMixin {
+  late final AnimationController _back = AnimationController(vsync: this, duration: const Duration(milliseconds: 180))
+    ..addListener(() => setState(() => _dy = _from * (1 - Curves.easeOut.transform(_back.value))));
+  double _dy = 0;
+  double _from = 0;
+
+  @override
+  void dispose() {
+    _back.dispose();
+    super.dispose();
+  }
+
+  void _drag(DragUpdateDetails d) {
+    _back.stop();
+    setState(() => _dy = (_dy + d.delta.dy).clamp(0.0, double.infinity));
+  }
+
+  Future<void> _release(DragEndDetails d) async {
+    final height = context.size?.height ?? 400;
+    if (_dy > height * 0.25 || (d.primaryVelocity ?? 0) > 700) {
+      await widget.onDragDown!();
+    }
+    if (!mounted || _dy == 0) return;
+    _from = _dy;
+    _back.forward(from: 0);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -17,7 +50,7 @@ class _SheetFrame extends StatelessWidget {
         child: Container(width: 40, height: 4, decoration: BoxDecoration(color: AppColors.border, borderRadius: BorderRadius.circular(2))),
       ),
     );
-    return Container(
+    final sheet = Container(
       decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
@@ -25,17 +58,15 @@ class _SheetFrame extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onVerticalDragEnd: (d) {
-              if ((d.primaryVelocity ?? 0) > 200) (onDragDown ?? () => Navigator.of(context).maybePop())();
-            },
-            child: handle,
-          ),
-          child,
-        ],
+        children: [handle, widget.child],
       ),
+    );
+    if (widget.onDragDown == null) return sheet;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onVerticalDragUpdate: _drag,
+      onVerticalDragEnd: _release,
+      child: Transform.translate(offset: Offset(0, _dy), child: sheet),
     );
   }
 }
