@@ -58,8 +58,9 @@ function fakeSheet() {
         return out;
       });
     },
-    async write(data, guard = []) {
+    async write(data, guard = [], mark = []) {
       if (this.fail) throw this.fail;
+      this.marks = mark;
       // Another phone took the row between our read and write.
       if (this.race) {
         this.race();
@@ -192,6 +193,7 @@ test("new findings go into the first free rows, one per problem", async () => {
   assert.equal(c("M11"), '=IF(J11="","",IF(K11="","OPEN","CLOSE"))');
   assert.equal(c("Q11"), `=IFERROR(VLOOKUP(F11,'POP UNIT AMM-SBS'!$C:$R,16,0)," ")`);
   assert.equal(c("L11"), "NEXT SERVICE", "REMARK is left alone");
+  assert.deepEqual(s.marks, ["'INSPECTION TRACK OPEN 2026'!B11:Q12"], "new rows marked yellow");
 });
 
 test("a unit not in POP UNIT needs a model and gets the section as text", async () => {
@@ -261,7 +263,8 @@ test("Apps Script robot: key sent, errors mapped", async () => {
     const sheets = appsScriptSheets("https://script.test/exec", "rahasia");
     assert.deepEqual(await sheets.read(["'T'!A1"]), [[["a", "1"]]]);
     assert.deepEqual(sent[0], ["https://script.test/exec", { op: "read", ranges: ["'T'!A1"], key: "rahasia" }]);
-    await assert.rejects(sheets.write([], ["'T'!F5:F5"]), (e) => e.status === 409);
+    await assert.rejects(sheets.write([], ["'T'!F5:F5"], ["'T'!B5:Q5"]), (e) => e.status === 409);
+    assert.deepEqual(sent[1][1].mark, ["'T'!B5:Q5"]);
     await assert.rejects(sheets.read([]), (e) => e.status === 403);
     globalThis.fetch = async () => new Response("<html>login</html>");
     await assert.rejects(sheets.read([]), (e) => e.status === 403 && /Anyone/.test(e.message));
