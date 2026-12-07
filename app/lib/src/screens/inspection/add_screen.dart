@@ -155,6 +155,7 @@ class _AddInspectionScreenState extends State<AddInspectionScreen> {
                 inputFormatters: [_Upper()],
                 textCapitalization: TextCapitalization.characters,
                 onChanged: changed,
+                style: const TextStyle(fontSize: 13),
                 decoration: _box('Cth: ${unitExamples[section] ?? ''}'),
               ),
               if (hits.isNotEmpty)
@@ -167,7 +168,10 @@ class _AddInspectionScreenState extends State<AddInspectionScreen> {
                       for (final u in hits)
                         ActionChip(
                           key: Key('unit-hit-${u.unit}'),
-                          label: Text('${u.unit} · ${u.model}', style: const TextStyle(fontSize: 12)),
+                          label: Text('${u.unit} · ${u.model}', style: TextStyle(fontSize: 12, color: AppColors.ink)),
+                          backgroundColor: AppColors.surface,
+                          side: BorderSide(color: AppColors.border),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                           onPressed: () => setState(() {
                             _unit.text = u.unit;
                             _unit.selection = TextSelection.collapsed(offset: u.unit.length);
@@ -178,7 +182,7 @@ class _AddInspectionScreenState extends State<AddInspectionScreen> {
                 ),
               if (unknown) _note('Belum ada di POP UNIT, isi model unit manual', color: AppColors.amber),
               if (other.isNotEmpty) _note('Unit ini milik section ${sectionLabel(other)}', color: AppColors.danger),
-              const SizedBox(height: 14),
+              const SizedBox(height: 16),
               _label('MODEL UNIT'),
               locked
                   ? Container(
@@ -193,10 +197,11 @@ class _AddInspectionScreenState extends State<AddInspectionScreen> {
                       inputFormatters: [_Upper()],
                       textCapitalization: TextCapitalization.characters,
                       onChanged: changed,
+                      style: const TextStyle(fontSize: 13),
                       decoration: _box(key.isEmpty ? 'Terisi otomatis dari POP UNIT' : 'Cth: PC210-10M0'),
                     ),
               if (locked) _note('Terisi dari POP UNIT'),
-              const SizedBox(height: 14),
+              const SizedBox(height: 16),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -210,6 +215,7 @@ class _AddInspectionScreenState extends State<AddInspectionScreen> {
                           controller: _hm,
                           keyboardType: const TextInputType.numberWithOptions(decimal: true),
                           onChanged: changed,
+                          style: const TextStyle(fontSize: 13),
                           decoration: _box(last ?? 'Cth: 10615'),
                         ),
                       ],
@@ -248,7 +254,7 @@ class _AddInspectionScreenState extends State<AddInspectionScreen> {
                 decoration: BoxDecoration(color: AppColors.greySoft, borderRadius: BorderRadius.circular(12)),
                 child: Text(inspector, style: TextStyle(fontSize: 13, color: AppColors.inkSoft)),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 16),
               _label('NAME LEADER'),
               TextField(
                 key: const Key('add-leader'),
@@ -256,37 +262,9 @@ class _AddInspectionScreenState extends State<AddInspectionScreen> {
                 inputFormatters: [_Upper()],
                 textCapitalization: TextCapitalization.characters,
                 onChanged: changed,
+                style: const TextStyle(fontSize: 13),
                 decoration: _box(leaders.isEmpty ? 'Nama group leader' : 'Cth: ${leaders.first}'),
               ),
-              if (leaders.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 10),
-                  // Three equal columns, so the names line up in a tidy grid.
-                  child: LayoutBuilder(
-                    builder: (context, box) {
-                      final width = (box.maxWidth - 16) / 3;
-                      return Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          for (final l in leaders)
-                            SizedBox(
-                              width: width,
-                              child: _LeaderChip(
-                                key: Key('leader-$l'),
-                                name: l,
-                                selected: _leader.text.trim() == l,
-                                onTap: () => setState(() {
-                                  _leader.text = l;
-                                  _leader.selection = TextSelection.collapsed(offset: l.length);
-                                }),
-                              ),
-                            ),
-                        ],
-                      );
-                    },
-                  ),
-                ),
             ]),
             for (var i = 0; i < _problems.length; i++)
               card([
@@ -294,11 +272,13 @@ class _AddInspectionScreenState extends State<AddInspectionScreen> {
                   children: [
                     Expanded(child: _label('PROBLEM')),
                     if (_problems.length > 1)
-                      GestureDetector(
+                      InkResponse(
+                        key: Key('add-remove-problem-$i'),
                         onTap: () => setState(() => _problems.removeAt(i).dispose()),
+                        radius: 20,
                         child: Padding(
-                          padding: const EdgeInsets.only(bottom: 6),
-                          child: Text('Hapus', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.danger)),
+                          padding: const EdgeInsets.only(bottom: 6, left: 8),
+                          child: Icon(Icons.close_rounded, size: 18, color: AppColors.muted),
                         ),
                       ),
                   ],
@@ -311,6 +291,7 @@ class _AddInspectionScreenState extends State<AddInspectionScreen> {
                   inputFormatters: [_Upper()],
                   textCapitalization: TextCapitalization.characters,
                   onChanged: changed,
+                  style: const TextStyle(fontSize: 13),
                   decoration: _box('Cth: hose ppc fatigue'),
                 ),
               ]),
@@ -335,7 +316,7 @@ class _AddInspectionScreenState extends State<AddInspectionScreen> {
                 key: const Key('add-save'),
                 onPressed: ok ? () => _save(data, model) : null,
                 style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.orange,
+                  backgroundColor: AppColors.navyFill,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 ),
                 child: _saving
@@ -350,46 +331,3 @@ class _AddInspectionScreenState extends State<AddInspectionScreen> {
   }
 }
 
-/// A leader name to pick: equal width, name centred, navy when picked.
-class _LeaderChip extends StatelessWidget {
-  const _LeaderChip({super.key, required this.name, required this.selected, required this.onTap});
-
-  final String name;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: selected ? AppColors.navyFill : AppColors.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(10),
-        side: BorderSide(color: selected ? AppColors.navyFill : AppColors.border),
-      ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(10),
-        onTap: onTap,
-        child: SizedBox(
-          height: 38,
-          child: Center(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  name,
-                  maxLines: 1,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                    color: selected ? Colors.white : AppColors.ink,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}

@@ -309,9 +309,11 @@ void main() {
     await tester.ensureVisible(find.byKey(const Key('add-hm')));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('add-hm')), '800');
-    await tester.ensureVisible(find.byKey(const Key('leader-NOVAL')));
+    // No leader suggestions any more: the name is typed.
+    expect(find.byKey(const Key('leader-NOVAL')), findsNothing);
+    await tester.ensureVisible(find.byKey(const Key('add-leader')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('leader-NOVAL')));
+    await tester.enterText(find.byKey(const Key('add-leader')), 'noval');
     await tester.pump();
     await tester.ensureVisible(find.byKey(const Key('add-problem-0')));
     await tester.pumpAndSettle();
