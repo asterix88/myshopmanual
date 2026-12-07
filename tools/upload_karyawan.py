@@ -3,7 +3,7 @@
 
 The file has a header row with these columns (any order, any case):
 
-    NRP | Nama | PIN awal | Admin | Section | Departemen
+    NRP | Nama | PIN awal | Admin | Section | Departemen | Mekanik daily
 
 - PIN awal: 4 digits, given to the employee for the first login; the app
   then asks for a new PIN. Changing it in the file later resets that
@@ -17,6 +17,9 @@ The file has a header row with these columns (any order, any case):
   "SECTION <name>" folders in source/ (see tools/sections.py); SEMUA is seen
   by everyone anyway. Admins see every section. Without a Section column
   everyone is TRACK; with one, an empty cell stops the upload.
+- Mekanik daily: "ya" for mechanics who may edit the PROBLEM text of an
+  OPEN finding in Daily Inspection (admins may too). Without the column
+  nothing changes on the server.
 - Departemen: only shown in the app's Kelola karyawan (and for its
   filter); it does not change what the employee sees.
 - An employee removed from the file can no longer log in; putting the row
@@ -51,6 +54,7 @@ COLUMNS = {
     "admin": ("admin",),
     "sections": ("section", "sections", "seksi"),
     "department": ("departemen", "department", "dept"),
+    "daily": ("mekanik daily", "mekanik_daily", "daily"),
 }
 
 DEFAULT_SECTION = "TRACK"
@@ -146,6 +150,8 @@ def parse(rows: list[list[str]]) -> tuple[list[dict], list[str]]:
             "name": get(row, "name") or nrp,
             "pin": pin,
             **role_of(get(row, "admin")),
+            # Only sent with the column, so an older file keeps what is saved.
+            **({"daily": " ".join(get(row, "daily").split()).lower() in ADMIN_YES} if where["daily"] is not None else {}),
         })
     if where["sections"] is None:
         problems.append(f"Kolom 'Section' belum ada: semua karyawan dianggap section {DEFAULT_SECTION}.")
@@ -182,6 +188,9 @@ def main() -> int:
     print(f"{len(employees)} karyawan, admin: {', '.join(admins) or '-'}")
     if quiz_admins:
         print(f"Admin kuis: {', '.join(quiz_admins)}")
+    daily = [e["name"] for e in employees if e.get("daily")]
+    if daily:
+        print(f"Mekanik daily: {', '.join(daily)}")
     counts: dict[str, int] = {}
     for e in employees:
         for section in e["sections"]:

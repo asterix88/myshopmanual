@@ -47,6 +47,9 @@ type Employee = {
   /// Admin column "kuis" (Admin kuis): the quiz questions and the quiz
   /// statistics only. Never set together with [admin].
   quiz_admin?: boolean;
+  /// Mekanik daily column "ya": may edit the PROBLEM of an OPEN finding in
+  /// Daily Inspection (admins may too).
+  daily?: boolean;
   active: boolean;
   // From the Section and Departemen columns; missing for employees
   // imported before them (TRACK, no department).
@@ -77,6 +80,7 @@ export type Row = {
   name: string;
   admin: boolean;
   quiz_admin?: boolean;
+  daily?: boolean;
   active: boolean;
   sections: string[];
   dept?: string;
@@ -185,6 +189,7 @@ function rowOf(e: Employee): Row {
     name: e.name,
     admin: e.admin,
     ...(e.quiz_admin ? { quiz_admin: true } : {}),
+    ...(e.daily ? { daily: true } : {}),
     active: e.active,
     sections: sectionsOf(e),
     ...(e.department ? { dept: e.department } : {}),
@@ -400,6 +405,8 @@ async function importList(request: Request, env: AuthEnv): Promise<Response> {
   if (!list) return json({ error: "bad_request" }, 400);
   type Imported = {
     name: string; pin: string; admin: boolean; quiz_admin: boolean; sections: string[] | null; department: string | null;
+    /// null: a file without the Mekanik daily column; keep what is saved.
+    daily: boolean | null;
   };
   const rows = new Map<string, Imported>();
   const problems: string[] = [];
@@ -417,6 +424,7 @@ async function importList(request: Request, env: AuthEnv): Promise<Response> {
       // null: an upload_karyawan.py from before these columns; keep what is saved.
       sections: cleanSections(r.sections),
       department: typeof r.department === "string" ? r.department.trim().toUpperCase() : null,
+      daily: typeof r.daily === "boolean" ? r.daily : null,
     });
   }
   if (rows.size === 0) return json({ error: "empty", message: "Daftar karyawan kosong.", problems }, 400);
@@ -441,6 +449,7 @@ async function importList(request: Request, env: AuthEnv): Promise<Response> {
       const hash = await pinHash(env, salt, r.pin);
       await save(env, {
         nrp, name: r.name, admin: r.admin, ...(r.quiz_admin ? { quiz_admin: true } : {}),
+        ...(r.daily ? { daily: true } : {}),
         active: true, pin: hash, salt, must_change: true,
         ...(r.sections ? { sections: r.sections } : {}),
         ...(r.department ? { department: r.department } : {}),
@@ -452,14 +461,18 @@ async function importList(request: Request, env: AuthEnv): Promise<Response> {
     let changed = false;
     const sections = r.sections ?? e.sections;
     const department = r.department === null ? e.department : r.department || undefined;
+    const daily = r.daily === null ? e.daily === true : r.daily;
     if (
       e.name !== r.name || e.admin !== r.admin || isQuizAdmin(e) !== r.quiz_admin || department !== e.department ||
+      daily !== (e.daily === true) ||
       (sections ?? []).join(",") !== (e.sections ?? []).join(",")
     ) {
       e.name = r.name;
       e.admin = r.admin;
       if (r.quiz_admin) e.quiz_admin = true;
       else delete e.quiz_admin;
+      if (daily) e.daily = true;
+      else delete e.daily;
       if (sections) e.sections = sections;
       if (department) e.department = department;
       else delete e.department;
@@ -552,6 +565,14 @@ export const requireAdmin = (env: AuthEnv, request: Request) =>
 /// Admins and Admin kuis: the quiz questions and the quiz statistics.
 export const requireQuizAdmin = (env: AuthEnv, request: Request) =>
   requireRole(env, request, (e) => e.admin || isQuizAdmin(e), "Khusus admin kuis.");
+
+/// May [nrp] edit a finding's PROBLEM in Daily Inspection? Admins and
+/// the Mekanik daily column; read from the employee list each time, so a
+/// new karyawan.xlsx counts straight away.
+export async function editsInspection(env: AuthEnv, nrp: string): Promise<boolean> {
+  const e = await load(env, nrp);
+  return !!e && e.active && (e.admin || e.daily === true);
+}
 
 /// The employee's department (Departemen column of karyawan.xlsx), whether
 /// they are still active, and whether they are an Admin kuis (who knows the

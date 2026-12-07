@@ -14,6 +14,7 @@ import {
   unitKey,
   wibStamp,
   writeAction,
+  writeProblem,
 } from "../src/inspection-sheet.ts";
 import { SheetsError, appsScriptSheets } from "../src/google.ts";
 
@@ -58,9 +59,10 @@ function fakeSheet() {
         return out;
       });
     },
-    async write(data, guard = [], mark = []) {
+    async write(data, guard = [], mark = [], edit = null) {
       if (this.fail) throw this.fail;
       this.marks = mark;
+      this.edit = edit;
       // Another phone took the row between our read and write.
       if (this.race) {
         this.race();
@@ -172,6 +174,34 @@ test("a finding that is gone is not written", async () => {
   assert.equal(s.writes.length, 0);
 });
 
+test("editing a problem: new text, row in blue, note with who and the text before", async () => {
+  const s = seeded();
+  const edit = { section: "TRACK", row: 8, unit: "E5138", problem: "SEAL CYLINDER BOCOR", editor: "TAUFIK (10234)" };
+  const r = await writeProblem(ctx(s), { ...edit, text: " seal cylinder  boom bocor " });
+  assert.deepEqual(r, { row: 8, problem: "SEAL CYLINDER BOOM BOCOR" });
+  assert.equal(s.cells.get("INSPECTION TRACK OPEN 2026!J8"), "SEAL CYLINDER BOOM BOCOR");
+  assert.equal(s.cells.get("INSPECTION TRACK OPEN 2026!T3"), "14/11/2026 13:05:00");
+  assert.deepEqual(s.edit, {
+    rows: ["'INSPECTION TRACK OPEN 2026'!B8:Q8"],
+    notes: [{ range: "'INSPECTION TRACK OPEN 2026'!J8", text: "Diedit TAUFIK (10234) 14/11/2026 13:05\nBefore : SEAL CYLINDER BOCOR" }],
+  });
+  // The same text again: nothing written.
+  const n = s.writes.length;
+  assert.equal((await writeProblem(ctx(s), { ...edit, problem: "SEAL CYLINDER BOOM BOCOR", text: "seal cylinder boom bocor" })).row, 8);
+  assert.equal(s.writes.length, n);
+});
+
+test("a CLOSED finding, an empty text or a changed row is not edited", async () => {
+  const s = seeded();
+  const closed = await writeProblem(ctx(s), { section: "TRACK", row: 7, unit: "E5138", problem: "PIN BUCKET AUS", text: "X", editor: "A" });
+  assert.equal(closed.error, "closed");
+  const blank = await writeProblem(ctx(s), { section: "TRACK", row: 8, unit: "E5138", problem: "SEAL CYLINDER BOCOR", text: "  ", editor: "A" });
+  assert.equal(blank.error, "bad_request");
+  const gone = await writeProblem(ctx(s), { section: "TRACK", row: 8, unit: "E5138", problem: "SEAL LAMA", text: "X", editor: "A" });
+  assert.equal(gone.error, "moved");
+  assert.equal(s.writes.length, 0);
+});
+
 test("text that looks like a formula stays text", async () => {
   const s = seeded();
   await writeAction(ctx(s), { section: "TRACK", row: 8, unit: "E5138", problem: "SEAL CYLINDER BOCOR", action: "=1+1" });
@@ -265,6 +295,7 @@ test("Apps Script robot: key sent, errors mapped", async () => {
     assert.deepEqual(sent[0], ["https://script.test/exec", { op: "read", ranges: ["'T'!A1"], key: "rahasia" }]);
     await assert.rejects(sheets.write([], ["'T'!F5:F5"], ["'T'!B5:Q5"]), (e) => e.status === 409);
     assert.deepEqual(sent[1][1].mark, ["'T'!B5:Q5"]);
+    assert.deepEqual(sent[1][1].edited, []);
     await assert.rejects(sheets.read([]), (e) => e.status === 403);
     globalThis.fetch = async () => new Response("<html>login</html>");
     await assert.rejects(sheets.read([]), (e) => e.status === 403 && /Anyone/.test(e.message));
