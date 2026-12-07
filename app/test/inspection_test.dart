@@ -31,6 +31,7 @@ class FakeInspectionServer {
   final calls = <(String, Map<String, dynamic>?)>[];
   bool offline = false;
   String? refuse;
+  bool canEdit = false;
   final rows = <Map<String, dynamic>>[
     _row(5, 'D5143', 'D155A-6R', '04/11/2026', 'HOSE RETURN FUEL LEAKING'),
     _row(6, 'E5138', 'PC210-10M0', '01/09/2026', 'PIN BUCKET AUS'),
@@ -42,6 +43,7 @@ class FakeInspectionServer {
         'sections': ['TRACK'],
         'sheet_url': 'https://docs.google.com/spreadsheets/d/x/edit',
         'inspector': 'BUDI',
+        'can_edit': canEdit,
         'tabs': {
           'TRACK': {'updated': '12/11/2026 9:10:00', 'rows': rows, 'leaders': ['NOVAL', 'SOFYAN']},
         },
@@ -64,6 +66,10 @@ class FakeInspectionServer {
         final r = rows.firstWhere((r) => r['unit'] == body!['unit'] && r['problem'] == body['problem']);
         r['action'] = body!['action'];
         return http.Response(jsonEncode({'row': r['row'], 'status': r['action'] == '' ? 'OPEN' : 'CLOSE'}), 200);
+      case '/inspection/problem':
+        final r = rows.firstWhere((r) => r['unit'] == body!['unit'] && r['problem'] == body['problem']);
+        r['problem'] = body!['text'];
+        return http.Response(jsonEncode({'row': r['row'], 'problem': r['problem']}), 200);
       case '/inspection/add':
         final problems = body!['problems'] as List;
         for (var i = 0; i < problems.length; i++) {
@@ -122,6 +128,35 @@ void main() {
     expect(server.calls.last.$2, containsPair('row', 6));
     expect(data.tabs['TRACK']!.rows[1].closed, isTrue);
     expect(data.pendingCount, 0);
+  });
+
+  test('Mekanik daily edits PROBLEM; offline edits wait and merge into one', () async {
+    server.canEdit = true;
+    final data = make();
+    await data.open();
+    expect(data.canEdit, isTrue);
+    final row = data.tabs['TRACK']!.rows[1];
+    expect(await data.setProblem(row, ' pin bucket  aus, clearance 3 mm '), isTrue);
+    expect(server.calls.last.$1, '/inspection/problem');
+    expect(server.calls.last.$2, containsPair('problem', 'PIN BUCKET AUS'));
+    expect(server.calls.last.$2, containsPair('text', 'PIN BUCKET AUS, CLEARANCE 3 MM'));
+    expect(data.tabs['TRACK']!.rows[1].problem, 'PIN BUCKET AUS, CLEARANCE 3 MM');
+
+    // Offline: two edits in a row are sent as one change from the sheet's text.
+    server.offline = true;
+    final edited = data.tabs['TRACK']!.rows[1];
+    expect(await data.setProblem(edited, 'pin bucket aus 4 mm'), isFalse);
+    expect(data.tabs['TRACK']!.rows[1].problem, 'PIN BUCKET AUS 4 MM');
+    expect(data.tabs['TRACK']!.rows[1].pending, isTrue);
+    await data.setProblem(data.tabs['TRACK']!.rows[1], 'pin bucket aus 5 mm');
+    expect(data.pendingCount, 1);
+    server.offline = false;
+    await data.refresh();
+    final sent = server.calls.where((c) => c.$1 == '/inspection/problem').last.$2!;
+    expect(sent['problem'], 'PIN BUCKET AUS, CLEARANCE 3 MM');
+    expect(sent['text'], 'PIN BUCKET AUS 5 MM');
+    expect(data.tabs['TRACK']!.rows[1].problem, 'PIN BUCKET AUS 5 MM');
+    expect(() => data.setProblem(data.tabs['TRACK']!.rows[1], '  '), throwsA(isA<InspectionException>()));
   });
 
   test('without signal changes wait on the phone and go later', () async {
@@ -269,6 +304,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Inspector'), findsNothing);
 
+    // Not Mekanik daily: no Edit button.
+    await tester.tap(find.text('PIN BUCKET AUS'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('inspection-edit')), findsNothing);
+    Navigator.of(tester.element(find.text('Inspector'))).pop();
+    await tester.pumpAndSettle();
+
     // Close a finding.
     await tester.tap(find.text('PIN BUCKET AUS'));
     await tester.pumpAndSettle();
@@ -328,5 +370,70 @@ void main() {
     expect(add['model'], 'PC210-10M0');
     expect(add['section'], 'TRACK');
     expect(add['problems'], ['LAMPU MATI']);
+  });
+
+  testWidgets('Mekanik daily: Edit on an OPEN finding only, saved with Urungkan', (tester) async {
+    server.canEdit = true;
+    late AppStore store;
+    final manuals = fixtureServer();
+    final client = MockClient((request) async {
+      if (request.url.path.startsWith('/inspection')) return server.handle(request);
+      return manuals.send(request).then(http.Response.fromStream);
+    });
+    await tester.runAsync(() async {
+      store = await AppStore.open(root: root, client: client);
+      await store.signIn(testSession(), refreshNow: false);
+    });
+    await tester.pumpWidget(MyManualApp(store: store));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('DIM'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('DIM'));
+    for (var i = 0; i < 30 && find.text('PIN BUCKET AUS').evaluate().isEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+
+    // CLOSED: no Edit.
+    await tester.tap(find.text('SEAL CYLINDER BOCOR'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('inspection-edit')), findsNothing);
+    Navigator.of(tester.element(find.text('Inspector'))).pop();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('PIN BUCKET AUS'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('inspection-edit')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('inspection-action')), findsNothing);
+    // Batal with a change asks first, then goes back to the details.
+    await tester.enterText(find.byKey(const Key('inspection-problem')), 'pin bucket aus, clearance 3 mm');
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('inspection-edit-cancel')));
+    await tester.pumpAndSettle();
+    expect(find.text('Buang perubahan problem?'), findsOneWidget);
+    await tester.tap(find.text('Lanjut edit'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('inspection-save-problem')));
+    for (var i = 0; i < 30 && find.text('E5138 temuan diedit').evaluate().isEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+    expect(find.text('E5138 temuan diedit'), findsOneWidget);
+    expect(find.text('PIN BUCKET AUS, CLEARANCE 3 MM'), findsOneWidget);
+    expect(server.calls.last.$1, '/inspection/problem');
+
+    // Urungkan puts the old text back.
+    final before = server.calls.length;
+    await tester.tap(find.text('Urungkan'));
+    for (var i = 0; i < 30 && server.calls.length == before; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+    expect(server.calls.where((c) => c.$1 == '/inspection/problem').last.$2, containsPair('text', 'PIN BUCKET AUS'), reason: '${server.calls.map((c) => c.$1).toList()}');
+    expect(find.text('PIN BUCKET AUS'), findsOneWidget);
   });
 }

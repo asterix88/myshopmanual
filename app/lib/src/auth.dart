@@ -129,6 +129,7 @@ class Employee {
     required this.devices,
     required this.aiToday,
     this.quizAdmin = false,
+    this.daily = false,
     this.resetAt,
     this.sections = const [],
     this.department = '',
@@ -140,6 +141,7 @@ class Employee {
         name: json['name'] as String? ?? json['nrp'] as String,
         admin: json['admin'] as bool? ?? false,
         quizAdmin: json['quiz_admin'] as bool? ?? false,
+        daily: json['daily'] as bool? ?? false,
         active: json['active'] as bool? ?? true,
         isNew: json['status'] == 'new',
         lastSeen: (json['seen'] as num? ?? 0) == 0
@@ -161,6 +163,9 @@ class Employee {
 
   /// Admin kuis (see [Session.quizAdmin]).
   final bool quizAdmin;
+
+  /// Mekanik daily column: may edit findings in Daily Inspection.
+  final bool daily;
   bool active;
 
   /// Has not logged in yet.

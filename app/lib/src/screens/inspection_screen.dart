@@ -15,6 +15,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../inspection.dart';
 import '../theme.dart';
+import '../widgets/app_icons.dart';
 import '../widgets/common.dart';
 import '../widgets/excavator_loader.dart';
 import 'shell.dart';
@@ -116,9 +117,22 @@ class _InspectionScreenState extends State<InspectionScreen> {
       builder: (_) => _FindingSheet(row: row, inspection: data),
     );
     if (result == null || !mounted) return;
+    final note = result.sent ? '' : ' · belum terkirim';
+    final edited = result.problem;
+    if (edited != null) {
+      // PROBLEM edited: the row's id follows its new text.
+      _flashRow('${row.section}:${row.row}:${inspectionUnitKey(row.unit)}:$edited');
+      _toast('${row.unit} temuan diedit$note', undo: () async {
+        try {
+          await data.editProblem(section: row.section, row: row.row, unit: row.unit, from: edited, to: row.problem);
+        } on InspectionException catch (e) {
+          if (mounted) showError(context, e);
+        }
+      });
+      return;
+    }
     final status = result.action.isEmpty ? 'OPEN' : 'CLOSED';
     _flashRow(row.id);
-    final note = result.sent ? '' : ' · belum terkirim';
     final text = before.isNotEmpty && result.action.isNotEmpty ? '${row.unit} action disimpan$note' : '${row.unit} $status$note';
     _toast(text, undo: () async {
       try {

@@ -278,7 +278,7 @@ class _AddInspectionScreenState extends State<AddInspectionScreen> {
                         radius: 20,
                         child: Padding(
                           padding: const EdgeInsets.only(bottom: 6, left: 8),
-                          child: Icon(Icons.close_rounded, size: 18, color: AppColors.muted),
+                          child: AppIcon(AppGlyph.close, size: 18, color: AppColors.muted),
                         ),
                       ),
                   ],

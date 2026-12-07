@@ -63,7 +63,7 @@ class InspectionRow {
 
   /// dd/mm/yyyy, as the sheet shows it.
   final String date;
-  final String problem;
+  String problem;
   String action;
 
   /// Changed on the phone and not on the sheet yet.
@@ -187,6 +187,9 @@ class Inspection extends ChangeNotifier {
   String inspector = '';
   List<PopUnit> pop = const [];
 
+  /// Mekanik daily or admin: may edit the PROBLEM of an OPEN finding.
+  bool canEdit = false;
+
   /// Admins only: the robot could not open the sheet at the last check.
   String? healthProblem;
 
@@ -245,6 +248,7 @@ class Inspection extends ChangeNotifier {
     sections = [for (final s in data['sections'] as List? ?? const []) '$s'];
     sheetUrl = data['sheet_url'] as String? ?? '';
     inspector = data['inspector'] as String? ?? '';
+    canEdit = data['can_edit'] == true;
     pop = [
       for (final u in data['pop'] as List? ?? const [])
         if (u is List && u.length >= 3) PopUnit('${u[0]}', '${u[1]}', '${u[2]}'),
@@ -283,6 +287,12 @@ class Inspection extends ChangeNotifier {
         final hit = _find(tab.rows, op);
         if (hit != null) {
           hit.action = op['action'] as String;
+          hit.pending = true;
+        }
+      } else if (op['kind'] == 'problem') {
+        final hit = _find(tab.rows, op);
+        if (hit != null) {
+          hit.problem = op['text'] as String;
           hit.pending = true;
         }
       } else if (op['kind'] == 'add') {
@@ -373,6 +383,46 @@ class Inspection extends ChangeNotifier {
     return _changed();
   }
 
+  /// A new PROBLEM text for an OPEN finding (Mekanik daily, admins).
+  /// Returns false when it waits in the queue (no signal).
+  Future<bool> setProblem(InspectionRow row, String text) =>
+      editProblem(section: row.section, row: row.row, unit: row.unit, from: row.problem, to: text, localId: row.localId);
+
+  /// Changes the finding [unit] with PROBLEM [from] to [to]; also used to
+  /// undo an edit.
+  Future<bool> editProblem({
+    required String section,
+    required int row,
+    required String unit,
+    required String from,
+    required String to,
+    String? localId,
+  }) {
+    if (localId != null) throw InspectionException('Temuan belum terkirim ke sheet');
+    final text = to.trim().replaceAll(RegExp(r'\s+'), ' ').toUpperCase();
+    if (text.isEmpty) throw InspectionException('Problem tidak boleh kosong');
+    var before = from;
+    // An edit of a queued edit: one change from the sheet's text.
+    final i = _queue.indexWhere((q) =>
+        q['kind'] == 'problem' &&
+        q['section'] == section &&
+        inspectionUnitKey(q['unit'] as String) == inspectionUnitKey(unit) &&
+        (q['text'] as String).toUpperCase() == from.toUpperCase());
+    if (i >= 0) before = _queue.removeAt(i)['problem'] as String;
+    if (before.toUpperCase() != text) {
+      _queue.add({
+        'kind': 'problem',
+        'id': _newId(),
+        'section': section,
+        'row': row,
+        'unit': unit,
+        'problem': before,
+        'text': text,
+      });
+    }
+    return _changed();
+  }
+
   /// New findings, one sheet row per problem. Returns false when they wait
   /// in the queue (no signal).
   Future<bool> add({
@@ -418,8 +468,9 @@ class Inspection extends ChangeNotifier {
         final op = _queue.first;
         final body = Map<String, dynamic>.of(op)..remove('kind');
         try {
-          final res = await _call('POST', op['kind'] == 'add' ? '/inspection/add' : '/inspection/action', body);
+          final res = await _call('POST', '/inspection/${op['kind']}', body);
           if (op['kind'] == 'action') _confirmAction(op, res);
+          if (op['kind'] == 'problem') _confirmProblem(op, res);
           sent = true;
         } on InspectionException catch (e) {
           if (e.network) break;
@@ -444,6 +495,14 @@ class Inspection extends ChangeNotifier {
     if (tab == null) return;
     final hit = _find(tab.rows, {...op, 'row': (res['row'] as num?)?.toInt() ?? op['row']});
     hit?.action = op['action'] as String;
+  }
+
+  /// The sheet took the new problem text: keep it until read again.
+  void _confirmProblem(Map<String, dynamic> op, Map<String, dynamic> res) {
+    final tab = _server[op['section']];
+    if (tab == null) return;
+    final hit = _find(tab.rows, {...op, 'row': (res['row'] as num?)?.toInt() ?? op['row']});
+    hit?.problem = op['text'] as String;
   }
 
   void _scheduleRetry() {
