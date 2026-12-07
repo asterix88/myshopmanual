@@ -10,6 +10,9 @@
 //                             CLOSE; an empty action makes it OPEN again)
 //   POST /inspection/add      {id, section, unit, model, hm, date, leader,
 //                             problems: [...]}: new rows, one per problem
+//   POST /inspection/problem  {section, row, unit, problem, text}: a new
+//                             PROBLEM text for an OPEN finding; Mekanik daily
+//                             and admins only (GET says can_edit)
 //
 // Sheet layout (each "INSPECTION <SECTION> OPEN 2026" tab): header in row
 // 3, data from row 5, columns B..Q = No, NO CASE, NAME INSPECTOR, NAME
@@ -20,7 +23,7 @@
 // "POP UNIT AMM-SBS": data from row 8, CODE UNIT in C, MODEL UNIT in G,
 // SECTION in R.
 
-import { allowedOf, requireSession, type AuthEnv, type Session } from "./auth";
+import { allowedOf, editsInspection, requireSession, type AuthEnv, type Session } from "./auth";
 import { appsScriptSheets, googleSheets, parseServiceAccount, SheetsError, type Sheets } from "./google";
 import {
   addFindings,
@@ -31,6 +34,7 @@ import {
   readAll,
   SECTIONS,
   writeAction,
+  writeProblem,
   type Ctx,
   type Fail,
   type Health,
@@ -100,6 +104,7 @@ export async function handleInspection(
         sections,
         sheet_url: sheetUrl,
         inspector: inspectorOf(s),
+        can_edit: await editsInspection(env, s.n),
         tabs,
         pop: pop.map((u) => [u.unit, u.model, u.section]),
       });
@@ -139,6 +144,18 @@ export async function handleInspection(
       if (doneKey && !("error" in result)) {
         await env.AUTH.put(doneKey, JSON.stringify(result), { expirationTtl: 7 * 86400 });
       }
+    } else if (path === "/inspection/problem") {
+      if (!(await editsInspection(env, s.n))) {
+        return json({ error: "forbidden", message: "Edit temuan khusus Mekanik daily." }, 403);
+      }
+      result = await writeProblem(ctx, {
+        section,
+        row: Number(b.row) || 0,
+        unit: String(b.unit ?? ""),
+        problem: String(b.problem ?? ""),
+        text: String(b.text ?? ""),
+        editor: `${inspectorOf(s)} (${s.n})`,
+      });
     } else {
       return json({ error: "not_found" }, 404);
     }

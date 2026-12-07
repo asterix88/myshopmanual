@@ -31,6 +31,14 @@ class Parse(unittest.TestCase):
         self.assertEqual([(e["admin"], e["quiz_admin"]) for e in employees],
                          [(True, False), (False, True), (False, False)])
 
+    def test_mekanik_daily_column(self):
+        employees, _ = parse([HEADER + ["Mekanik daily"], ["1", "A", "1234", "ya", "TRACK", "", ""],
+                              ["2", "B", "1234", "", "TRACK", "", " Ya "]])
+        self.assertEqual([e["daily"] for e in employees], [False, True])
+        # Without the column nothing is sent, so the server keeps what it has.
+        employees, _ = parse([HEADER, ["1", "A", "1234", "ya", "TRACK", ""]])
+        self.assertNotIn("daily", employees[0])
+
 
 if __name__ == "__main__":
     unittest.main()

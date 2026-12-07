@@ -14,14 +14,18 @@
  * (ai-worker/src/google.ts) sends:
  *   {key, op: "read",  ranges: ["'TAB'!B5:Q3000", ...]}
  *     -> {values: [rows of each range, as the sheet shows them]}
- *   {key, op: "write", data: [{range, values}], guard: [ranges], mark: [ranges]}
+ *   {key, op: "write", data: [{range, values}], guard: [ranges], mark: [ranges],
+ *    edited: [ranges], notes: [{range, text}]}
  *     -> {ok: true}; values are entered as if typed (formulas, dates);
  *        nothing is written ({error: "taken"}) when a guard range has a value;
- *        mark ranges get a yellow background (new findings from the app).
+ *        mark ranges get a yellow background (new findings from the app);
+ *        edited ranges get a light blue one, unless already yellow (findings
+ *        edited from the app); notes are added below a cell's old note.
  */
 const KEY = 'GANTI_DENGAN_KODE_RAHASIA';
 const SHEET_ID = '1fm-KQv-b1ZKV08oT45LJ-GxEL6meSieANMF-Bf-Tw-E';
 const MARK_COLOR = '#FFFF00';
+const EDIT_COLOR = '#9FC5E8';
 
 function doPost(e) {
   let req;
@@ -55,6 +59,19 @@ function doPost(e) {
         // New findings from the app: the whole row in yellow, so the admin
         // sees which rows came from MyManual.
         (req.mark || []).forEach(function (r) { range_(ss, r, true).setBackground(MARK_COLOR); });
+        // Findings edited from the app: light blue, but a new finding stays
+        // yellow. The note keeps who, when and the text before.
+        (req.edited || []).forEach(function (r) {
+          const range = range_(ss, r, true);
+          if (String(range.getCell(1, 1).getBackground()).toLowerCase() !== MARK_COLOR.toLowerCase()) {
+            range.setBackground(EDIT_COLOR);
+          }
+        });
+        (req.notes || []).forEach(function (n) {
+          const c = range_(ss, n.range, true);
+          const old = c.getNote();
+          c.setNote(old ? old + '\n\n' + n.text : n.text);
+        });
         SpreadsheetApp.flush();
       } finally {
         lock.releaseLock();
@@ -72,7 +89,7 @@ function doPost(e) {
 // Opening the Web App link in a browser shows which script version runs and
 // whether KEY was filled in (its length only, never the code itself).
 function doGet() {
-  return out_({ ok: true, sheet: SpreadsheetApp.openById(SHEET_ID).getName(), script: 3, keyReady: keyReady_(), keyLength: KEY.trim().length });
+  return out_({ ok: true, sheet: SpreadsheetApp.openById(SHEET_ID).getName(), script: 4, keyReady: keyReady_(), keyLength: KEY.trim().length });
 }
 
 /// "'TAB'!B5:Q3000" in tab TAB. Rows past the end of the tab are left out

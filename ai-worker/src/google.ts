@@ -20,9 +20,19 @@ export interface Sheets {
   /// Writes each range as if typed into the sheet (formulas and dates are
   /// read the way the sheet reads typing). With [mustBeEmpty], nothing is
   /// written (SheetsError 409) when one of those ranges has a value.
-  /// [mark] ranges get a yellow background (Apps Script robot only).
-  write(data: { range: string; values: string[][] }[], mustBeEmpty?: string[], mark?: string[]): Promise<void>;
+  /// [mark] ranges get a yellow background; [edit] colours its rows light
+  /// blue (rows already yellow stay yellow) and adds its notes under any
+  /// note a cell has (Apps Script robot only).
+  write(
+    data: { range: string; values: string[][] }[],
+    mustBeEmpty?: string[],
+    mark?: string[],
+    edit?: SheetEdit,
+  ): Promise<void>;
 }
+
+/// A finding edited from the app: its row range(s) and cell notes.
+export type SheetEdit = { rows: string[]; notes: { range: string; text: string }[] };
 
 export class SheetsError extends Error {
   readonly status: number;
@@ -163,8 +173,11 @@ export function appsScriptSheets(url: string, key: string): Sheets {
         rows.map((row) => row.map((c) => String(c ?? ""))),
       );
     },
-    async write(data, mustBeEmpty, mark) {
-      await call({ op: "write", data, guard: mustBeEmpty ?? [], mark: mark ?? [] });
+    async write(data, mustBeEmpty, mark, edit) {
+      await call({
+        op: "write", data, guard: mustBeEmpty ?? [], mark: mark ?? [],
+        edited: edit?.rows ?? [], notes: edit?.notes ?? [],
+      });
     },
   };
 }

@@ -150,6 +150,25 @@ export async function readAll(ctx: Ctx, sections: string[]) {
 export type Fail = { error: string; message: string; status: number };
 const fail = (status: number, error: string, message: string): Fail => ({ status, error, message });
 
+/// The sheet row of finding [b] with its cells B..Q: [row] when it still
+/// holds that unit and problem, else found again by them (the admin sorted
+/// the sheet); null when gone or no longer unique.
+async function locate(
+  ctx: Ctx,
+  tab: string,
+  b: { row: number; unit: string; problem: string },
+): Promise<{ row: number; cells: string[] } | null> {
+  const same = (r: string[] | undefined) =>
+    unitKey(cell(r, C.unit)) === unitKey(b.unit) && cell(r, C.problem).toUpperCase() === b.problem.trim().toUpperCase();
+  const [one] = await ctx.sheets.read([`${tab}!B${b.row}:Q${b.row}`]);
+  if (b.row >= FIRST_ROW && same(one?.[0])) return { row: b.row, cells: one![0] };
+  const [all] = await ctx.sheets.read([`${tab}!B${FIRST_ROW}:Q${LAST_ROW}`]);
+  const hits = (all ?? []).map((r, i) => (same(r) ? FIRST_ROW + i : 0)).filter(Boolean);
+  return hits.length === 1 ? { row: hits[0], cells: all![hits[0] - FIRST_ROW] } : null;
+}
+
+const moved = () => fail(409, "moved", "Temuan sudah berubah atau dihapus di sheet. Muat ulang daftar");
+
 /// Writes ACTION of the finding [row]; when rows moved (the admin sorted
 /// the sheet), finds it again by unit and problem.
 export async function writeAction(
@@ -157,24 +176,50 @@ export async function writeAction(
   b: { section: string; row: number; unit: string; problem: string; action: string },
 ): Promise<{ row: number; status: "OPEN" | "CLOSE" } | Fail> {
   const tab = q(tabOf(ctx, b.section));
-  const same = (r: string[] | undefined) =>
-    unitKey(cell(r, C.unit)) === unitKey(b.unit) && cell(r, C.problem).toUpperCase() === b.problem.trim().toUpperCase();
-  let row = b.row;
-  const [one] = await ctx.sheets.read([`${tab}!B${row}:Q${row}`]);
-  if (row < FIRST_ROW || !same(one?.[0])) {
-    const [all] = await ctx.sheets.read([`${tab}!B${FIRST_ROW}:Q${LAST_ROW}`]);
-    const hits = (all ?? []).map((r, i) => (same(r) ? FIRST_ROW + i : 0)).filter(Boolean);
-    if (hits.length !== 1) {
-      return fail(409, "moved", "Temuan sudah berubah atau dihapus di sheet. Muat ulang daftar");
-    }
-    row = hits[0];
-  }
+  const found = await locate(ctx, tab, b);
+  if (!found) return moved();
+  const { row } = found;
   const action = b.action.trim().toUpperCase();
   await ctx.sheets.write([
     { range: `${tab}!K${row}`, values: [[asText(action)]] },
     { range: `${tab}!T3`, values: [[wibStamp(ctx.now)]] },
   ]);
   return { row, status: action ? "CLOSE" : "OPEN" };
+}
+
+/// "07/12/2026 21:12" in WIB, for the edit note.
+const wibMinute = (now = Date.now()) => wibStamp(now).replace(/^(\S+) (\d+):(\d+):\d+$/, (_, d, h, m) => `${d} ${h.padStart(2, "0")}:${m}`);
+
+/// Changes the PROBLEM of an OPEN finding (Mekanik daily and admins; the
+/// caller checks that). The row turns light blue (a yellow new finding
+/// stays yellow) and the cell gets a note with who, when and the text
+/// before, so nothing is lost.
+export async function writeProblem(
+  ctx: Ctx,
+  b: { section: string; row: number; unit: string; problem: string; text: string; editor: string },
+): Promise<{ row: number; problem: string } | Fail> {
+  const text = b.text.trim().replace(/\s+/g, " ").toUpperCase();
+  if (!text) return fail(400, "bad_request", "Problem tidak boleh kosong.");
+  const tab = q(tabOf(ctx, b.section));
+  const found = await locate(ctx, tab, b);
+  if (!found) return moved();
+  const { row, cells } = found;
+  if (cell(cells, C.action)) return fail(409, "closed", "Temuan sudah CLOSED, tidak bisa diedit.");
+  const before = cell(cells, C.problem);
+  if (before.toUpperCase() === text) return { row, problem: before };
+  await ctx.sheets.write(
+    [
+      { range: `${tab}!J${row}`, values: [[asText(text)]] },
+      { range: `${tab}!T3`, values: [[wibStamp(ctx.now)]] },
+    ],
+    undefined,
+    undefined,
+    {
+      rows: [`${tab}!B${row}:Q${row}`],
+      notes: [{ range: `${tab}!J${row}`, text: `Diedit ${b.editor} ${wibMinute(ctx.now)}\nBefore : ${before}` }],
+    },
+  );
+  return { row, problem: text };
 }
 
 export type NewFindings = {
