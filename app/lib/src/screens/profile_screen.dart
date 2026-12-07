@@ -51,7 +51,7 @@ class ProfileScreen extends StatelessWidget {
     final ok = await launchUrl(Uri.parse(saweriaUrl), mode: LaunchMode.externalApplication)
         .catchError((_) => false);
     if (!ok && context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Saweria tidak bisa dibuka')));
+      ScaffoldMessenger.of(context).showSnackBar(const AppSnackBar(content: Text('Saweria tidak bisa dibuka')));
     }
   }
 

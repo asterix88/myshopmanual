@@ -460,16 +460,13 @@ class _FileCard extends StatelessWidget {
     final messenger = ScaffoldMessenger.of(context);
     try {
       await downloads.save(store.pdfPath(file), name);
-      final shown = messenger.showSnackBar(SnackBar(
+      final shown = messenger.showSnackBar(AppSnackBar(
         content: Text('Tersimpan di Download/MyManual/$name'),
-        // A snackbar with an action stays until closed unless told otherwise.
-        duration: const Duration(seconds: 2),
-        persist: false,
         action: SnackBarAction(
           label: 'BUKA',
           onPressed: () async {
             if (!await downloads.open(name)) {
-              messenger.showSnackBar(const SnackBar(content: Text('Tidak ada aplikasi untuk membuka PDF')));
+              messenger.showSnackBar(const AppSnackBar(content: Text('Tidak ada aplikasi untuk membuka PDF')));
             }
           },
         ),
@@ -590,7 +587,7 @@ class _SummaryCard extends StatelessWidget {
     final messenger = ScaffoldMessenger.of(context);
     final ok = await launchUrl(Uri.parse('https://sis2.cat.com'), mode: LaunchMode.externalApplication)
         .catchError((_) => false);
-    if (!ok) messenger.showSnackBar(const SnackBar(content: Text('Tidak bisa membuka browser')));
+    if (!ok) messenger.showSnackBar(const AppSnackBar(content: Text('Tidak bisa membuka browser')));
   }
 }
 

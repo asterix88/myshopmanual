@@ -785,7 +785,7 @@ class _ChartCard extends StatelessWidget {
                 child: Row(
                   children: [
                     Expanded(child: _CapsLabel(title, color: AppColors.navy)),
-                    Text(open ? 'Tutup' : '${rows.length} baris', style: TextStyle(fontSize: 12, color: AppColors.muted)),
+                    if (open) Text('Tutup', style: TextStyle(fontSize: 12, color: AppColors.muted)),
                     const SizedBox(width: 4),
                     Icon(open ? Icons.expand_less : Icons.expand_more, size: 18, color: AppColors.muted),
                   ],

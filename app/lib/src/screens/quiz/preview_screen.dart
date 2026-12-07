@@ -31,7 +31,7 @@ class _QuizPreviewScreenState extends State<QuizPreviewScreen> {
     final store = StoreScope.read(context);
     if (store.fileByKey(q.manualId) == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Manual ${q.manualId} tidak ada di daftar manual HP ini')),
+        AppSnackBar(content: Text('Manual ${q.manualId} tidak ada di daftar manual HP ini')),
       );
       return;
     }

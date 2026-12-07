@@ -301,7 +301,7 @@ class _StatsScreenState extends State<StatsScreen> with SingleTickerProviderStat
           }
           if (!mounted) return;
           Navigator.pop(context);
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Ditandai sudah ditangani')));
+          ScaffoldMessenger.of(context).showSnackBar(const AppSnackBar(content: Text('Ditandai sudah ditangani')));
           unawaited(_load());
         },
       ));
@@ -371,34 +371,34 @@ class _StatsScreenState extends State<StatsScreen> with SingleTickerProviderStat
     final key = '${month.year}-${twoDigits(month.month)}';
     final name = 'Statistik MyManual $key${_filter.section.isEmpty ? '' : ' ${_filter.section}'}.xlsx';
     final path = p.join(store.root.path, 'reports', name);
-    messenger.showSnackBar(const SnackBar(content: Text('Membuat laporan…')));
+    messenger.showSnackBar(const AppSnackBar(content: Text('Membuat laporan…')));
     try {
       await _api.report(key, _filter.section, path);
       final downloads = PublicDownloads.instance;
       if (await downloads.supported()) {
         await downloads.save(path, name);
         messenger.hideCurrentSnackBar();
-        messenger.showSnackBar(SnackBar(
+        messenger.showSnackBar(AppSnackBar(
           content: const Text('Tersimpan di Download/MyManual'),
           action: SnackBarAction(
             label: 'Buka',
             onPressed: () async {
               if (!await downloads.open(name)) {
-                messenger.showSnackBar(const SnackBar(content: Text('Belum ada aplikasi untuk membuka Excel')));
+                messenger.showSnackBar(const AppSnackBar(content: Text('Belum ada aplikasi untuk membuka Excel')));
               }
             },
           ),
         ));
       } else {
         messenger.hideCurrentSnackBar();
-        messenger.showSnackBar(SnackBar(content: Text('Tersimpan: $path')));
+        messenger.showSnackBar(AppSnackBar(content: Text('Tersimpan: $path')));
       }
     } on AuthException catch (e) {
       messenger.hideCurrentSnackBar();
       if (mounted) showError(context, e);
     } on Exception {
       messenger.hideCurrentSnackBar();
-      messenger.showSnackBar(const SnackBar(content: Text('Laporan tidak bisa disimpan')));
+      messenger.showSnackBar(const AppSnackBar(content: Text('Laporan tidak bisa disimpan')));
     }
   }
 }

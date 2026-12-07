@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../diagnostics.dart';
 import '../theme.dart';
+import '../widgets/common.dart';
 
 /// What the app knows about recent force closes, to copy and send when
 /// something goes wrong.
@@ -37,7 +38,7 @@ class _ReportScreenState extends State<ReportScreen> {
                 onPressed: () async {
                   await Clipboard.setData(ClipboardData(text: text));
                   if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Laporan disalin')));
+                    ScaffoldMessenger.of(context).showSnackBar(const AppSnackBar(content: Text('Laporan disalin')));
                   }
                 },
                 icon: const Icon(Icons.copy),

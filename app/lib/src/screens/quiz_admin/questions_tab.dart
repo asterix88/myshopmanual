@@ -69,7 +69,7 @@ class _QuestionsTabState extends State<_QuestionsTab> with AutomaticKeepAliveCli
         'tarik' => 'Soal ditarik',
         _ => 'Perubahan disimpan',
       };
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(done)));
+      ScaffoldMessenger.of(context).showSnackBar(AppSnackBar(content: Text(done)));
       QuizApi.changed.value++;
     } catch (e) {
       if (mounted) showError(context, e);
@@ -113,7 +113,7 @@ class _QuestionsTabState extends State<_QuestionsTab> with AutomaticKeepAliveCli
       builder: (_) => QuizCropScreen(api: widget.api, file: file, question: q.question),
     ));
     if (saved == true && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Gambar soal disimpan')));
+      ScaffoldMessenger.of(context).showSnackBar(const AppSnackBar(content: Text('Gambar soal disimpan')));
       QuizApi.changed.value++;
     }
   }
@@ -138,7 +138,7 @@ class _QuestionsTabState extends State<_QuestionsTab> with AutomaticKeepAliveCli
     try {
       await widget.api.removeImage(q.question.id);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Gambar dihapus')));
+      ScaffoldMessenger.of(context).showSnackBar(const AppSnackBar(content: Text('Gambar dihapus')));
       QuizApi.changed.value++;
     } catch (e) {
       if (mounted) showError(context, e);
@@ -187,7 +187,7 @@ class _QuestionsTabState extends State<_QuestionsTab> with AutomaticKeepAliveCli
       }
       final result = await widget.api.approve([for (final q in passed) q.question.id]);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      ScaffoldMessenger.of(context).showSnackBar(AppSnackBar(
         content: Text(result.left.isEmpty
             ? '${result.published} soal diterbitkan'
             : '${result.published} soal diterbitkan, ${result.left.length} tetap di Draf'),

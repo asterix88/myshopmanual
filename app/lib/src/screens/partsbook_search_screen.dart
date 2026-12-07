@@ -19,7 +19,7 @@ Future<void> openInPartsbook(BuildContext context, CetokPart part) {
   if (part.numbers.isEmpty) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(const SnackBar(content: Text('Part ini belum punya part number')));
+      ..showSnackBar(const AppSnackBar(content: Text('Part ini belum punya part number')));
     return Future.value();
   }
   return Navigator.of(context).push(MaterialPageRoute(builder: (_) => PartsbookSearchScreen(part: part)));

@@ -132,6 +132,7 @@ class _SearchScreenState extends State<SearchScreen> with WidgetsBindingObserver
                       controller: _field,
                       textInputAction: TextInputAction.search,
                       onChanged: (_) => _schedule(),
+                      style: TextStyle(fontSize: 13, color: AppColors.ink),
                       onSubmitted: (text) async {
                         store.addRecentSearch(text);
                         await _run();
@@ -155,7 +156,7 @@ class _SearchScreenState extends State<SearchScreen> with WidgetsBindingObserver
                                   _field.clear();
                                   _run();
                                 },
-                                icon: const Icon(Icons.close),
+                                icon: const Icon(Icons.close, size: 20),
                               ),
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(12),

@@ -311,7 +311,7 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
     try {
       await _api.report(_q.id, picked);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Laporan terkirim')));
+        ScaffoldMessenger.of(context).showSnackBar(const AppSnackBar(content: Text('Laporan terkirim')));
       }
     } catch (e) {
       if (mounted) showError(context, e);
@@ -323,7 +323,7 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
     final store = StoreScope.read(context);
     if (store.fileByKey(q.manualId) == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Manual ${q.manualId} tidak ada di HP ini')),
+        AppSnackBar(content: Text('Manual ${q.manualId} tidak ada di HP ini')),
       );
       return;
     }
