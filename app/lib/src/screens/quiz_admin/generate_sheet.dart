@@ -75,7 +75,7 @@ class _QuizGenerateSheetState extends State<QuizGenerateSheet> {
       if (!mounted) return;
       final messenger = ScaffoldMessenger.of(context);
       Navigator.pop(context);
-      messenger.showSnackBar(SnackBar(
+      messenger.showSnackBar(AppSnackBar(
         content: Text(result.saved == 0
             ? 'Tidak ada soal yang layak dari halaman ini'
             : '${result.saved} draf soal dibuat${result.dropped > 0 ? ', ${result.dropped} dibuang kurator' : ''}. '

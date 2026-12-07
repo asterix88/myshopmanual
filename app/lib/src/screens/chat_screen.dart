@@ -218,11 +218,8 @@ class _ChatScreenState extends State<ChatScreen> {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
-        SnackBar(
+        AppSnackBar(
           content: Text(learning ? AiChat.learningLimitMessage : AiChat.limitMessage),
-          // Short: one sentence, read at a glance. A swipe down hides it sooner.
-          duration: const Duration(seconds: 2),
-          dismissDirection: DismissDirection.down,
         ),
       );
   }
@@ -321,15 +318,15 @@ class _ChatScreenState extends State<ChatScreen> {
       await _chat.report(question: question, answer: entry, rating: good ? 'good' : 'bad', note: text);
       if (!mounted) return;
       setState(() => entry.rating = good ? 'good' : 'bad');
-      messenger.showSnackBar(SnackBar(
+      messenger.showSnackBar(AppSnackBar(
         content: Text(good ? 'Penilaian terkirim' : 'Laporan terkirim'),
       ));
       await _chat.save(_entries);
     } on AiException catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+      messenger.showSnackBar(AppSnackBar(content: Text(e.message)));
     } on Object catch (e) {
       debugPrint('rating failed: $e');
-      messenger.showSnackBar(const SnackBar(content: Text('Penilaian gagal terkirim. Coba lagi')));
+      messenger.showSnackBar(const AppSnackBar(content: Text('Penilaian gagal terkirim. Coba lagi')));
     }
   }
 

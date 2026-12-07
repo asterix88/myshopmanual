@@ -239,7 +239,7 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text('${shown.length} nama disalin')));
+      ..showSnackBar(AppSnackBar(content: Text('${shown.length} nama disalin')));
   }
 
   /// Employees who tapped Lupa PIN, newest first.
@@ -424,7 +424,7 @@ Future<void> _showPin(BuildContext context, Employee e, String pin) {
           onPressed: () async {
             await Clipboard.setData(ClipboardData(text: pin));
             if (context.mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('PIN disalin')));
+              ScaffoldMessenger.of(context).showSnackBar(const AppSnackBar(content: Text('PIN disalin')));
             }
           },
           child: const Text('Salin'),
@@ -457,7 +457,7 @@ class _ResetRequestState extends State<_ResetRequest> {
     try {
       await action(store, session);
     } on AuthException catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(AppSnackBar(content: Text(e.message)));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -649,7 +649,7 @@ class _EmployeeSheetState extends State<_EmployeeSheet> {
     try {
       await action(store, session);
     } on AuthException catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(AppSnackBar(content: Text(e.message)));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -681,7 +681,7 @@ class _EmployeeSheetState extends State<_EmployeeSheet> {
       if (!mounted) return;
       final messenger = ScaffoldMessenger.of(context);
       Navigator.pop(context);
-      messenger.showSnackBar(SnackBar(content: Text(off ? '$name dinonaktifkan' : '$name aktif lagi')));
+      messenger.showSnackBar(AppSnackBar(content: Text(off ? '$name dinonaktifkan' : '$name aktif lagi')));
     });
   }
 

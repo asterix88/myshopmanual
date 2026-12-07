@@ -197,7 +197,7 @@ class _GroupSheet extends StatelessWidget {
               TextButton.icon(
                 onPressed: () {
                   Clipboard.setData(ClipboardData(text: detail));
-                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Detail disalin')));
+                  ScaffoldMessenger.of(context).showSnackBar(const AppSnackBar(content: Text('Detail disalin')));
                 },
                 icon: const Icon(Icons.copy, size: 16),
                 label: const Text('Salin'),

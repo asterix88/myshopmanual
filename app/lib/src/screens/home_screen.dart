@@ -505,7 +505,7 @@ Future<void> pickSection(BuildContext context, AppStore store) async {
   store.setHomeSection(picked);
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text('Section ${titleCase(picked)}'), duration: const Duration(seconds: 2)));
+    ..showSnackBar(AppSnackBar(content: Text('Section ${titleCase(picked)}')));
 }
 
 class _SectionRow extends StatelessWidget {

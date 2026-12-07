@@ -114,7 +114,7 @@ class _QuizWriteScreenState extends State<QuizWriteScreen> {
       } else {
         navigator.pop();
       }
-      messenger.showSnackBar(SnackBar(content: Text(publish ? 'Soal diterbitkan' : 'Soal disimpan ke Draf')));
+      messenger.showSnackBar(AppSnackBar(content: Text(publish ? 'Soal diterbitkan' : 'Soal disimpan ke Draf')));
     } catch (e) {
       if (!mounted) return;
       setState(() => _busy = false);
