@@ -290,16 +290,21 @@ class _DailyCheckScreenState extends State<DailyCheckScreen> {
                     action: TextButton(onPressed: _retry, child: const Text('Coba lagi')),
                   ),
                 )
-              : WebViewWidget.fromPlatformCreationParams(
-                  // Hybrid composition: Android draws the page itself, so
-                  // scrolling and typing are as smooth as in Chrome (the
-                  // default texture mode lags on many phones).
-                  params: _web.platform is AndroidWebViewController
-                      ? AndroidWebViewWidgetCreationParams(
-                          controller: _web.platform,
-                          displayWithHybridComposition: true,
-                        )
-                      : PlatformWebViewWidgetCreationParams(controller: _web.platform),
+              // The page ends above the phone's navigation bar, so the
+              // site's bottom buttons (Submit) are not covered.
+              : SafeArea(
+                  top: false,
+                  child: WebViewWidget.fromPlatformCreationParams(
+                    // Hybrid composition: Android draws the page itself, so
+                    // scrolling and typing are as smooth as in Chrome (the
+                    // default texture mode lags on many phones).
+                    params: _web.platform is AndroidWebViewController
+                        ? AndroidWebViewWidgetCreationParams(
+                            controller: _web.platform,
+                            displayWithHybridComposition: true,
+                          )
+                        : PlatformWebViewWidgetCreationParams(controller: _web.platform),
+                  ),
                 ),
         ),
       ),
