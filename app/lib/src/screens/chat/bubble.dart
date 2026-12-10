@@ -140,18 +140,9 @@ class _Bubble extends StatelessWidget {
     return popIn ? _PopIn(fromRight: entry.fromUser, child: bubble) : bubble;
   }
 
-  Widget _bubble(BuildContext context) {
-    if (entry.fromUser) {
-      final page = entry.page;
-      final question = Align(
-        alignment: Alignment.centerRight,
-        child: Container(
-          margin: const EdgeInsets.only(left: 48, bottom: 12),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          decoration: BoxDecoration(color: userBubble ?? AppColors.navyFill, borderRadius: BorderRadius.circular(16)),
-          // Selectable like the answers, so a question can be copied. The
-          // usual navy highlight and handles vanish on the navy bubble.
-          child: Theme(
+  /// The question's words, selectable like the answers so they can be copied.
+  Widget _questionText(BuildContext context) {
+    return Theme(
             data: Theme.of(context).copyWith(
               textSelectionTheme: TextSelectionThemeData(
                 selectionColor: AppColors.orange.withAlpha(150),
@@ -167,7 +158,37 @@ class _Bubble extends StatelessWidget {
                 style: const TextStyle(color: Colors.white, fontSize: 13, height: 1.4),
               ),
             ),
-          ),
+          );
+  }
+
+  Widget _bubble(BuildContext context) {
+    if (entry.fromUser) {
+      final page = entry.page;
+      final photos = [for (final p in entry.photos) File(p)];
+      final text = entry.text.isEmpty
+          ? null
+          : Padding(
+              padding: photos.isEmpty ? EdgeInsets.zero : const EdgeInsets.fromLTRB(8, 8, 8, 4),
+              child: _questionText(context),
+            );
+      final question = Align(
+        alignment: Alignment.centerRight,
+        child: Container(
+          margin: const EdgeInsets.only(left: 48, bottom: 12),
+          padding: photos.isEmpty ? const EdgeInsets.symmetric(horizontal: 14, vertical: 10) : const EdgeInsets.all(6),
+          decoration: BoxDecoration(color: userBubble ?? AppColors.navyFill, borderRadius: BorderRadius.circular(16)),
+          child: photos.isEmpty
+              ? text
+              : SizedBox(
+                  width: 260,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _PhotoGrid(photos: photos),
+                      ?text,
+                    ],
+                  ),
+                ),
         ),
       );
       if (page == null) return question;
@@ -471,6 +492,40 @@ class _PagePictureState extends State<_PagePicture> {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// The mechanic's photos in the question's bubble; a tap opens them full
+/// screen.
+class _PhotoGrid extends StatelessWidget {
+  const _PhotoGrid({required this.photos});
+
+  final List<File> photos;
+
+  @override
+  Widget build(BuildContext context) {
+    void open(int i) => Navigator.of(context).push(MaterialPageRoute<void>(
+          builder: (_) => _PhotoViewer(photos: photos, initial: i),
+        ));
+    Widget tile(int i, double height) => GestureDetector(
+          onTap: () => open(i),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: SizedBox(
+              height: height,
+              width: double.infinity,
+              child: Image.file(photos[i], fit: BoxFit.cover, cacheWidth: 780, errorBuilder: (_, _, _) => ColoredBox(color: AppColors.navyDark)),
+            ),
+          ),
+        );
+    if (photos.length == 1) return tile(0, 160);
+    return Wrap(
+      spacing: 4,
+      runSpacing: 4,
+      children: [
+        for (final (i, _) in photos.indexed) SizedBox(width: 122, child: tile(i, 100)),
+      ],
     );
   }
 }

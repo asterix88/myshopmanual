@@ -73,6 +73,11 @@ class _InputBar extends StatelessWidget {
     required this.background,
     required this.fill,
     this.dimmed = false,
+    this.photos = const [],
+    this.onAddPhoto,
+    this.onRemovePhoto,
+    this.onOpenPhoto,
+    this.onMic,
   });
 
   final TextEditingController controller;
@@ -87,8 +92,21 @@ class _InputBar extends StatelessWidget {
   /// Shown faded (today's questions are used up); the placeholder stays.
   final bool dimmed;
 
+  /// Photos to go with the next question, shown above the field.
+  final List<File> photos;
+
+  /// The camera button; null hides it (mode belajar).
+  final VoidCallback? onAddPhoto;
+  final void Function(int index)? onRemovePhoto;
+  final void Function(int index)? onOpenPhoto;
+
+  /// Speaking instead of typing: shown in place of Kirim while the field
+  /// is empty.
+  final VoidCallback? onMic;
+
   @override
   Widget build(BuildContext context) {
+    final full = photos.length >= AiChat.maxPhotos;
     return Material(
       color: background,
       child: SafeArea(
@@ -97,38 +115,178 @@ class _InputBar extends StatelessWidget {
           duration: const Duration(milliseconds: 200),
           opacity: dimmed ? 0.45 : 1,
           child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 6, 8),
-          child: Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: controller,
-                  enabled: enabled,
-                  minLines: 1,
-                  maxLines: 4,
-                  // Enter on the keyboard starts a new line; the send button
-                  // next to the field sends the question.
-                  keyboardType: TextInputType.multiline,
-                  textInputAction: TextInputAction.newline,
-                  style: const TextStyle(fontSize: 13),
-                  decoration: InputDecoration(
-                    isDense: true,
-                    filled: true,
-                    fillColor: fill,
-                    hintText: hint,
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(20), borderSide: BorderSide.none),
+            padding: const EdgeInsets.fromLTRB(8, 8, 6, 8),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (photos.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 2, 0, 10),
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          for (final (i, photo) in photos.indexed)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 8),
+                              child: _PhotoThumb(
+                                photo: photo,
+                                onOpen: () => onOpenPhoto?.call(i),
+                                onRemove: () => onRemovePhoto?.call(i),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
                   ),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    if (onAddPhoto != null)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 4),
+                        child: Opacity(
+                          opacity: full ? 0.4 : 1,
+                          child: IconButton(
+                            tooltip: 'Tambah foto',
+                            style: IconButton.styleFrom(
+                              backgroundColor: full ? AppColors.greySoft : AppColors.navySoft,
+                              fixedSize: const Size(44, 44),
+                            ),
+                            onPressed: enabled ? onAddPhoto : null,
+                            icon: const AppIcon(AppGlyph.camera, size: 22),
+                          ),
+                        ),
+                      ),
+                    Expanded(
+                      child: TextField(
+                        controller: controller,
+                        enabled: enabled,
+                        minLines: 1,
+                        maxLines: 4,
+                        // Enter on the keyboard starts a new line; the send button
+                        // next to the field sends the question.
+                        keyboardType: TextInputType.multiline,
+                        textInputAction: TextInputAction.newline,
+                        style: const TextStyle(fontSize: 13),
+                        decoration: InputDecoration(
+                          isDense: true,
+                          filled: true,
+                          fillColor: fill,
+                          hintText: hint,
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: BorderSide.none),
+                        ),
+                      ),
+                    ),
+                    ValueListenableBuilder(
+                      valueListenable: controller,
+                      builder: (context, value, _) => value.text.trim().isEmpty && photos.isEmpty && onMic != null
+                          ? IconButton(
+                              tooltip: 'Bicara',
+                              onPressed: enabled ? onMic : null,
+                              icon: const AppIcon(AppGlyph.mic),
+                            )
+                          : IconButton(
+                              tooltip: 'Kirim',
+                              onPressed: enabled ? onSend : null,
+                              icon: Icon(Icons.send_rounded, color: AppColors.navy),
+                            ),
+                    ),
+                  ],
                 ),
-              ),
-              IconButton(
-                tooltip: 'Kirim',
-                onPressed: enabled ? onSend : null,
-                icon: Icon(Icons.send_rounded, color: AppColors.navy),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// A photo waiting to be sent, with × to take it out.
+class _PhotoThumb extends StatelessWidget {
+  const _PhotoThumb({required this.photo, required this.onOpen, required this.onRemove});
+
+  final File photo;
+  final VoidCallback onOpen;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox.square(
+      dimension: 72,
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: GestureDetector(
+                onTap: onOpen,
+                child: Image.file(photo, fit: BoxFit.cover, cacheWidth: 216),
+              ),
+            ),
+          ),
+          Positioned(
+            top: 4,
+            right: 4,
+            child: Semantics(
+              button: true,
+              label: 'Hapus foto',
+              child: GestureDetector(
+                onTap: onRemove,
+                child: Container(
+                  width: 22,
+                  height: 22,
+                  decoration: const BoxDecoration(color: Color(0xB3101828), shape: BoxShape.circle),
+                  child: const Icon(Icons.close, size: 14, color: Colors.white),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A sent or waiting photo, full screen, with two-finger zoom.
+class _PhotoViewer extends StatelessWidget {
+  const _PhotoViewer({required this.photos, this.initial = 0});
+
+  final List<File> photos;
+  final int initial;
+
+  @override
+  Widget build(BuildContext context) {
+    final page = ValueNotifier(initial);
+    return Scaffold(
+      backgroundColor: const Color(0xFF0B0C0E),
+      appBar: AppBar(
+        backgroundColor: const Color(0xFF0B0C0E),
+        foregroundColor: Colors.white,
+        systemOverlayStyle: SystemUiOverlayStyle.light,
+        leading: IconButton(
+          tooltip: 'Tutup',
+          onPressed: () => Navigator.pop(context),
+          icon: const AppIcon(AppGlyph.close, color: Colors.white),
         ),
+        title: photos.length < 2
+            ? null
+            : ValueListenableBuilder(
+                valueListenable: page,
+                builder: (context, i, _) => Text('${i + 1} / ${photos.length}',
+                    style: const TextStyle(fontSize: 13, color: Color(0xFFC9CDD2))),
+              ),
+      ),
+      body: PageView(
+        controller: PageController(initialPage: initial),
+        onPageChanged: (i) => page.value = i,
+        children: [
+          for (final photo in photos)
+            InteractiveViewer(maxScale: 5, child: Center(child: Image.file(photo))),
+        ],
       ),
     );
   }

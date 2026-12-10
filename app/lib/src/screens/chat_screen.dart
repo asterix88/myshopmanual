@@ -14,8 +14,10 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
+import 'package:image_picker/image_picker.dart';
 
 import '../ai.dart';
+import '../diagnostics.dart';
 import '../models.dart';
 import '../page_image.dart';
 import '../store.dart';
@@ -35,7 +37,7 @@ part 'chat/learning.dart';
 /// internet; the search itself runs on the phone. In mode belajar it
 /// answers as a Socratic tutor (see [AiChat.learning]).
 class ChatScreen extends StatefulWidget {
-  const ChatScreen({super.key, this.client, this.file, this.page, this.question});
+  const ChatScreen({super.key, this.client, this.file, this.page, this.question, this.photos = const []});
 
   /// For tests; the app uses a plain [http.Client].
   final http.Client? client;
@@ -49,6 +51,10 @@ class ChatScreen extends StatefulWidget {
   /// Put in the input box to edit or send, when opened over another page
   /// (a quiz question): going back returns there.
   final String? question;
+
+  /// Photos already attached (for screenshots; the app picks them with the
+  /// camera button).
+  final List<File> photos;
 
   @override
   State<ChatScreen> createState() => _ChatScreenState();
@@ -84,6 +90,9 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   final _input = TextEditingController();
+
+  /// Photos to go with the next question.
+  late final List<File> _photos = List.of(widget.photos);
   final _scroll = ScrollController();
   String? _status;
 
@@ -137,20 +146,103 @@ class _ChatScreenState extends State<ChatScreen> {
 
   Future<void> _send([String? text]) async {
     final question = (text ?? _input.text).trim();
-    if (question.isEmpty || _status != null) return;
+    final photos = text == null ? List.of(_photos) : <File>[];
+    if ((question.isEmpty && photos.isEmpty) || _status != null) return;
     if (_chat.questionsLeft == 0) return;
     final store = StoreScope.read(context);
     final file = _file;
     final page = _page;
     _input.clear();
-    setState(() => _file = null);
+    setState(() {
+      _file = null;
+      if (photos.isNotEmpty) _photos.clear();
+    });
     final entry = ChatEntry.user(
       question,
+      photos: [for (final p in photos) p.path],
       page: file == null || page == null
           ? null
           : AiSource(id: 0, file: file, unitName: store.unitNameOf(file), page: page),
     );
-    await _run(entry, (onStatus) => _chat.ask(question, file: file, page: page, onStatus: onStatus));
+    await _run(entry, (onStatus) async {
+      final jpegs = [for (final p in photos) await p.readAsBytes()];
+      return _chat.ask(question, file: file, page: page, photos: jpegs, onStatus: onStatus);
+    });
+  }
+
+  /// The camera button: Kamera or Galeri, up to [AiChat.maxPhotos] photos.
+  /// The picker shrinks each photo to 1280 px, small enough to send on a
+  /// weak connection and still sharp enough to read a monitor.
+  Future<void> _addPhoto() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final left = AiChat.maxPhotos - _photos.length;
+    if (left <= 0) {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(
+          content: Text('Batas ${AiChat.maxPhotos} foto tercapai'),
+          // Above the input bar and its photos, not over them.
+          behavior: SnackBarBehavior.floating,
+          margin: EdgeInsets.fromLTRB(12, 0, 12, 176),
+        ));
+      return;
+    }
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
+              child: Text('Tambah foto', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+            ),
+            ListTile(
+              leading: const AppIcon(AppGlyph.camera),
+              title: const Text('Kamera', style: TextStyle(fontSize: 13)),
+              onTap: () => Navigator.pop(context, ImageSource.camera),
+            ),
+            ListTile(
+              leading: const AppIcon(AppGlyph.gallery),
+              title: const Text('Galeri', style: TextStyle(fontSize: 13)),
+              onTap: () => Navigator.pop(context, ImageSource.gallery),
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+    if (source == null || !mounted) return;
+    final photosDir = StoreScope.read(context).chatPhotosDir;
+    final picker = ImagePicker();
+    List<XFile> picked;
+    try {
+      picked = source == ImageSource.camera
+          ? [?await picker.pickImage(source: source, maxWidth: 1280, maxHeight: 1280, imageQuality: 80)]
+          : left == 1
+          ? [?await picker.pickImage(source: source, maxWidth: 1280, maxHeight: 1280, imageQuality: 80)]
+          : await picker.pickMultiImage(maxWidth: 1280, maxHeight: 1280, imageQuality: 80, limit: left);
+    } on Exception catch (e) {
+      Diagnostics.log('photo pick failed: $e');
+      return;
+    }
+    if (picked.isEmpty) return;
+    final dir = Directory(photosDir);
+    await dir.create(recursive: true);
+    final saved = <File>[];
+    for (final (i, f) in picked.take(left).indexed) {
+      saved.add(await File(f.path).copy('${dir.path}/${DateTime.now().millisecondsSinceEpoch}-$i.jpg'));
+    }
+    if (mounted) setState(() => _photos.addAll(saved));
+  }
+
+  /// Takes a photo out before sending; its file goes too.
+  void _removePhoto(int index) {
+    final photo = _photos.removeAt(index);
+    setState(() {});
+    photo.delete().ignore();
   }
 
   /// Petunjuk: a hint for the tutor's last question, with no bubble of the
@@ -510,6 +602,15 @@ class _ChatScreenState extends State<ChatScreen> {
                     ? 'Tulis jawabanmu…'
                     : 'Tulis pertanyaan…',
                 onSend: _send,
+                // Photos are for questions; mode belajar is for thinking.
+                photos: learning ? const [] : _photos,
+                onAddPhoto: learning ? null : _addPhoto,
+                onRemovePhoto: _removePhoto,
+                // Placeholder for the voice thread's mic (mockup only).
+                onMic: () {},
+                onOpenPhoto: (i) => Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) => _PhotoViewer(photos: List.of(_photos), initial: i),
+                )),
               ),
             ],
           ),

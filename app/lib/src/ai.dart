@@ -71,10 +71,11 @@ class ChatEntry {
     this.failed = false,
     this.tutor = false,
     this.at,
+    this.photos = const [],
   });
 
-  ChatEntry.user(String text, {AiSource? page})
-      : this._(kind: EntryKind.message, fromUser: true, text: text, page: page);
+  ChatEntry.user(String text, {AiSource? page, List<String> photos = const []})
+      : this._(kind: EntryKind.message, fromUser: true, text: text, page: page, photos: photos);
 
   ChatEntry.assistant(String text,
       {List<AiSource> sources = const [], List<AiSource> pictures = const [], bool failed = false, bool tutor = false})
@@ -123,6 +124,10 @@ class ChatEntry {
   /// When mode belajar was turned on or off.
   final DateTime? at;
 
+  /// The mechanic's photos sent with the question (files on the phone, in
+  /// [AppStore.chatPhotosDir]), shown in the question's bubble.
+  final List<String> photos;
+
   /// How the mechanic rated this answer: 'good' (👍) or 'bad' (👎, "Jawaban
   /// salah"); null when not rated.
   String? rating;
@@ -137,6 +142,7 @@ class ChatEntry {
         'text': text,
         if (kind != EntryKind.message) 'kind': kind.name,
         if (page != null) 'page': page!.toJson(),
+        if (photos.isNotEmpty) 'photos': photos,
         if (sources.isNotEmpty) 'sources': [for (final s in sources) s.toJson()],
         if (pictures.isNotEmpty) 'pictures': [for (final s in pictures) s.toJson()],
         if (failed) 'failed': true,
@@ -151,7 +157,8 @@ class ChatEntry {
     if (json['user'] == true) {
       final page = json['page'];
       return ChatEntry.user(text,
-          page: page is Map ? AiSource.fromJson(store, page.cast<String, dynamic>()) : null);
+          page: page is Map ? AiSource.fromJson(store, page.cast<String, dynamic>()) : null,
+          photos: [for (final p in json['photos'] as List? ?? const []) p as String]);
     }
     List<AiSource> list(String key) => [
           for (final s in (json[key] as List? ?? const [])) ?AiSource.fromJson(store, (s as Map).cast<String, dynamic>()),
@@ -330,9 +337,10 @@ class AiChat {
     String question, {
     ManualFile? file,
     int? page,
+    List<Uint8List> photos = const [],
     void Function(String status)? onStatus,
   }) =>
-      _ask(question, TutorKind.question, file: file, page: page, onStatus: onStatus);
+      _ask(question, TutorKind.question, file: file, page: page, photos: photos, onStatus: onStatus);
 
   /// A hint for the tutor's last question (the Petunjuk button). Free.
   Future<ChatEntry> hint({void Function(String status)? onStatus}) =>
@@ -347,6 +355,7 @@ class AiChat {
     TutorKind kind, {
     ManualFile? file,
     int? page,
+    List<Uint8List> photos = const [],
     void Function(String status)? onStatus,
   }) async {
     final counted = kind == TutorKind.question;
@@ -361,7 +370,21 @@ class AiChat {
     final content = file != null && page != null
         ? await _aboutPage(_sourceFor(file, page), question, onStatus: onStatus)
         : question;
-    _messages.add({'role': 'user', 'content': content});
+    _messages.add({
+      'role': 'user',
+      // Photos go with the question as pictures, like the manual pages
+      // view_page shows; the server then picks a model that can see them.
+      'content': photos.isEmpty
+          ? content
+          : [
+              {'type': 'text', 'text': '$content\n\n($photoNote)'},
+              for (final jpeg in photos)
+                {
+                  'type': 'image_url',
+                  'image_url': {'url': 'data:image/jpeg;base64,${base64Encode(jpeg)}'},
+                },
+            ],
+    });
     Diagnostics.log('ask (${question.length} chars, ${_messages.length} messages)');
     // Every manual on the server can be searched, downloaded or not; manuals
     // that are only pictures (diagrams, scans) can be looked at.
@@ -379,7 +402,7 @@ class AiChat {
     final queries = <String>[];
     var unit = file?.unitId ?? '';
     for (var round = 0; round < maxRounds; round++) {
-      onStatus?.call(round == 0 ? 'Memahami pertanyaan…' : 'Menyusun jawaban…');
+      onStatus?.call(round == 0 ? (photos.isEmpty ? 'Memahami pertanyaan…' : 'Membaca foto…') : 'Menyusun jawaban…');
       Diagnostics.log('ai round $round');
       final response = await _post({
         'messages': _messages,
@@ -830,6 +853,8 @@ class AiChat {
     _sinceSummary = 0;
     final file = File(store.chatHistoryPath);
     if (await file.exists()) await file.delete();
+    final photos = Directory(store.chatPhotosDir);
+    if (await photos.exists()) await photos.delete(recursive: true);
     _changed();
   }
 
@@ -846,14 +871,27 @@ class AiChat {
   void _dropOldPictures() {
     for (final (i, m) in _messages.indexed) {
       if (m['role'] == 'user' && m['content'] is List) {
+        final parts = (m['content'] as List).cast<Map>();
+        final photos = parts.first['text'] is String && (parts.first['text'] as String).endsWith('($photoNote)');
         _messages[i] = {
           'role': 'user',
-          'content': 'Page pictures were shown here; they are no longer attached. '
-              'Call view_page again to look at a page.',
+          // A question with the mechanic's photos keeps its words; only the
+          // photos go. Page pictures can be looked at again.
+          'content': photos
+              ? '${(parts.first['text'] as String).replaceFirst('($photoNote)', '')}'
+                  '(The mechanic sent ${parts.length - 1} photo(s) with this question; they are no longer attached.)'
+              : 'Page pictures were shown here; they are no longer attached. '
+                  'Call view_page again to look at a page.',
         };
       }
     }
   }
+
+  /// Follows a question that came with the mechanic's photos.
+  static const photoNote = 'Photos taken by the mechanic are attached.';
+
+  /// Most photos with one question.
+  static const maxPhotos = 4;
 
   ChatEntry _answer(String content, [TutorKind kind = TutorKind.question]) {
     final cited = <AiSource>[];

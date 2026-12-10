@@ -393,6 +393,8 @@ class AppStore extends ChangeNotifier {
       // The conversation belongs to the one who logged out.
       final chat = File(chatHistoryPath);
       if (await chat.exists()) await chat.delete();
+      final photos = Directory(chatPhotosDir);
+      if (await photos.exists()) await photos.delete(recursive: true);
     } on FileSystemException catch (e) {
       debugPrint('logout cleanup failed: $e');
     }
@@ -485,6 +487,9 @@ class AppStore extends ChangeNotifier {
 
   /// Where the Nyel AI conversation is kept between app starts.
   String get chatHistoryPath => p.join(_root.path, 'chat.json');
+
+  /// Photos the mechanic sent to Nyel AI, kept for the chat history.
+  String get chatPhotosDir => p.join(_root.path, 'chat-foto');
 
   /// What the user did, sent for the admins' usage statistics.
   late final UsageLog usage = UsageLog(
