@@ -181,6 +181,8 @@ class _ChatScreenState extends State<ChatScreen> {
         ..hideCurrentSnackBar()
         ..showSnackBar(const SnackBar(
           content: Text('Batas ${AiChat.maxPhotos} foto tercapai'),
+          // Short, like the mode belajar limit notice.
+          duration: Duration(seconds: 2),
           // Above the input bar and its photos, not over them.
           behavior: SnackBarBehavior.floating,
           margin: EdgeInsets.fromLTRB(12, 0, 12, 176),
