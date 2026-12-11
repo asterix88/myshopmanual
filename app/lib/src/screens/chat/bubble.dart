@@ -171,6 +171,8 @@ class _Bubble extends StatelessWidget {
               padding: photos.isEmpty ? EdgeInsets.zero : const EdgeInsets.fromLTRB(8, 8, 8, 4),
               child: _questionText(context),
             );
+      // A question of photos only, after its photos were dropped.
+      if (text == null && photos.isEmpty && page == null) return const SizedBox.shrink();
       final question = Align(
         alignment: Alignment.centerRight,
         child: Container(

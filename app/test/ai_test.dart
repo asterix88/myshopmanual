@@ -176,6 +176,26 @@ void main() {
     store.dispose();
   });
 
+  test('only the last 10 questions with photos keep them', () async {
+    final store = await AppStore.open(root: root, client: fixtureServer());
+    final dir = Directory(store.chatPhotosDir)..createSync(recursive: true);
+    final chat = AiChat(store: store, client: MockClient((_) async => http.Response('{}', 500)));
+    final entries = [
+      for (var i = 0; i < 12; i++) ...[
+        ChatEntry.user(i == 0 ? '' : 'q$i', photos: [(File('${dir.path}/$i.jpg')..writeAsBytesSync([1])).path]),
+        ChatEntry.assistant('a$i'),
+      ],
+    ];
+    await chat.save(entries);
+    expect([for (final e in entries.where((e) => e.fromUser)) e.photos.length], [0, 0, ...List.filled(10, 1)]);
+    expect(File('${dir.path}/0.jpg').existsSync(), isFalse);
+    expect(File('${dir.path}/1.jpg').existsSync(), isFalse);
+    expect(File('${dir.path}/2.jpg').existsSync(), isTrue);
+    // The older question keeps its words.
+    expect(entries[2].text, 'q1');
+    store.dispose();
+  });
+
   test('the AI can read the whole text of a page search found', () async {
     final store = await AppStore.open(root: root, client: fixtureServer());
     await store.setServerUrl('https://example.test');

@@ -125,8 +125,9 @@ class ChatEntry {
   final DateTime? at;
 
   /// The mechanic's photos sent with the question (files on the phone, in
-  /// [AppStore.chatPhotosDir]), shown in the question's bubble.
-  final List<String> photos;
+  /// [AppStore.chatPhotosDir]), shown in the question's bubble. Emptied
+  /// once [AiChat.keptPhotoQuestions] newer questions have photos.
+  List<String> photos;
 
   /// How the mechanic rated this answer: 'good' (👍) or 'bad' (👎, "Jawaban
   /// salah"); null when not rated.
@@ -785,6 +786,7 @@ class AiChat {
   /// Saves [entries] (what the chat shows) and what the AI needs to carry on,
   /// so the conversation is still there the next time the app opens.
   Future<void> save(List<ChatEntry> entries) async {
+    await _dropOldPhotos(entries);
     _dropOldPictures();
     _dropOldReasoning();
     final file = File(store.chatHistoryPath);
@@ -884,6 +886,26 @@ class AiChat {
               : 'Page pictures were shown here; they are no longer attached. '
                   'Call view_page again to look at a page.',
         };
+      }
+    }
+  }
+
+  /// Questions whose photos are kept on the phone; older questions keep
+  /// only their text.
+  static const keptPhotoQuestions = 10;
+
+  Future<void> _dropOldPhotos(List<ChatEntry> entries) async {
+    final withPhotos = [for (final e in entries) if (e.photos.isNotEmpty) e];
+    if (withPhotos.length <= keptPhotoQuestions) return;
+    for (final e in withPhotos.take(withPhotos.length - keptPhotoQuestions)) {
+      final files = e.photos;
+      e.photos = const [];
+      for (final path in files) {
+        try {
+          await File(path).delete();
+        } on FileSystemException catch (err) {
+          Diagnostics.log('photo drop: $err');
+        }
       }
     }
   }
