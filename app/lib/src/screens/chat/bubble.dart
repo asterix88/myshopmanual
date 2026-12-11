@@ -515,7 +515,24 @@ class _PhotoGrid extends StatelessWidget {
             child: SizedBox(
               height: height,
               width: double.infinity,
-              child: Image.file(photos[i], fit: BoxFit.cover, cacheWidth: 780, errorBuilder: (_, _, _) => ColoredBox(color: AppColors.navyDark)),
+              // A grey box until the photo is read, then it fades in, so the
+              // bubble never shows as an empty navy block.
+              child: ColoredBox(
+                color: AppColors.greySoft,
+                child: Image.file(
+                  photos[i],
+                  fit: BoxFit.cover,
+                  cacheWidth: 780,
+                  frameBuilder: (context, child, frame, sync) => sync
+                      ? child
+                      : AnimatedOpacity(
+                          opacity: frame == null ? 0 : 1,
+                          duration: const Duration(milliseconds: 250),
+                          child: child,
+                        ),
+                  errorBuilder: (_, _, _) => Center(child: AppIcon(AppGlyph.camera, color: AppColors.faint)),
+                ),
+              ),
             ),
           ),
         );

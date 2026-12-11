@@ -431,7 +431,8 @@ class AiChat {
         if (learning && !answer.failed) _tutorReplied(kind, response['progress']);
         if (counted && !answer.failed) {
           store.usage.asked(
-            question: question,
+            // A question of photos only still shows up in the statistics.
+            question: photos.isEmpty ? question : '[foto] $question'.trim(),
             answer: answer.text,
             sources: [
               for (final s in answer.sources)
@@ -883,6 +884,25 @@ class AiChat {
               : 'Page pictures were shown here; they are no longer attached. '
                   'Call view_page again to look at a page.',
         };
+      }
+    }
+  }
+
+  /// Deletes photos no conversation needs any more: not in any message of
+  /// [entries] (the saved history, which keeps the last [keptEntries]) and
+  /// older than a day. The age keeps photos that are attached in the input
+  /// but not sent yet, here or in the chat opened from a manual page.
+  Future<void> cleanPhotos(List<ChatEntry> entries) async {
+    final dir = Directory(store.chatPhotosDir);
+    if (!await dir.exists()) return;
+    final used = {for (final e in entries) ...e.photos};
+    final dayAgo = DateTime.now().subtract(const Duration(days: 1));
+    await for (final f in dir.list()) {
+      if (f is! File || used.contains(f.path)) continue;
+      try {
+        if ((await f.lastModified()).isBefore(dayAgo)) await f.delete();
+      } on FileSystemException catch (e) {
+        Diagnostics.log('photo cleanup: $e');
       }
     }
   }

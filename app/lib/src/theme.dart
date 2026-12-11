@@ -119,7 +119,14 @@ ThemeData buildTheme({required bool dark}) {
       style: FilledButton.styleFrom(backgroundColor: AppColors.navyFill, foregroundColor: Colors.white),
     ),
     dividerTheme: DividerThemeData(color: AppColors.divider, thickness: 1, space: 1),
-    snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
+    // Dark grey in both themes: Material's dark default is a light bar that
+    // glares against the dark screens.
+    snackBarTheme: SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      backgroundColor: Color(dark ? 0xFF2E333A : 0xFF1F2328),
+      contentTextStyle: const TextStyle(fontFamily: 'Poppins', fontSize: 13, color: Colors.white),
+      actionTextColor: AppColors.orange,
+    ),
     // Dialogs in the same Poppins sizes as the ⋮ menu, not Material's large
     // thin headline.
     dialogTheme: DialogThemeData(

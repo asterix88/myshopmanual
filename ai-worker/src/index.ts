@@ -63,6 +63,13 @@ Cite every fact taken from a manual page with the source id of that page, in squ
 
 The app can show a page itself as a picture under the answer. When seeing a page would help the mechanic (a component drawing or location, an exploded view or parts figure, a hydraulic or electrical diagram, a connector pin layout, an adjustment illustration), add [Gambar S3] on its own line at the end, using that page's source id. Add a picture only when the answer depends on the drawing itself (where a part is, how it is connected or routed, how it fits together) and the page's text shows it carries such a figure (figure numbers, callout numbers, "location", "diagram", parts lists). When the text answers the question (a value, a failure code's meaning, a procedure, an explanation), add none. Show at most 2.`;
 
+// The note the app adds to a question sent with the mechanic's photos
+// (AiChat.photoNote in app/lib/src/ai.dart).
+const PHOTO_NOTE = "Photos taken by the mechanic are attached.";
+
+// Added when the conversation has the mechanic's own photos.
+const PHOTO_INSTRUCTIONS = `The mechanic attached photos taken on site: a component, a part, a nameplate or the unit's monitor screen. First say briefly what you see: read every code, number and text on it exactly as shown (fault codes like E15 or CA431, part numbers, model and serial plates). Then search the manuals for those codes, part numbers or the component's name and answer from the pages found, citing them as usual. Identify a component by its shape and position only when you are fairly sure, and say so ("kemungkinan besar"). When a photo is blurred, too dark or does not show what is needed, say exactly what you cannot read and ask for a closer or sharper photo; never guess a code or number.`;
+
 // Added when the app can show the AI manual pages as pictures.
 const VIEW_INSTRUCTIONS = `You can also look at manual pages with view_page. Use it when the answer is in a drawing rather than in text: a wiring or electrical diagram, a hydraulic or pneumatic schematic, a component location, a connector pin layout, an exploded view. Manuals marked "pictures only" cannot be searched at all; look at their pages directly (a schematic usually has only 1 or 2 pages). In a schematic manual the first pages are usually a cover, a legend and component location tables; the drawing sheets come after them. Search first: the component tables give each component's sheet and grid location (like D-3), which tells you which page and which part of it to look at. After your first look at a manual, the reply also names its large drawing sheets (pages much bigger than the rest): that is where the drawing is, so go there next. Large sheets are hard to read whole: look at the full page first to find the area, then at the part (top-left, top-right, bottom-left, bottom-right) that holds it. You can look at up to 6 pictures per question, so don't spend them on cover or table pages that search already gave you.
 
@@ -386,6 +393,12 @@ async function handle(
   const hasPictures = messages.some(
     (m) => Array.isArray(m.content) && m.content.some((part) => part?.type === "image_url"),
   );
+  const hasPhotos = messages.some(
+    (m) =>
+      m.role === "user" &&
+      Array.isArray(m.content) &&
+      m.content.some((part) => part?.type === "text" && typeof part.text === "string" && part.text.includes(PHOTO_NOTE)),
+  );
   const manuals = Array.isArray(body.manuals)
     ? body.manuals.filter((m): m is string => typeof m === "string").slice(0, 200)
     : [];
@@ -406,6 +419,7 @@ async function handle(
   const final = body.final === true;
   const system =
     `${canView ? `${SYSTEM}\n\n${VIEW_INSTRUCTIONS}` : SYSTEM}\n\n${canRead ? `${READ_INSTRUCTIONS}\n\n` : ""}${WEB_INSTRUCTIONS}` +
+    (hasPhotos ? `\n\n${PHOTO_INSTRUCTIONS}` : "") +
     (tutor ? `\n\n${tutorInstructions(tutor)}` : "") +
     (final
       ? "\n\nNo more searches are possible for this question. Answer now from the pages already found (cite them) and your knowledge, marked as general; say briefly what the mechanic should still check in the manual."
@@ -421,6 +435,8 @@ async function handle(
   // DeepSeek answering "too busy" (503) is a different story from Groq's
   // free tier being full, and the mechanic should hear which one it was.
   let deepseekBusy = false;
+  // A fallback model refusing a request with photos as too large (413).
+  let photosTooLarge = false;
   models: for (const entry of models) {
     const deepseek = entry.startsWith("deepseek:");
     const model = deepseek ? entry.slice("deepseek:".length) : entry;
@@ -558,7 +574,8 @@ async function handle(
           continue;
         }
       }
-      if (upstream.status === 429 || upstream.status === 413) rateLimited = true;
+      if (upstream.status === 413 && hasPictures) photosTooLarge = true;
+      else if (upstream.status === 429 || upstream.status === 413) rateLimited = true;
       if (upstream.status === 401 || upstream.status === 403) keyRejected = true;
       console.log("model failed", entry, upstream.status, data?.error?.code, data?.error?.message);
       // 429 and 413 are rate limits, 402 is no credit left, 401/403 a bad key
@@ -575,6 +592,9 @@ async function handle(
       { error: "busy", message: "Server AI sedang sibuk. Coba lagi sebentar" },
       503,
     );
+  }
+  if (photosTooLarge && !rateLimited) {
+    return json({ error: "busy", message: "Server AI sedang sibuk. Coba lagi sebentar" }, 503);
   }
   if (rateLimited) {
     return json({ error: "busy", message: "Server AI sedang penuh. Coba lagi dalam 1 menit" }, 429);
