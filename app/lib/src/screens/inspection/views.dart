@@ -214,8 +214,8 @@ class _TimeRow extends StatelessWidget {
   }
 }
 
-/// Senin..Minggu in one card, the chosen day on navy, today marked with a
-/// small orange line.
+/// Senin..Minggu in one card. A navy block slides to the chosen day;
+/// today is marked with a small orange line.
 class _DayStrip extends StatelessWidget {
   const _DayStrip({required this.day, required this.today, required this.onDay});
 
@@ -223,44 +223,119 @@ class _DayStrip extends StatelessWidget {
   final int today;
   final ValueChanged<int> onDay;
 
+  static const _slide = Duration(milliseconds: 320);
+
   @override
   Widget build(BuildContext context) => Container(
+        height: 44,
         padding: const EdgeInsets.all(4),
         decoration: BoxDecoration(borderRadius: BorderRadius.circular(12), boxShadow: cardShadow, color: AppColors.surface),
-        child: Row(
-          children: [
-            for (var d = 1; d <= 7; d++)
-              Expanded(
-                child: GestureDetector(
-                  key: Key('inspection-day-$d'),
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => onDay(d),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 200),
-                    height: 36,
-                    decoration: BoxDecoration(color: d == day ? AppColors.navyFill : Colors.transparent, borderRadius: BorderRadius.circular(9)),
-                    child: Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        Text(
-                          _dayNames[d - 1].substring(0, 3),
-                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: d == day ? Colors.white : AppColors.ink),
-                        ),
-                        if (d == today)
-                          Positioned(
-                            bottom: 4,
-                            child: Container(
-                              width: 12,
-                              height: 2,
-                              decoration: BoxDecoration(color: AppColors.orange, borderRadius: BorderRadius.circular(1)),
-                            ),
-                          ),
-                      ],
-                    ),
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final cellWidth = box.maxWidth / 7;
+            return Stack(
+              children: [
+                // The navy block under the chosen day; it slides when the day changes.
+                AnimatedPositioned(
+                  duration: _slide,
+                  curve: Curves.easeOutCubic,
+                  left: (day - 1) * cellWidth,
+                  top: 0,
+                  bottom: 0,
+                  width: cellWidth,
+                  child: Container(
+                    decoration: BoxDecoration(color: AppColors.navyFill, borderRadius: BorderRadius.circular(9)),
                   ),
                 ),
-              ),
-          ],
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var d = 1; d <= 7; d++)
+                      Expanded(
+                        child: GestureDetector(
+                          key: Key('inspection-day-$d'),
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => onDay(d),
+                          child: Stack(
+                            alignment: Alignment.center,
+                            children: [
+                              AnimatedDefaultTextStyle(
+                                duration: _slide,
+                                style: DefaultTextStyle.of(context).style.copyWith(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: d == day ? Colors.white : AppColors.ink,
+                                ),
+                                child: Text(_dayNames[d - 1].substring(0, 3)),
+                              ),
+                              if (d == today)
+                                Positioned(
+                                  bottom: 4,
+                                  child: Container(
+                                    width: 12,
+                                    height: 2,
+                                    decoration: BoxDecoration(color: AppColors.orange, borderRadius: BorderRadius.circular(1)),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            );
+          },
+        ),
+      );
+}
+
+/// Slides the Jadwal list sideways when the day changes: the next day comes
+/// in from the right, the day before from the left. A swipe on the list
+/// changes the day too (left = next day, right = day before).
+class _DaySlide extends StatelessWidget {
+  const _DaySlide({required this.day, required this.fromRight, required this.onSwipe, required this.child});
+
+  final int day;
+
+  /// true when the new day is after the old one.
+  final bool fromRight;
+
+  /// +1 for the next day, -1 for the day before.
+  final ValueChanged<int> onSwipe;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onHorizontalDragEnd: (drag) {
+          final speed = drag.primaryVelocity ?? 0;
+          if (speed < -300) onSwipe(1);
+          if (speed > 300) onSwipe(-1);
+        },
+        child: ClipRect(
+          child: AnimatedSwitcher(
+            duration: _DayStrip._slide,
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeOutCubic,
+            // New and old list stacked at the top while they slide.
+            layoutBuilder: (current, previous) => Stack(
+              alignment: Alignment.topCenter,
+              children: [...previous, ?current],
+            ),
+            transitionBuilder: (list, animation) {
+              final side = fromRight ? 1.0 : -1.0;
+              final isNew = list.key == ValueKey(day);
+              // The old list plays the animation backwards, so it leaves
+              // towards the other side.
+              final from = Offset(isNew ? side : -side, 0);
+              return SlideTransition(
+                position: Tween(begin: from, end: Offset.zero).animate(animation),
+                child: list,
+              );
+            },
+            child: KeyedSubtree(key: ValueKey(day), child: child),
+          ),
         ),
       );
 }

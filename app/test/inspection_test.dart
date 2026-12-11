@@ -263,6 +263,24 @@ void main() {
     expect(find.text('PIN BUCKET AUS'), findsOneWidget);
     expect(find.text('SEAL CYLINDER BOCOR'), findsOneWidget);
 
+    // One unit open at a time: opening D5143 folds E5138.
+    await tester.tap(find.byKey(const Key('scheduled-D5143')));
+    await tester.pumpAndSettle();
+    expect(find.text('PIN BUCKET AUS'), findsNothing);
+    expect(find.text('HOSE RETURN FUEL LEAKING'), findsOneWidget);
+
+    // Another day (by tap, then by a swipe back): the list slides and every unit is folded.
+    final other = today == DateTime.sunday ? DateTime.saturday : today + 1;
+    await tester.tap(find.byKey(Key('inspection-day-$other')));
+    await tester.pumpAndSettle();
+    expect(find.text('${days[other - 1]} · 3 UNIT'), findsOneWidget);
+    expect(find.text('HOSE RETURN FUEL LEAKING'), findsNothing);
+    await tester.fling(find.text('${days[other - 1]} · 3 UNIT'), Offset(other > today ? 300 : -300, 0), 1000);
+    await tester.pumpAndSettle();
+    expect(find.text('${days[today - 1]} · 3 UNIT'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('scheduled-E5138')));
+    await tester.pumpAndSettle();
+
     // Back and in again: Jadwal is still the view.
     await tester.tap(find.byTooltip('Kembali'));
     await tester.pumpAndSettle();
