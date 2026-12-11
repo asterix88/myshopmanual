@@ -71,8 +71,11 @@ class _InspectionScreenState extends State<InspectionScreen> {
   /// The weekday the Jadwal view shows; today whenever the screen opens.
   int _day = DateTime.now().weekday;
 
-  /// Units folded open in the Jadwal view.
-  final _openUnits = <String>{};
+  /// The one unit folded open in the Jadwal view (null: none).
+  String? _openUnit;
+
+  /// Whether the last day change went forward, for the slide direction.
+  bool _dayForward = true;
 
   @override
   void didChangeDependencies() {
@@ -281,14 +284,7 @@ class _InspectionScreenState extends State<InspectionScreen> {
           ),
           floatingActionButton: data.tabs.isEmpty
               ? null
-              : FloatingActionButton.extended(
-                  key: const Key('inspection-add'),
-                  onPressed: () => _add(data, section),
-                  backgroundColor: AppColors.orange,
-                  foregroundColor: Colors.white,
-                  icon: const Icon(Icons.add, size: 22),
-                  label: const Text('Temuan', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
-                ),
+              : _AddButton(onTap: () => _add(data, section)),
         );
       },
     );
@@ -435,38 +431,57 @@ class _InspectionScreenState extends State<InspectionScreen> {
       key: const Key('inspection-list'),
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
       children: [
-        _DayStrip(day: _day, today: today.weekday, onDay: (d) => setState(() => _day = d)),
+        _DayStrip(day: _day, today: today.weekday, onDay: _goToDay),
         if (data.schedule[section] == null)
           const EmptyState(icon: Icons.event_note_outlined, title: 'Jadwal belum ada', message: 'Admin belum mengunggah jadwal daily')
-        else ...[
-          _ListHeading(
-            title: '${dayName.toUpperCase()} · ${units.length} UNIT',
-            trailing: Text('$openCount open', style: TextStyle(fontSize: 12, color: AppColors.muted)),
-          ),
-          if (units.isEmpty)
-            EmptyState(
-              icon: Icons.event_available_outlined,
-              title: _search.text.trim().isEmpty ? 'Tidak ada unit di jadwal $dayName' : 'Tidak ada yang cocok',
-            )
-          else
-            _Card(children: [
-              for (final unit in units)
-                _ScheduledUnit(
-                  unit: unit,
-                  rows: findingsOf(unit),
-                  open: _openUnits.contains(unit),
-                  first: unit == units.first,
-                  today: today,
-                  flash: _flash,
-                  onToggle: () => setState(() {
-                    if (!_openUnits.remove(unit)) _openUnits.add(unit);
-                  }),
-                  onRow: (r) => _openRow(data, r),
+        else
+          _DaySlide(
+            day: _day,
+            fromRight: _dayForward,
+            onSwipe: (step) => _goToDay(_day + step),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _ListHeading(
+                  title: '${dayName.toUpperCase()} · ${units.length} UNIT',
+                  trailing: Text('$openCount open', style: TextStyle(fontSize: 12, color: AppColors.muted)),
                 ),
-            ]),
-        ],
+                if (units.isEmpty)
+                  EmptyState(
+                    icon: Icons.event_available_outlined,
+                    title: _search.text.trim().isEmpty ? 'Tidak ada unit di jadwal $dayName' : 'Tidak ada yang cocok',
+                  )
+                else
+                  _Card(children: [
+                    for (final unit in units)
+                      _ScheduledUnit(
+                        unit: unit,
+                        rows: findingsOf(unit),
+                        open: unit == _openUnit,
+                        first: unit == units.first,
+                        today: today,
+                        flash: _flash,
+                        // One unit open at a time: opening this one closes the other.
+                        onToggle: () => setState(() => _openUnit = unit == _openUnit ? null : unit),
+                        onRow: (r) => _openRow(data, r),
+                      ),
+                  ]),
+              ],
+            ),
+          ),
       ],
     );
+  }
+
+  /// Shows [day] (DateTime.monday..sunday) in the Jadwal view; the list
+  /// slides in from the side of the new day and every unit is folded.
+  void _goToDay(int day) {
+    if (day < DateTime.monday || day > DateTime.sunday || day == _day) return;
+    setState(() {
+      _dayForward = day > _day;
+      _day = day;
+      _openUnit = null;
+    });
   }
 
   /// The units on the schedule of [_day]. While searching, only those whose
@@ -481,4 +496,38 @@ class _InspectionScreenState extends State<InspectionScreen> {
         if (unit.contains(search) || unitsWithMatch.contains(unit)) unit,
     ];
   }
+}
+
+/// "+ Temuan": a compact orange button, 44 high (mockup v33).
+class _AddButton extends StatelessWidget {
+  const _AddButton({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+        color: AppColors.orange,
+        elevation: 3,
+        shadowColor: Colors.black38,
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          key: const Key('inspection-add'),
+          borderRadius: BorderRadius.circular(14),
+          onTap: onTap,
+          child: const SizedBox(
+            height: 44,
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(12, 0, 16, 0),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.add, size: 20, color: Colors.white),
+                  SizedBox(width: 6),
+                  Text('Temuan', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: Colors.white)),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
 }
