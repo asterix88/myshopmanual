@@ -190,6 +190,16 @@ class Inspection extends ChangeNotifier {
   /// Mekanik daily or admin: may edit the PROBLEM of an OPEN finding.
   bool canEdit = false;
 
+  /// The daily schedule per section: seven lists of unit codes, Monday
+  /// first (jadwal.xlsx, uploaded by the admin). Empty when there is none.
+  Map<String, List<List<String>>> schedule = const {};
+
+  /// The units of [section] scheduled on [day] (DateTime.monday..sunday).
+  List<String> scheduledOn(String section, int day) {
+    final days = schedule[section];
+    return days == null || days.length != 7 ? const [] : days[day - 1];
+  }
+
   /// Admins only: the robot could not open the sheet at the last check.
   String? healthProblem;
 
@@ -254,6 +264,13 @@ class Inspection extends ChangeNotifier {
         if (u is List && u.length >= 3) PopUnit('${u[0]}', '${u[1]}', '${u[2]}'),
     ];
     _popIndex = null;
+    schedule = {
+      for (final e in ((data['schedule'] as Map?)?.cast<String, dynamic>() ?? const <String, dynamic>{}).entries)
+        if (e.value is List && (e.value as List).length == 7)
+          e.key: [
+            for (final d in e.value as List) [for (final u in d is List ? d : const []) '$u'],
+          ],
+    };
     final health = data['health'];
     healthProblem = health is Map && health['ok'] == false ? '${health['message'] ?? 'Robot tidak bisa membuka sheet.'}' : null;
     final t = (data['tabs'] as Map?)?.cast<String, dynamic>() ?? const {};

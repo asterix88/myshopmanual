@@ -303,3 +303,16 @@ test("Apps Script robot: key sent, errors mapped", async () => {
     globalThis.fetch = real;
   }
 });
+
+test("schedule: seven days per section, unit codes cleaned, unknown sections skipped", async () => {
+  const { cleanSchedule, scheduleFor } = await import("../src/inspection-schedule.ts");
+  const days = [["E51230", "e-52027", "E51230"], [], [], [], ["D5133", " d 5160 "], [], []];
+  const r = cleanSchedule({ track: days, GUDANG: [] });
+  assert.deepEqual(r.schedule.TRACK[0], ["E51230", "E52027"]);
+  assert.deepEqual(r.schedule.TRACK[4], ["D5133", "D5160"]);
+  assert.equal(r.problems.length, 1);
+  assert.ok("error" in cleanSchedule({ TRACK: [[], []] }));
+  assert.ok("error" in cleanSchedule({}));
+  assert.deepEqual(Object.keys(scheduleFor(r.schedule, ["TRACK", "WHEEL"])), ["TRACK"]);
+  assert.deepEqual(scheduleFor(null, ["TRACK"]), {});
+});

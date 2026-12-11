@@ -12,6 +12,8 @@ class _Header extends StatelessWidget {
     required this.onSection,
     required this.search,
     required this.onSearch,
+    required this.view,
+    required this.onView,
   });
 
   final String subtitle;
@@ -22,6 +24,10 @@ class _Header extends StatelessWidget {
   final ValueChanged<String> onSection;
   final TextEditingController search;
   final VoidCallback onSearch;
+
+  /// Waktu, Jadwal or Model: the three icons next to the search box.
+  final _View view;
+  final ValueChanged<_View> onView;
 
   Future<void> _openSheet(BuildContext context) async {
     if (sheetUrl.isEmpty) return;
@@ -139,7 +145,10 @@ class _Header extends StatelessWidget {
           const SizedBox(height: 12),
           Padding(
             padding: const EdgeInsets.only(left: 8),
-            child: Container(
+            child: Row(
+              children: [
+                Expanded(
+                  child: Container(
               height: 44,
               padding: const EdgeInsets.symmetric(horizontal: 12),
               // Like Home's search: white in light mode, see-through on the
@@ -161,7 +170,7 @@ class _Header extends StatelessWidget {
                         isCollapsed: true,
                         border: InputBorder.none,
                         filled: false,
-                        hintText: 'Cari kode unit / temuan',
+                        hintText: 'Cari unit / temuan',
                         hintStyle: TextStyle(fontSize: 13, color: dark ? AppColors.headerMuted : const Color(0xFFA3A8AF)),
                       ),
                     ),
@@ -176,12 +185,62 @@ class _Header extends StatelessWidget {
                     ),
                 ],
               ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                _ViewToggle(view: view, onView: onView),
+              ],
             ),
           ),
         ],
       ),
     );
   }
+}
+
+/// Waktu (newest first), Jadwal (today's units) and Model: three icons in
+/// one pill on the navy header, the chosen one on white (mockup v31, K5).
+class _ViewToggle extends StatelessWidget {
+  const _ViewToggle({required this.view, required this.onView});
+
+  final _View view;
+  final ValueChanged<_View> onView;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        height: 44,
+        padding: const EdgeInsets.all(3),
+        decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(12)),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final v in _View.values)
+              Semantics(
+                button: true,
+                selected: v == view,
+                label: v.label,
+                child: GestureDetector(
+                  key: Key('inspection-view-${v.name}'),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => onView(v),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 200),
+                    width: 38,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: v == view ? Colors.white : Colors.transparent,
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                    child: Tooltip(
+                      message: v.label,
+                      child: AppIcon(v.glyph, size: 20, color: v == view ? _headerNavy : Colors.white),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
 }
 
 class _Bar extends StatelessWidget {

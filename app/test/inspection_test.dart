@@ -47,6 +47,9 @@ class FakeInspectionServer {
         'tabs': {
           'TRACK': {'updated': '12/11/2026 9:10:00', 'rows': rows, 'leaders': ['NOVAL', 'SOFYAN']},
         },
+        'schedule': {
+          'TRACK': [for (var d = 0; d < 7; d++) ['E5138', 'D5143', 'E5141']],
+        },
         'pop': [
           ['E5138', 'PC210-10M0', 'TRACK'],
           ['E5141', 'PC210-10M0', 'TRACK'],
@@ -210,6 +213,64 @@ void main() {
     expect(data.refused, 'Temuan ini sudah berubah');
   });
 
+  testWidgets('Waktu (default) newest first and flipped; Jadwal folds units; the view is remembered', (tester) async {
+    late AppStore store;
+    final manuals = fixtureServer();
+    final client = MockClient((request) async {
+      if (request.url.path.startsWith('/inspection')) return server.handle(request);
+      return manuals.send(request).then(http.Response.fromStream);
+    });
+    await tester.runAsync(() async {
+      store = await AppStore.open(root: root, client: client);
+      await store.signIn(testSession(), refreshNow: false);
+    });
+    expect(store.dimView, 'waktu');
+    await tester.pumpWidget(MyManualApp(store: store));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('DIM'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('DIM'));
+    for (var i = 0; i < 30 && find.text('PIN BUCKET AUS').evaluate().isEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+
+    double y(String text) => tester.getTopLeft(find.text(text)).dy;
+    expect(find.text('SEMUA TEMUAN'), findsOneWidget);
+    expect(find.text('3 open'), findsOneWidget);
+    expect(y('HOSE RETURN FUEL LEAKING'), lessThan(y('AC KURANG DINGIN')));
+    expect(y('AC KURANG DINGIN'), lessThan(y('PIN BUCKET AUS')));
+    expect(find.byKey(const Key('inspection-model-filter')), findsNothing);
+
+    await tester.tap(find.byKey(const Key('inspection-sort')));
+    await tester.pumpAndSettle();
+    expect(find.text('Terlama'), findsOneWidget);
+    expect(y('PIN BUCKET AUS'), lessThan(y('HOSE RETURN FUEL LEAKING')));
+    expect(store.dimOldest, isTrue);
+
+    await tester.tap(find.byKey(const Key('inspection-view-jadwal')));
+    await tester.pumpAndSettle();
+    expect(store.dimView, 'jadwal');
+    final today = DateTime.now().weekday;
+    const days = ['SENIN', 'SELASA', 'RABU', 'KAMIS', 'JUMAT', 'SABTU', 'MINGGU'];
+    expect(find.text('${days[today - 1]} · 3 UNIT'), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const Key('scheduled-E5138')), matching: find.text('1 open')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const Key('scheduled-E5141')), matching: find.text('Tidak ada temuan')), findsOneWidget);
+    expect(find.text('PIN BUCKET AUS'), findsNothing);
+    await tester.tap(find.byKey(const Key('scheduled-E5138')));
+    await tester.pumpAndSettle();
+    expect(find.text('PIN BUCKET AUS'), findsOneWidget);
+    expect(find.text('SEAL CYLINDER BOCOR'), findsOneWidget);
+
+    // Back and in again: Jadwal is still the view.
+    await tester.tap(find.byTooltip('Kembali'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('DIM'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('scheduled-E5138')), findsOneWidget);
+  });
+
   testWidgets('Daily Inspection: list, filter, close a finding, add one', (tester) async {
     late AppStore store;
     final manuals = fixtureServer();
@@ -221,6 +282,8 @@ void main() {
       store = await AppStore.open(root: root, client: client);
       await store.signIn(testSession(), refreshNow: false);
     });
+    // These tests check the per-model view (Waktu is the default).
+    store.setDimView('model', oldest: false);
     await tester.pumpWidget(MyManualApp(store: store));
     await tester.pumpAndSettle();
 
@@ -384,6 +447,8 @@ void main() {
       store = await AppStore.open(root: root, client: client);
       await store.signIn(testSession(), refreshNow: false);
     });
+    // These tests check the per-model view (Waktu is the default).
+    store.setDimView('model', oldest: false);
     await tester.pumpWidget(MyManualApp(store: store));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('DIM'));

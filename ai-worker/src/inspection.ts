@@ -13,6 +13,10 @@
 //   POST /inspection/problem  {section, row, unit, problem, text}: a new
 //                             PROBLEM text for an OPEN finding; Mekanik daily
 //                             and admins only (GET says can_edit)
+//   POST /inspection/schedule {schedule: {TRACK: [7 days of units], ...}}:
+//                             the daily schedule from jadwal.xlsx, with the
+//                             admin code instead of a login
+//                             (tools/upload_jadwal.py; inspection-schedule.ts)
 //
 // Sheet layout (each "INSPECTION <SECTION> OPEN 2026" tab): header in row
 // 3, data from row 5, columns B..Q = No, NO CASE, NAME INSPECTOR, NAME
@@ -39,6 +43,7 @@ import {
   type Fail,
   type Health,
 } from "./inspection-sheet";
+import { cleanSchedule, SCHEDULE_KEY, scheduleFor, type Schedule } from "./inspection-schedule";
 import { json, readBody } from "./quiz";
 
 export interface InspectionEnv extends AuthEnv {
@@ -81,6 +86,7 @@ export async function handleInspection(
   make: (env: InspectionEnv) => Sheets | null = sheetsOf,
 ): Promise<Response | null> {
   if (path !== "/inspection" && !path.startsWith("/inspection/")) return null;
+  if (path === "/inspection/schedule") return uploadSchedule(request, env);
   const auth = await requireSession(env, request);
   if (auth.error) return auth.error;
   const s = auth.session;
@@ -106,6 +112,7 @@ export async function handleInspection(
         inspector: inspectorOf(s),
         can_edit: await editsInspection(env, s.n),
         tabs,
+        schedule: scheduleFor((await env.AUTH.get(SCHEDULE_KEY, "json")) as Schedule | null, sections),
         pop: pop.map((u) => [u.unit, u.model, u.section]),
       });
     }
@@ -168,4 +175,21 @@ export async function handleInspection(
     }
     return json({ error: "sheet", message: `Sheet tidak bisa dibuka sekarang. ${messageOf(e)}` }, 502);
   }
+}
+
+/// Replaces the daily schedule with the one in Anas's jadwal.xlsx.
+async function uploadSchedule(request: Request, env: InspectionEnv): Promise<Response> {
+  const code = (request.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "").trim();
+  if (!env.OWNER_CODE || code !== env.OWNER_CODE.trim()) {
+    return json({ error: "unauthorized", message: "Kode admin salah." }, 401);
+  }
+  if (request.method !== "POST") return json({ error: "method" }, 405);
+  const b = await readBody(request);
+  const cleaned = cleanSchedule(b?.schedule);
+  if ("error" in cleaned) return json({ error: "bad_request", message: cleaned.error }, 400);
+  await env.AUTH.put(SCHEDULE_KEY, JSON.stringify(cleaned.schedule));
+  const units = Object.fromEntries(
+    Object.entries(cleaned.schedule).map(([s, days]) => [s, new Set(days.flat()).size]),
+  );
+  return json({ ok: true, units, problems: cleaned.problems });
 }

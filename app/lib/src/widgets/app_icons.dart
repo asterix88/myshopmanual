@@ -193,6 +193,11 @@ enum AppGlyph {
   ]),
   send([_P('M4.5 12L20 4.5 16 20l-4-6.5z'), _P('M12 13.5l8-9')]),
   chevronDown([_P('M7 10l5 5 5-5')]),
+  calendar([_R(4, 5.5, 16, 14, 2), _P('M4 10h16M8.5 3.5v4M15.5 3.5v4')]),
+  // Grouped rows: Daily Inspection's per-model view.
+  stack([_R(4, 5, 16, 5, 1.5), _R(4, 14, 16, 5, 1.5)]),
+  // Up and down arrows: flip a sort order.
+  sort([_P('M8 4v16M8 20l-3-3M8 20l3-3M16 20V4M16 4l-3 3M16 4l3 3')]),
   check([_P('M5 12.5l4.5 4.5L19 7.5', width: 2)]),
   // A section: stacked layers, the lower one in the accent.
   section([_P('M12 4l8.5 4.7L12 13.4 3.5 8.7z'), _P('M3.5 13.3L12 18l8.5-4.7', accent: true)]),

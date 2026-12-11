@@ -3,6 +3,7 @@
 ///
 /// - `header.dart`         navy header, section tabs, model filter button
 /// - `finding_list.dart`   unit cards, finding rows, status/age, model sheet
+/// - `views.dart`          the Waktu (by date) and Jadwal (daily schedule) views
 /// - `finding_sheet.dart`  one finding's detail sheet (fill Action to close)
 /// - `add_screen.dart`     "+ Temuan": adding new findings
 library;
@@ -24,6 +25,7 @@ part 'inspection/add_screen.dart';
 part 'inspection/finding_list.dart';
 part 'inspection/finding_sheet.dart';
 part 'inspection/header.dart';
+part 'inspection/views.dart';
 
 Future<void> openInspection(BuildContext context) =>
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => const InspectionScreen()));
@@ -62,6 +64,33 @@ class _InspectionScreenState extends State<InspectionScreen> {
   String? _model;
   String? _flash;
   Timer? _flashTimer;
+  _View _view = _View.waktu;
+  bool _oldest = false;
+  bool _viewRead = false;
+
+  /// The weekday the Jadwal view shows; today whenever the screen opens.
+  int _day = DateTime.now().weekday;
+
+  /// Units folded open in the Jadwal view.
+  final _openUnits = <String>{};
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_viewRead) return;
+    _viewRead = true;
+    final store = StoreScope.read(context);
+    _view = _View.named(store.dimView);
+    _oldest = store.dimOldest;
+  }
+
+  void _setView(_View view, {bool? oldest}) {
+    setState(() {
+      _view = view;
+      _oldest = oldest ?? _oldest;
+    });
+    StoreScope.read(context).setDimView(_view.name, oldest: _oldest);
+  }
 
   @override
   void initState() {
@@ -183,7 +212,7 @@ class _InspectionScreenState extends State<InspectionScreen> {
         final qKey = inspectionUnitKey(q);
         final shown = [
           for (final r in all)
-            if ((_model == null || r.model == _model) &&
+            if ((_view != _View.model || _model == null || r.model == _model) &&
                 (q.isEmpty || (qKey.isNotEmpty && inspectionUnitKey(r.unit).contains(qKey)) || r.problem.toUpperCase().contains(q)))
               r,
         ];
@@ -206,6 +235,11 @@ class _InspectionScreenState extends State<InspectionScreen> {
                 }),
                 search: _search,
                 onSearch: () => setState(() {}),
+                view: _view,
+                onView: (v) {
+                  _dropKeyboard();
+                  _setView(v);
+                },
               ),
               if (data.healthProblem != null) _Bar(text: 'Admin: ${data.healthProblem}', danger: true),
               if (data.pendingCount > 0)
@@ -218,7 +252,7 @@ class _InspectionScreenState extends State<InspectionScreen> {
                   danger: true,
                   onClose: () => setState(() => data.refused = null),
                 ),
-              if (all.isNotEmpty)
+              if (all.isNotEmpty && _view == _View.model)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
                   child: Row(
@@ -240,7 +274,12 @@ class _InspectionScreenState extends State<InspectionScreen> {
               Expanded(
                 child: RefreshIndicator(
                   onRefresh: data.refresh,
-                  child: _body(data, section, all, shown),
+                  child: switch (_view) {
+                    _ when data.tabs.isEmpty => _body(data, section, all, shown),
+                    _View.waktu => _waktu(data, section, all, shown),
+                    _View.jadwal => _jadwal(data, section, all, shown),
+                    _View.model => _body(data, section, all, shown),
+                  },
                 ),
               ),
             ],
@@ -311,6 +350,109 @@ class _InspectionScreenState extends State<InspectionScreen> {
               padding: const EdgeInsets.only(bottom: 8),
               child: _UnitCard(unit: u.key, rows: u.value, today: today, flash: _flash, onTap: (r) => _openRow(data, r)),
             ),
+        ],
+      ],
+    );
+  }
+
+  Widget _empty(String section, List<InspectionRow> all) => ListView(children: [
+        EmptyState(
+          icon: Icons.fact_check_outlined,
+          title: all.isEmpty ? 'Belum ada temuan ${sectionLabel(section)}' : 'Tidak ada yang cocok',
+          message: all.isEmpty ? 'Tambahkan dengan tombol + Temuan' : 'Coba kata lain',
+        ),
+      ]);
+
+  /// Waktu: every finding by DATE, newest first unless flipped.
+  Widget _waktu(Inspection data, String section, List<InspectionRow> all, List<InspectionRow> shown) {
+    if (shown.isEmpty) return _empty(section, all);
+    final today = DateTime.now();
+    final groups = <String, List<InspectionRow>>{};
+    for (final r in byDate(shown, oldest: _oldest)) {
+      groups.putIfAbsent(dayHeading(r.found, today), () => []).add(r);
+    }
+    final open = shown.where((r) => !r.closed).length;
+    return ListView(
+      key: const Key('inspection-list'),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
+      children: [
+        _ListHeading(
+          title: 'SEMUA TEMUAN',
+          top: 8,
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('$open open', style: TextStyle(fontSize: 12, color: AppColors.muted)),
+              const SizedBox(width: 8),
+              _SortButton(oldest: _oldest, onTap: () => _setView(_view, oldest: !_oldest)),
+            ],
+          ),
+        ),
+        for (final g in groups.entries) ...[
+          _DateHeading(g.key),
+          _Card(children: [
+            for (final (i, r) in g.value.indexed)
+              _TimeRow(row: r, today: today, flash: _flash == r.id, first: i == 0, onTap: () => _openRow(data, r)),
+          ]),
+        ],
+      ],
+    );
+  }
+
+  /// Jadwal: the units scheduled on [_day], each with its findings folded.
+  Widget _jadwal(Inspection data, String section, List<InspectionRow> all, List<InspectionRow> shown) {
+    final now = DateTime.now();
+    final scheduled = data.scheduledOn(section, _day);
+    final q = _search.text.trim().toUpperCase();
+    final qKey = inspectionUnitKey(q);
+    final rowsOf = <String, List<InspectionRow>>{};
+    for (final r in shown) {
+      rowsOf.putIfAbsent(inspectionUnitKey(r.unit), () => []).add(r);
+    }
+    // While searching, only the units that match the code or have a
+    // matching finding.
+    final units = [
+      for (final u in scheduled)
+        if (q.isEmpty || (qKey.isNotEmpty && u.contains(qKey)) || rowsOf.containsKey(u)) u,
+    ];
+    // The unit's own findings, not only those matching a problem search.
+    List<InspectionRow> findings(String u) => [for (final r in all) if (inspectionUnitKey(r.unit) == u) r];
+    final open = units.fold<int>(0, (n, u) => n + findings(u).where((r) => !r.closed).length);
+    return ListView(
+      key: const Key('inspection-list'),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+      children: [
+        _DayStrip(
+          day: _day,
+          today: now.weekday,
+          onDay: (d) => setState(() => _day = d),
+        ),
+        if (data.schedule[section] == null)
+          const EmptyState(icon: Icons.event_note_outlined, title: 'Jadwal belum ada', message: 'Admin belum mengunggah jadwal daily')
+        else ...[
+          _ListHeading(
+            title: '${_dayNames[_day - 1].toUpperCase()} · ${units.length} UNIT',
+            trailing: Text('$open open', style: TextStyle(fontSize: 12, color: AppColors.muted)),
+          ),
+          if (units.isEmpty)
+            EmptyState(
+              icon: Icons.event_available_outlined,
+              title: scheduled.isEmpty ? 'Tidak ada unit di jadwal ${_dayNames[_day - 1]}' : 'Tidak ada yang cocok',
+            )
+          else
+            _Card(children: [
+              for (final (i, u) in units.indexed)
+                _ScheduledUnit(
+                  unit: u,
+                  rows: findings(u),
+                  open: _openUnits.contains(u),
+                  first: i == 0,
+                  today: now,
+                  flash: _flash,
+                  onToggle: () => setState(() => _openUnits.contains(u) ? _openUnits.remove(u) : _openUnits.add(u)),
+                  onRow: (r) => _openRow(data, r),
+                ),
+            ]),
         ],
       ],
     );
