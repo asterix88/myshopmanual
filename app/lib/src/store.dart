@@ -230,6 +230,8 @@ class AppStore extends ChangeNotifier {
       themeMode = themeChosen ? json['theme'] as String? ?? 'light' : 'light';
       _aiDay = json['ai_day'] as String? ?? '';
       _homeSection = json['home_section'] as String? ?? '';
+      dimView = json['dim_view'] as String? ?? 'waktu';
+      dimOldest = json['dim_oldest'] == true;
       if (json['cetok_sites'] case final Map<String, dynamic> sites) {
         cetokSites = {
           for (final e in sites.entries)
@@ -310,6 +312,18 @@ class AppStore extends ChangeNotifier {
     final all = sections;
     if (all.contains(_homeSection)) return _homeSection;
     return all.contains(defaultSection) ? defaultSection : all.firstOrNull ?? defaultSection;
+  }
+
+  /// Daily Inspection's last view (waktu / jadwal / model) and whether
+  /// Waktu lists the oldest finding first; kept on the phone.
+  String dimView = 'waktu';
+  bool dimOldest = false;
+
+  void setDimView(String view, {required bool oldest}) {
+    if (view == dimView && oldest == dimOldest) return;
+    dimView = view;
+    dimOldest = oldest;
+    _scheduleSave();
   }
 
   void setHomeSection(String section) {
@@ -614,6 +628,8 @@ class AppStore extends ChangeNotifier {
       'theme_chosen': themeChosen,
       'ai_day': _aiDay,
       if (_homeSection.isNotEmpty) 'home_section': _homeSection,
+      'dim_view': dimView,
+      'dim_oldest': dimOldest,
       'cetok_sites': {for (final e in cetokSites.entries) e.key: e.value.toJson()},
       if (_reportedApp.isNotEmpty) 'reported_app': _reportedApp,
       'ai_asked': _aiAsked,

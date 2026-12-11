@@ -23,3 +23,6 @@ tools/.sis-profile/
 tools/sis-probe.txt
 tools/sis-probe-daftar.txt
 tools/sis-probe-halaman.html
+
+# Daily Inspection schedule (update-jadwal.bat), stays on the PC
+jadwal.xlsx
