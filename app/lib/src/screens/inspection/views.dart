@@ -290,8 +290,8 @@ class _DayStrip extends StatelessWidget {
       );
 }
 
-/// Slides the Jadwal list sideways when the day changes: the next day comes
-/// in from the right, the day before from the left. A swipe on the list
+/// Slides the Jadwal list in when the day changes: the next day comes in
+/// from the right, the day before from the left. A swipe on the list
 /// changes the day too (left = next day, right = day before).
 class _DaySlide extends StatelessWidget {
   const _DaySlide({required this.day, required this.fromRight, required this.onSwipe, required this.child});
@@ -318,20 +318,19 @@ class _DaySlide extends StatelessWidget {
             duration: _DayStrip._slide,
             switchInCurve: Curves.easeOutCubic,
             switchOutCurve: Curves.easeOutCubic,
-            // New and old list stacked at the top while they slide.
-            layoutBuilder: (current, previous) => Stack(
-              alignment: Alignment.topCenter,
-              children: [...previous, ?current],
-            ),
+            // Only the new day's list is drawn: the old one disappears at
+            // once, so it never floats across the screen while leaving.
+            layoutBuilder: (current, previous) => current ?? const SizedBox.shrink(),
             transitionBuilder: (list, animation) {
-              final side = fromRight ? 1.0 : -1.0;
-              final isNew = list.key == ValueKey(day);
-              // The old list plays the animation backwards, so it leaves
-              // towards the other side.
-              final from = Offset(isNew ? side : -side, 0);
-              return SlideTransition(
-                position: Tween(begin: from, end: Offset.zero).animate(animation),
-                child: list,
+              // A short slide (a third of the width) from the side of the
+              // new day, fading in at the same time.
+              final side = fromRight ? 0.3 : -0.3;
+              return FadeTransition(
+                opacity: animation,
+                child: SlideTransition(
+                  position: Tween(begin: Offset(side, 0), end: Offset.zero).animate(animation),
+                  child: list,
+                ),
               );
             },
             child: KeyedSubtree(key: ValueKey(day), child: child),
