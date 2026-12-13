@@ -203,7 +203,9 @@ class _ChatScreenState extends State<ChatScreen> {
       ..showSnackBar(SnackBar(
         content: Text(text),
         action: action,
+        // Goes by itself, or swiped sideways (as AppSnackBar).
         persist: false,
+        dismissDirection: DismissDirection.horizontal,
         duration: duration,
         behavior: SnackBarBehavior.floating,
         margin: EdgeInsets.fromLTRB(12, 0, 12, bar + 8),

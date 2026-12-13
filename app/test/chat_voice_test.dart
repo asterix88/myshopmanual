@@ -114,6 +114,27 @@ void main() {
     store.dispose();
   });
 
+  testWidgets('the notice goes by itself or when swiped sideways', (tester) async {
+    final voice = FakeVoice();
+    await open(tester, voice);
+    await tester.tap(find.byTooltip('Bicara'));
+    await tester.pump();
+    voice.end!('Suara tidak terdengar');
+    await tester.pumpAndSettle();
+    await tester.drag(find.text('Suara tidak terdengar'), const Offset(400, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('Suara tidak terdengar'), findsNothing);
+    await tester.tap(find.byTooltip('Bicara'));
+    await tester.pump();
+    voice.end!('Suara tidak terdengar');
+    await tester.pumpAndSettle();
+    expect(find.text('Suara tidak terdengar'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    expect(find.text('Suara tidak terdengar'), findsNothing);
+    store.dispose();
+  });
+
   testWidgets('a refused mic says so', (tester) async {
     await open(tester, FakeVoice(startError: 'Izin mikrofon belum diberikan'));
     await tester.tap(find.byTooltip('Bicara'));
