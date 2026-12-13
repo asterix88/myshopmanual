@@ -54,6 +54,7 @@ class ManualFile {
     required this.index,
     required this.updatedAt,
     this.group = '',
+    this.thumb,
   });
 
   factory ManualFile.fromJson(String unitId, Map<String, dynamic> json) => ManualFile(
@@ -67,6 +68,7 @@ class ManualFile {
         index: RemoteFile.fromJson(json['index'] as Map<String, dynamic>),
         updatedAt: DateTime.tryParse(json['updated_at'] as String? ?? ''),
         group: json['group'] as String? ?? '',
+        thumb: json['thumb'] == null ? null : RemoteFile.fromJson(json['thumb'] as Map<String, dynamic>),
       );
 
   /// A manual named only by its abbreviation (a folder called "OMM") gets
@@ -106,6 +108,10 @@ class ManualFile {
   /// folder.
   final String group;
 
+  /// A small square JPEG of page 1, shown on the unit page instead of the
+  /// document icon; null until update.bat has made one.
+  final RemoteFile? thumb;
+
   /// [group] split into its folder names, outermost first.
   List<String> get folder => group.isEmpty ? const [] : group.split(' / ');
 
@@ -129,6 +135,7 @@ class ManualFile {
         'index': index.toJson(),
         'updated_at': updatedAt?.toIso8601String(),
         if (group.isNotEmpty) 'group': group,
+        if (thumb case final t?) 'thumb': t.toJson(),
       };
 }
 
