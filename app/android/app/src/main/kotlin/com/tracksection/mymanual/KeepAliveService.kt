@@ -13,8 +13,9 @@ import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 
-/** Runs while manuals download, with a quiet notification, so Android keeps
- *  the app and its network alive when the user switches to another app. */
+/** Runs while manuals download or Nyel AI answers, with a quiet
+ *  notification, so Android keeps the app and its network alive when the
+ *  user switches to another app. */
 class KeepAliveService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
@@ -22,39 +23,19 @@ class KeepAliveService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val text = intent?.getStringExtra("text") ?: "Mengunduh manual"
-        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            manager.createNotificationChannel(
-                NotificationChannel(CHANNEL, "Unduhan", NotificationManager.IMPORTANCE_LOW)
-            )
-        }
-        val open = PendingIntent.getActivity(
-            this, 0,
-            Intent(this, MainActivity::class.java)
-                .putExtra(MainActivity.OPEN, MainActivity.OPEN_DOWNLOADS)
-                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        val notification = notification(
+            this,
+            intent?.getStringExtra("text") ?: "Mengunduh manual",
+            intent?.getStringExtra(MainActivity.OPEN),
         )
-        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            Notification.Builder(this, CHANNEL)
-        } else {
-            @Suppress("DEPRECATION")
-            Notification.Builder(this)
-        }
-        val notification = builder
-            .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("MyManual")
-            .setContentText(text)
-            .setContentIntent(open)
-            .setOngoing(true)
-            .build()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         } else {
             startForeground(ID, notification)
         }
+        running = true
         if (intent?.getBooleanExtra("stop", false) == true) {
+            running = false
             stopSelf()
             return START_NOT_STICKY
         }
@@ -74,6 +55,7 @@ class KeepAliveService : Service() {
     }
 
     override fun onDestroy() {
+        running = false
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) stopForeground(STOP_FOREGROUND_REMOVE)
         wakeLock?.takeIf { it.isHeld }?.release()
         wifiLock?.takeIf { it.isHeld }?.release()
@@ -83,5 +65,42 @@ class KeepAliveService : Service() {
     companion object {
         private const val CHANNEL = "downloads"
         private const val ID = 7301
+        private var running = false
+
+        /** Changes the text of the running service's notification. */
+        fun update(context: Context, text: String, open: String?) {
+            if (!running) return
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            manager.notify(ID, notification(context, text, open))
+        }
+
+        private fun notification(context: Context, text: String, open: String?): Notification {
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                manager.createNotificationChannel(
+                    NotificationChannel(CHANNEL, "Unduhan", NotificationManager.IMPORTANCE_LOW)
+                )
+            }
+            val tap = PendingIntent.getActivity(
+                context, 0,
+                Intent(context, MainActivity::class.java)
+                    .putExtra(MainActivity.OPEN, open ?: MainActivity.OPEN_DOWNLOADS)
+                    .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                Notification.Builder(context, CHANNEL)
+            } else {
+                @Suppress("DEPRECATION")
+                Notification.Builder(context)
+            }
+            return builder
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle("MyManual")
+                .setContentText(text)
+                .setContentIntent(tap)
+                .setOngoing(true)
+                .build()
+        }
     }
 }

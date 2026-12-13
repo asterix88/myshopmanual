@@ -18,6 +18,7 @@ import 'store.dart';
 const _task = 'manual-updates';
 const _channelId = 'manual-updates';
 const updatesPayload = 'updates';
+const chatPayload = 'chat';
 
 final _notifications = FlutterLocalNotificationsPlugin();
 
@@ -28,6 +29,7 @@ final _notifications = FlutterLocalNotificationsPlugin();
 Future<void> startUpdateNotifications({
   required void Function() onOpenUpdates,
   void Function()? onOpenQuiz,
+  void Function()? onOpenChat,
   void Function()? onPermissionAnswered,
 }) async {
   var answered = false;
@@ -43,6 +45,7 @@ Future<void> startUpdateNotifications({
       onDidReceiveNotificationResponse: (response) {
         if (response.payload == updatesPayload) onOpenUpdates();
         if (response.payload == quizPayload) onOpenQuiz?.call();
+        if (response.payload == chatPayload) onOpenChat?.call();
       },
     );
     final launch = await _notifications.getNotificationAppLaunchDetails();
@@ -50,6 +53,7 @@ Future<void> startUpdateNotifications({
       final payload = launch?.notificationResponse?.payload;
       if (payload == updatesPayload) onOpenUpdates();
       if (payload == quizPayload) onOpenQuiz?.call();
+      if (payload == chatPayload) onOpenChat?.call();
     }
     await _notifications
         .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
@@ -149,4 +153,27 @@ Future<void> _show(List<ManualUpdate> news) async {
       ),
     ),
   );
+}
+
+/// Nyel AI answered while the user was in another app.
+Future<void> showAiAnswerReady() async {
+  try {
+    await _notifications.show(
+      id: 2,
+      title: 'Nyel AI',
+      body: 'Jawaban sudah siap',
+      payload: chatPayload,
+      notificationDetails: const NotificationDetails(
+        android: AndroidNotificationDetails(
+          'nyel-ai',
+          'Nyel AI',
+          channelDescription: 'Jawaban Nyel AI siap',
+          importance: Importance.high,
+          color: Color(0xFF1E3A64),
+        ),
+      ),
+    );
+  } on Object catch (e) {
+    Diagnostics.log('answer notification: $e');
+  }
 }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
@@ -284,6 +285,11 @@ class AiChat {
   /// Manuals by the id the AI knows them by in this conversation (M1, M2…).
   final Map<String, ManualFile> _manuals = {};
 
+  /// Tries per request when the connection drops, and the wait before the
+  /// next try (longer each time).
+  static const retries = 3;
+  static Duration retryDelay = const Duration(seconds: 2);
+
   /// Requests per question: each search or look at a page costs one round.
   static const maxRounds = 4;
 
@@ -559,14 +565,23 @@ class AiChat {
       if (_aiToken.isNotEmpty) 'authorization': 'Bearer $_aiToken',
       if (session != null) sessionHeader: session.token,
     };
-    final http.Response response;
-    try {
-      response = await (body == null
-              ? client.get(url, headers: headers)
-              : client.post(url, headers: headers, body: jsonEncode(body)))
-          .timeout(const Duration(seconds: 120));
-    } on Exception {
-      throw AiException('Gagal terhubung ke AI. Periksa koneksi internet kamu');
+    late http.Response response;
+    // A connection dropped for a moment (switching apps, weak signal) is
+    // tried again: each round is a fresh request, so asking twice is safe.
+    for (var attempt = 1;; attempt++) {
+      try {
+        response = await (body == null
+                ? client.get(url, headers: headers)
+                : client.post(url, headers: headers, body: jsonEncode(body)))
+            .timeout(const Duration(seconds: 120));
+        break;
+      } on TimeoutException {
+        throw AiException('Gagal terhubung ke AI. Periksa koneksi internet kamu');
+      } on Exception catch (e) {
+        Diagnostics.log('ai request failed (attempt $attempt): $e');
+        if (attempt >= retries) throw AiException('Gagal terhubung ke AI. Periksa koneksi internet kamu');
+        if (retryDelay > Duration.zero) await Future<void>.delayed(retryDelay * attempt);
+      }
     }
     Map<String, dynamic>? data;
     try {

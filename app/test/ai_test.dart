@@ -487,6 +487,30 @@ void main() {
     store.dispose();
   });
 
+  test('a dropped connection is tried again, then reported', () async {
+    AiChat.retryDelay = Duration.zero;
+    final store = await AppStore.open(root: root, client: fixtureServer());
+    var calls = 0;
+    // Drops once (the mechanic switched apps), then answers.
+    final flaky = MockClient((_) async {
+      if (++calls == 1) throw const SocketException('Connection reset');
+      return http.Response(jsonEncode({'finish_reason': 'stop', 'message': {'content': 'Oke.'}}), 200);
+    });
+    final chat = AiChat(store: store, client: flaky, endpoint: Uri.parse('https://ai.test/chat'));
+    expect((await chat.ask('halo')).text, 'Oke.');
+    expect(calls, 2);
+
+    calls = 0;
+    final down = MockClient((_) async {
+      calls++;
+      throw const SocketException('No route');
+    });
+    final offline = AiChat(store: store, client: down, endpoint: Uri.parse('https://ai.test/chat'));
+    await expectLater(offline.ask('halo'), throwsA(isA<AiException>()));
+    expect(calls, AiChat.retries);
+    store.dispose();
+  });
+
   test('stars in an answer become bold runs', () {
     expect(boldRuns('Ganti **filter oli** dan *seal*, lalu cek 2 * 3 kali.'), [
       (text: 'Ganti ', bold: false),
