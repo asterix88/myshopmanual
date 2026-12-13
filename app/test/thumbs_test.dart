@@ -9,7 +9,8 @@ import 'store_test.dart' show fixtureCatalog, fixtureServer, fixtures;
 Map<String, dynamic> catalogWithThumb() {
   final catalog = fixtureCatalog();
   final jpg = File('${fixtures.path}/units/TEST1/OMM_Test_Unit.jpg');
-  final file = (catalog['units'] as List).first['files'].first as Map<String, dynamic>;
+  final unit = (catalog['units'] as List).first as Map<String, dynamic>;
+  final file = (unit['files'] as List).first as Map<String, dynamic>;
   file['thumb'] = {
     'path': 'units/TEST1/OMM_Test_Unit.jpg',
     'size': jpg.lengthSync(),
