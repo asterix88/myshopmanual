@@ -18,6 +18,7 @@ import 'src/screens/updates_screen.dart';
 import 'src/store.dart';
 import 'src/theme.dart';
 import 'src/update_notifications.dart';
+import 'src/widgets/system_nav_guard.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -197,9 +198,12 @@ class _MyManualAppState extends State<MyManualApp> with WidgetsBindingObserver {
             theme: buildTheme(dark: dark),
             // The phone's font size setting enlarges text up to 115%; beyond
             // that cards and the bottom bar run out of room.
-            builder: (context, child) => MediaQuery.withClampedTextScaling(
-              maxScaleFactor: maxTextScale,
-              child: child!,
+            // Pages stop above the phone's button navigation bar.
+            builder: (context, child) => SystemNavGuard(
+              child: MediaQuery.withClampedTextScaling(
+                maxScaleFactor: maxTextScale,
+                child: child!,
+              ),
             ),
             home: switch (phase) {
               'splash' => SplashScreen(
