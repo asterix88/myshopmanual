@@ -1,11 +1,13 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../models.dart';
 import '../search.dart';
 import '../store.dart';
 import '../theme.dart';
+import '../voice.dart';
 import '../widgets/app_icons.dart';
 import '../widgets/common.dart';
 import '../widgets/rise.dart';
@@ -14,7 +16,10 @@ import 'viewer_screen.dart';
 
 /// Search across every manual, downloaded or not, using each manual's index.
 class SearchScreen extends StatefulWidget {
-  const SearchScreen({super.key});
+  const SearchScreen({super.key, this.voice});
+
+  /// The speech recognizer behind the mic button; tests pass a fake.
+  final VoiceInput? voice;
 
   @override
   State<SearchScreen> createState() => _SearchScreenState();
@@ -62,8 +67,74 @@ class _SearchScreenState extends State<SearchScreen> with WidgetsBindingObserver
     _count();
     WidgetsBinding.instance.removeObserver(this);
     _debounce?.cancel();
+    if (_listening) _voice.cancel().ignore();
+    _heard.dispose();
+    _level.dispose();
     _field.dispose();
     super.dispose();
+  }
+
+  // Searching by voice: a sheet shows what is heard; once the mechanic stops
+  // talking the words go into the box and the search runs.
+  late final VoiceInput _voice = widget.voice ?? PhoneVoiceInput();
+  bool _listening = false;
+  final _heard = ValueNotifier('');
+  final _level = ValueNotifier(0.0);
+
+  Future<void> _startVoice() async {
+    if (_listening) return;
+    FocusScope.of(context).unfocus();
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    _heard.value = '';
+    _level.value = 0;
+    _listening = true;
+    // Batal, a swipe down or back closes the sheet: the words are dropped.
+    unawaited(
+      showModalBottomSheet<void>(
+        context: context,
+        // As tall as its content, not the default 9/16 of the screen.
+        isScrollControlled: true,
+        builder: (sheet) => _ListeningSheet(heard: _heard, level: _level, onCancel: () => Navigator.of(sheet).pop()),
+      ).whenComplete(_cancelVoice),
+    );
+    final error = await _voice.start(
+      onWords: (words) => _heard.value = words,
+      onLevel: (level) => _level.value = level,
+      onEnd: _voiceEnded,
+    );
+    if (error != null) await _voiceEnded(error);
+  }
+
+  Future<void> _voiceEnded(String? error) async {
+    if (!mounted || !_listening) return;
+    _listening = false;
+    Navigator.of(context).pop();
+    final words = _heard.value.trim();
+    if (words.isEmpty) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          AppSnackBar(
+            content: Text(error ?? 'Suara tidak terdengar'),
+            duration: const Duration(seconds: 3),
+            action: SnackBarAction(label: 'Coba lagi', onPressed: _startVoice),
+          ),
+        );
+      return;
+    }
+    _field.value = TextEditingValue(
+      text: words,
+      selection: TextSelection.collapsed(offset: words.length),
+    );
+    StoreScope.read(context).addRecentSearch(words);
+    await _run();
+    _count();
+  }
+
+  void _cancelVoice() {
+    if (!_listening) return;
+    _listening = false;
+    _voice.cancel().ignore();
   }
 
   void _count() {
@@ -148,16 +219,35 @@ class _SearchScreenState extends State<SearchScreen> with WidgetsBindingObserver
                           padding: const EdgeInsets.all(12),
                           child: AppIcon(AppGlyph.search, size: 20, color: AppColors.muted),
                         ),
-                        suffixIcon: _field.text.isEmpty
-                            ? null
-                            : IconButton(
-                                tooltip: 'Hapus',
-                                onPressed: () {
-                                  _field.clear();
-                                  _run();
-                                },
-                                icon: const Icon(Icons.close, size: 20),
+                        suffixIcon: Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (_field.text.isNotEmpty)
+                                IconButton(
+                                  tooltip: 'Hapus',
+                                  onPressed: () {
+                                    _field.clear();
+                                    _run();
+                                  },
+                                  icon: const Icon(Icons.close, size: 20),
+                                ),
+                              IconButton(
+                                tooltip: 'Cari dengan suara',
+                                style: IconButton.styleFrom(
+                                  backgroundColor: AppColors.surface,
+                                  fixedSize: const Size(40, 40),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                  elevation: 1,
+                                  shadowColor: const Color(0x14101828),
+                                ),
+                                onPressed: _startVoice,
+                                icon: const AppIcon(AppGlyph.mic, size: 20),
                               ),
+                            ],
+                          ),
+                        ),
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(12),
                           borderSide: BorderSide.none,
@@ -401,5 +491,97 @@ class _SearchScreenState extends State<SearchScreen> with WidgetsBindingObserver
         },
       ),
     ];
+  }
+}
+
+/// The sheet shown while listening: a mic that swells with the voice, the
+/// words heard so far, and Batal.
+class _ListeningSheet extends StatelessWidget {
+  const _ListeningSheet({required this.heard, required this.level, required this.onCancel});
+
+  final ValueListenable<String> heard;
+  final ValueListenable<double> level;
+  final VoidCallback onCancel;
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(24, 4, 24, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('Mendengarkan', style: TextStyle(fontSize: 12, color: AppColors.muted)),
+            const SizedBox(height: 16),
+            ValueListenableBuilder<double>(
+              valueListenable: level,
+              builder: (context, v, _) => SizedBox(
+                width: 132,
+                height: 132,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    for (final (size, alpha) in [(100 + 32 * v, 0.08), (80 + 20 * v, 0.14)])
+                      AnimatedContainer(
+                        duration: const Duration(milliseconds: 120),
+                        width: size,
+                        height: size,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: AppColors.navy.withValues(alpha: alpha),
+                        ),
+                      ),
+                    Container(
+                      width: 72,
+                      height: 72,
+                      decoration: BoxDecoration(shape: BoxShape.circle, color: AppColors.navyFill),
+                      child: const Center(child: AppIcon(AppGlyph.mic, size: 32, color: Colors.white)),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 52),
+              child: ValueListenableBuilder<String>(
+                valueListenable: heard,
+                builder: (context, words, _) => Text(
+                  words,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: AppColors.ink),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            ValueListenableBuilder<double>(
+              valueListenable: level,
+              builder: (context, v, _) => SizedBox(
+                height: 32,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (final f in const [.25, .45, .7, 1.0, .6, .85, .4, .65, .9, .5, .35, .2])
+                      AnimatedContainer(
+                        duration: const Duration(milliseconds: 120),
+                        margin: const EdgeInsets.symmetric(horizontal: 2),
+                        width: 4,
+                        height: 6 + 26 * f * v,
+                        decoration: BoxDecoration(color: AppColors.navy, borderRadius: BorderRadius.circular(2)),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              height: 48,
+              child: OutlinedButton(onPressed: onCancel, child: const Text('Batal')),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
