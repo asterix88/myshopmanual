@@ -76,6 +76,7 @@ class _Listening {
 
 class _InputBar extends StatelessWidget {
   const _InputBar({
+    super.key,
     required this.controller,
     required this.enabled,
     required this.hint,

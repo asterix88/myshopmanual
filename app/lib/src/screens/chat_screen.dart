@@ -186,13 +186,27 @@ class _ChatScreenState extends State<ChatScreen> {
       _input.value = TextEditingValue(text: text, selection: TextSelection.collapsed(offset: text.length));
       return;
     }
+    _notice(
+      error ?? 'Suara tidak terdengar',
+      duration: const Duration(seconds: 3),
+      action: SnackBarAction(label: 'Coba lagi', onPressed: _startVoice),
+    );
+  }
+
+  final _barKey = GlobalKey();
+
+  /// A short notice just above the input bar (and its photos), not over it.
+  void _notice(String text, {Duration duration = const Duration(seconds: 2), SnackBarAction? action}) {
+    final bar = _barKey.currentContext?.size?.height ?? 64;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(
-        content: Text(error ?? 'Suara tidak terdengar'),
-        duration: const Duration(seconds: 2),
+        content: Text(text),
+        action: action,
+        persist: false,
+        duration: duration,
         behavior: SnackBarBehavior.floating,
-        margin: EdgeInsets.fromLTRB(12, 0, 12, _photos.isEmpty ? 84 : 176),
+        margin: EdgeInsets.fromLTRB(12, 0, 12, bar + 8),
       ));
   }
 
@@ -273,19 +287,10 @@ class _ChatScreenState extends State<ChatScreen> {
   /// The picker shrinks each photo to 1280 px, small enough to send on a
   /// weak connection and still sharp enough to read a monitor.
   Future<void> _addPhoto() async {
-    final messenger = ScaffoldMessenger.of(context);
     final left = AiChat.maxPhotos - _photos.length;
     if (left <= 0) {
-      messenger
-        ..hideCurrentSnackBar()
-        ..showSnackBar(const SnackBar(
-          content: Text('Batas ${AiChat.maxPhotos} foto tercapai'),
-          // Short, like the mode belajar limit notice.
-          duration: Duration(seconds: 2),
-          // Above the input bar and its photos, not over them.
-          behavior: SnackBarBehavior.floating,
-          margin: EdgeInsets.fromLTRB(12, 0, 12, 176),
-        ));
+      // Short, like the mode belajar limit notice.
+      _notice('Batas ${AiChat.maxPhotos} foto tercapai');
       return;
     }
     final source = await showModalBottomSheet<ImageSource>(
@@ -701,6 +706,7 @@ class _ChatScreenState extends State<ChatScreen> {
                   ),
                 ),
               _InputBar(
+                key: _barKey,
                 controller: _input,
                 enabled: !offline && _status == null && !usedUp,
                 // Used up: the field stays as it is, only dimmed; the notice

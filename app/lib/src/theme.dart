@@ -126,6 +126,7 @@ ThemeData buildTheme({required bool dark}) {
       backgroundColor: Color(dark ? 0xFF2E333A : 0xFF1F2328),
       contentTextStyle: const TextStyle(fontFamily: 'Poppins', fontSize: 13, color: Colors.white),
       actionTextColor: AppColors.orange,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
     ),
     // Dialogs in the same Poppins sizes as the ⋮ menu, not Material's large
     // thin headline.

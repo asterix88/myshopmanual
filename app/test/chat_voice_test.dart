@@ -106,7 +106,11 @@ void main() {
     await tester.pump();
     expect(find.text('Suara tidak terdengar'), findsOneWidget);
     expect(find.byTooltip('Bicara'), findsOneWidget);
-    await tester.pumpAndSettle(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Coba lagi'));
+    await tester.pump();
+    expect(find.text('Mendengarkan'), findsOneWidget);
+    await tester.pumpAndSettle(const Duration(seconds: 4));
     store.dispose();
   });
 
@@ -117,7 +121,7 @@ void main() {
     await tester.pump();
     expect(find.text('Izin mikrofon belum diberikan'), findsOneWidget);
     expect(find.text('Mendengarkan'), findsNothing);
-    await tester.pumpAndSettle(const Duration(seconds: 3));
+    await tester.pumpAndSettle(const Duration(seconds: 4));
     store.dispose();
   });
 }
