@@ -64,6 +64,16 @@ class _Preparing extends StatelessWidget {
   }
 }
 
+/// The bar while the mic listens (see [_ChatScreenState._startVoice]).
+class _Listening {
+  const _Listening({required this.heard, required this.level, required this.onCancel, required this.onDone});
+
+  final ValueListenable<String> heard;
+  final ValueListenable<double> level;
+  final VoidCallback onCancel;
+  final VoidCallback onDone;
+}
+
 class _InputBar extends StatelessWidget {
   const _InputBar({
     required this.controller,
@@ -78,6 +88,7 @@ class _InputBar extends StatelessWidget {
     this.onRemovePhoto,
     this.onOpenPhoto,
     this.onMic,
+    this.listening,
   });
 
   final TextEditingController controller;
@@ -104,9 +115,13 @@ class _InputBar extends StatelessWidget {
   /// is empty.
   final VoidCallback? onMic;
 
+  /// Set while the mic listens: × Batal, what is heard, ✓ Selesai.
+  final _Listening? listening;
+
   @override
   Widget build(BuildContext context) {
     final full = photos.length >= AiChat.maxPhotos;
+    final listening = this.listening;
     return Material(
       color: background,
       child: SafeArea(
@@ -140,6 +155,9 @@ class _InputBar extends StatelessWidget {
                       ),
                     ),
                   ),
+                if (listening != null)
+                  _ListeningRow(listening: listening)
+                else
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
@@ -199,6 +217,109 @@ class _InputBar extends StatelessWidget {
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ListeningRow extends StatelessWidget {
+  const _ListeningRow({required this.listening});
+
+  final _Listening listening;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(right: 4),
+          child: IconButton(
+            tooltip: 'Batal',
+            style: IconButton.styleFrom(fixedSize: const Size(44, 44)),
+            onPressed: listening.onCancel,
+            icon: Icon(Icons.close_rounded, color: AppColors.muted),
+          ),
+        ),
+        Expanded(
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 44),
+            padding: const EdgeInsets.fromLTRB(14, 8, 12, 10),
+            decoration: BoxDecoration(color: AppColors.navySoft, borderRadius: BorderRadius.circular(22)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(color: AppColors.navy, shape: BoxShape.circle),
+                    ),
+                    const SizedBox(width: 8),
+                    Text('Mendengarkan', style: TextStyle(fontSize: 12, color: AppColors.muted)),
+                    const Spacer(),
+                    _LevelBars(level: listening.level),
+                  ],
+                ),
+                ValueListenableBuilder<String>(
+                  valueListenable: listening.heard,
+                  builder: (context, words, _) => words.isEmpty
+                      ? const SizedBox.shrink()
+                      : Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: Text(words, style: TextStyle(fontSize: 13, height: 1.5, color: AppColors.ink)),
+                        ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(left: 6),
+          child: IconButton(
+            tooltip: 'Selesai',
+            style: IconButton.styleFrom(backgroundColor: AppColors.navyFill, fixedSize: const Size(44, 44)),
+            onPressed: listening.onDone,
+            icon: const Icon(Icons.check_rounded, color: Colors.white),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// How loud the mechanic speaks: bars that move with the voice.
+class _LevelBars extends StatelessWidget {
+  const _LevelBars({required this.level});
+
+  final ValueListenable<double> level;
+
+  // Each bar's share of the level, so they don't move as one block.
+  static const _shape = [0.3, 0.55, 0.85, 1.0, 0.6, 0.9, 0.4, 0.75, 0.95, 0.5, 0.3, 0.65, 0.85, 0.45, 0.25];
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<double>(
+      valueListenable: level,
+      builder: (context, value, _) => SizedBox(
+        height: 24,
+        child: Row(
+          children: [
+            for (final share in _shape)
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 120),
+                margin: const EdgeInsets.only(left: 3),
+                width: 3,
+                height: 4 + 20 * share * value,
+                decoration: BoxDecoration(
+                  color: AppColors.navy.withValues(alpha: 0.45 + 0.55 * share),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+          ],
         ),
       ),
     );

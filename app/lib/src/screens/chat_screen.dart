@@ -11,6 +11,7 @@ library;
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
@@ -22,6 +23,7 @@ import '../models.dart';
 import '../page_image.dart';
 import '../store.dart';
 import '../theme.dart';
+import '../voice.dart';
 import '../widgets/app_icons.dart';
 import '../widgets/common.dart';
 import '../widgets/logo_mark.dart';
@@ -37,7 +39,7 @@ part 'chat/learning.dart';
 /// internet; the search itself runs on the phone. In mode belajar it
 /// answers as a Socratic tutor (see [AiChat.learning]).
 class ChatScreen extends StatefulWidget {
-  const ChatScreen({super.key, this.client, this.file, this.page, this.question, this.photos = const []});
+  const ChatScreen({super.key, this.client, this.file, this.page, this.question, this.photos = const [], this.voice});
 
   /// For tests; the app uses a plain [http.Client].
   final http.Client? client;
@@ -55,6 +57,9 @@ class ChatScreen extends StatefulWidget {
   /// Photos already attached (for screenshots; the app picks them with the
   /// camera button).
   final List<File> photos;
+
+  /// For tests; the app uses the phone's speech recognizer.
+  final VoiceInput? voice;
 
   @override
   State<ChatScreen> createState() => _ChatScreenState();
@@ -138,12 +143,63 @@ class _ChatScreenState extends State<ChatScreen> {
 
   @override
   void dispose() {
+    if (_listening) _voice.cancel().ignore();
+    _heard.dispose();
+    _level.dispose();
     _midnight?.cancel();
     if (widget.client == null) _client.close();
     _input.dispose();
     _searchInput.dispose();
     _scroll.dispose();
     super.dispose();
+  }
+
+  // Asking by voice: what was heard shows in the bar while listening, then
+  // goes into the field to check and send (a misheard word would otherwise
+  // use up one of today's questions).
+  late final VoiceInput _voice = widget.voice ?? PhoneVoiceInput();
+  bool _listening = false;
+  final _heard = ValueNotifier('');
+  final _level = ValueNotifier(0.0);
+
+  Future<void> _startVoice() async {
+    if (_listening || _status != null) return;
+    FocusScope.of(context).unfocus();
+    _heard.value = '';
+    _level.value = 0;
+    setState(() => _listening = true);
+    final error = await _voice.start(
+      onWords: (words) => _heard.value = words,
+      onLevel: (level) => _level.value = level,
+      onEnd: _voiceEnded,
+    );
+    if (error != null) _voiceEnded(error);
+  }
+
+  void _voiceEnded(String? error) {
+    if (!mounted || !_listening) return;
+    final words = _heard.value.trim();
+    setState(() => _listening = false);
+    if (words.isNotEmpty) {
+      final before = _input.text.trimRight();
+      final text = before.isEmpty ? words : '$before $words';
+      _input.value = TextEditingValue(text: text, selection: TextSelection.collapsed(offset: text.length));
+      return;
+    }
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text(error ?? 'Suara tidak terdengar'),
+        duration: const Duration(seconds: 2),
+        behavior: SnackBarBehavior.floating,
+        margin: EdgeInsets.fromLTRB(12, 0, 12, _photos.isEmpty ? 84 : 176),
+      ));
+  }
+
+  void _cancelVoice() {
+    if (!_listening) return;
+    _voice.cancel().ignore();
+    setState(() => _listening = false);
   }
 
   Future<void> _send([String? text]) async {
@@ -661,8 +717,10 @@ class _ChatScreenState extends State<ChatScreen> {
                 photos: _photos,
                 onAddPhoto: _addPhoto,
                 onRemovePhoto: _removePhoto,
-                // Placeholder for the voice thread's mic (mockup only).
-                onMic: () {},
+                onMic: _startVoice,
+                listening: _listening
+                    ? _Listening(heard: _heard, level: _level, onCancel: _cancelVoice, onDone: () => _voice.stop().ignore())
+                    : null,
                 onOpenPhoto: (i) => Navigator.of(context).push(MaterialPageRoute<void>(
                   builder: (_) => _PhotoViewer(photos: List.of(_photos), initial: i),
                 )),
