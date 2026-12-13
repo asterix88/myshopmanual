@@ -230,7 +230,11 @@ enum AppGlyph {
   heart([_P('M12 19.5s-7.5-4.4-7.5-9.7A4.1 4.1 0 0 1 12 7.6a4.1 4.1 0 0 1 7.5 2.2c0 5.3-7.5 9.7-7.5 9.7z', accent: true)]),
   external([_P('M18.5 13.5v6h-14v-14h6'), _P('M14 4.5h5.5V10M19.5 4.5l-8 8', accent: true)]),
   logout([_P('M10 4.5H5v15h5'), _P('M14.5 8l4 4-4 4M18.5 12H9.5', accent: true)]),
-  person([_C(12, 8.5, 3.8), _P('M4.5 20c.8-3.8 3.7-6 7.5-6s6.7 2.2 7.5 6', accent: true)]);
+  person([_C(12, 8.5, 3.8), _P('M4.5 20c.8-3.8 3.7-6 7.5-6s6.7 2.2 7.5 6', accent: true)]),
+  // Nyel AI's photo button: a camera with the lens in the accent.
+  camera([_P('M3 8h4l2-3h6l2 3h4v11H3z'), _C(12, 13, 3.5, accent: true)]),
+  gallery([_R(3, 4, 18, 16, 2), _C(8.5, 9.5, 1.6, accent: true), _P('M3 16l5-5 5 5 3-3 5 5')]),
+  mic([_R(9, 3, 6, 11, 3), _P('M5 11a7 7 0 0 0 14 0M12 18v3', accent: true)]);
 
   const AppGlyph(this._parts);
 

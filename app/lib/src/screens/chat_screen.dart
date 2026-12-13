@@ -11,15 +11,19 @@ library;
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
+import 'package:image_picker/image_picker.dart';
 
 import '../ai.dart';
+import '../diagnostics.dart';
 import '../models.dart';
 import '../page_image.dart';
 import '../store.dart';
 import '../theme.dart';
+import '../voice.dart';
 import '../widgets/app_icons.dart';
 import '../widgets/common.dart';
 import '../widgets/logo_mark.dart';
@@ -35,7 +39,7 @@ part 'chat/learning.dart';
 /// internet; the search itself runs on the phone. In mode belajar it
 /// answers as a Socratic tutor (see [AiChat.learning]).
 class ChatScreen extends StatefulWidget {
-  const ChatScreen({super.key, this.client, this.file, this.page, this.question});
+  const ChatScreen({super.key, this.client, this.file, this.page, this.question, this.photos = const [], this.voice});
 
   /// For tests; the app uses a plain [http.Client].
   final http.Client? client;
@@ -49,6 +53,13 @@ class ChatScreen extends StatefulWidget {
   /// Put in the input box to edit or send, when opened over another page
   /// (a quiz question): going back returns there.
   final String? question;
+
+  /// Photos already attached (for screenshots; the app picks them with the
+  /// camera button).
+  final List<File> photos;
+
+  /// For tests; the app uses the phone's speech recognizer.
+  final VoiceInput? voice;
 
   @override
   State<ChatScreen> createState() => _ChatScreenState();
@@ -77,13 +88,18 @@ class _ChatScreenState extends State<ChatScreen> {
     _loaded = true;
     // The conversation is kept on the phone, so it carries on after a restart.
     _chat.load().then((entries) {
+      _chat.cleanPhotos(entries).ignore();
       if (!mounted || entries.isEmpty || _entries.isNotEmpty) return;
       setState(() => _entries.addAll(entries));
       _scrollToEnd();
     });
+    _recoverPhoto();
   }
 
   final _input = TextEditingController();
+
+  /// Photos to go with the next question.
+  late final List<File> _photos = List.of(widget.photos);
   final _scroll = ScrollController();
   String? _status;
 
@@ -127,6 +143,9 @@ class _ChatScreenState extends State<ChatScreen> {
 
   @override
   void dispose() {
+    if (_listening) _voice.cancel().ignore();
+    _heard.dispose();
+    _level.dispose();
     _midnight?.cancel();
     if (widget.client == null) _client.close();
     _input.dispose();
@@ -135,22 +154,203 @@ class _ChatScreenState extends State<ChatScreen> {
     super.dispose();
   }
 
+  // Asking by voice: what was heard shows in the bar while listening, then
+  // goes into the field to check and send (a misheard word would otherwise
+  // use up one of today's questions).
+  late final VoiceInput _voice = widget.voice ?? PhoneVoiceInput();
+  bool _listening = false;
+  final _heard = ValueNotifier('');
+  final _level = ValueNotifier(0.0);
+
+  Future<void> _startVoice() async {
+    if (_listening || _status != null) return;
+    FocusScope.of(context).unfocus();
+    _heard.value = '';
+    _level.value = 0;
+    setState(() => _listening = true);
+    final error = await _voice.start(
+      onWords: (words) => _heard.value = words,
+      onLevel: (level) => _level.value = level,
+      onEnd: _voiceEnded,
+    );
+    if (error != null) _voiceEnded(error);
+  }
+
+  void _voiceEnded(String? error) {
+    if (!mounted || !_listening) return;
+    final words = _heard.value.trim();
+    setState(() => _listening = false);
+    if (words.isNotEmpty) {
+      final before = _input.text.trimRight();
+      final text = before.isEmpty ? words : '$before $words';
+      _input.value = TextEditingValue(text: text, selection: TextSelection.collapsed(offset: text.length));
+      return;
+    }
+    _notice(
+      error ?? 'Suara tidak terdengar',
+      duration: const Duration(seconds: 3),
+      action: SnackBarAction(label: 'Coba lagi', onPressed: _startVoice),
+    );
+  }
+
+  final _barKey = GlobalKey();
+
+  /// A short notice just above the input bar (and its photos), not over it.
+  void _notice(String text, {Duration duration = const Duration(seconds: 2), SnackBarAction? action}) {
+    final bar = _barKey.currentContext?.size?.height ?? 64;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text(text),
+        action: action,
+        // Goes by itself, or swiped sideways (as AppSnackBar).
+        persist: false,
+        dismissDirection: DismissDirection.horizontal,
+        duration: duration,
+        behavior: SnackBarBehavior.floating,
+        margin: EdgeInsets.fromLTRB(12, 0, 12, bar + 8),
+      ));
+  }
+
+  void _cancelVoice() {
+    if (!_listening) return;
+    _voice.cancel().ignore();
+    setState(() => _listening = false);
+  }
+
   Future<void> _send([String? text]) async {
     final question = (text ?? _input.text).trim();
-    if (question.isEmpty || _status != null) return;
+    final photos = text == null ? List.of(_photos) : <File>[];
+    final typed = _input.text;
+    if ((question.isEmpty && photos.isEmpty) || _status != null) return;
     if (_chat.questionsLeft == 0) return;
     final store = StoreScope.read(context);
     final file = _file;
     final page = _page;
     _input.clear();
-    setState(() => _file = null);
+    setState(() {
+      _file = null;
+      if (photos.isNotEmpty) _photos.clear();
+    });
     final entry = ChatEntry.user(
       question,
+      photos: [for (final p in photos) p.path],
       page: file == null || page == null
           ? null
           : AiSource(id: 0, file: file, unitName: store.unitNameOf(file), page: page),
     );
-    await _run(entry, (onStatus) => _chat.ask(question, file: file, page: page, onStatus: onStatus));
+    final failed = await _run(
+      entry,
+      (onStatus) async {
+        final jpegs = [for (final p in photos) await p.readAsBytes()];
+        return _chat.ask(question, file: file, page: page, photos: jpegs, onStatus: onStatus);
+      },
+      status: photos.isEmpty ? null : 'Membaca foto…',
+    );
+    // Not sent (no connection, server busy): the photos and words go back
+    // into the input, so nothing has to be taken again.
+    if (failed && photos.isNotEmpty && mounted) {
+      setState(() {
+        _photos.insertAll(0, photos.where((p) => !_photos.contains(p)));
+        if (_input.text.isEmpty) _input.text = typed;
+      });
+    }
+  }
+
+  /// Android may close the app while the camera is open (phones that save
+  /// memory hard do); the photo then comes back here on the next start.
+  /// The marker file says the camera was opened by Nyel AI, not Daily Check.
+  Future<void> _recoverPhoto() async {
+    if (!Platform.isAndroid) return;
+    final dir = StoreScope.read(context).chatPhotosDir;
+    final marker = File('$dir/.kamera');
+    if (!await marker.exists()) return;
+    try {
+      final lost = await ImagePicker().retrieveLostData();
+      await marker.delete();
+      if (lost.isEmpty || lost.files == null) return;
+      final saved = await _savePhotos(lost.files!, dir, AiChat.maxPhotos - _photos.length);
+      if (mounted) setState(() => _photos.addAll(saved));
+    } on Exception catch (e) {
+      Diagnostics.log('photo recovery failed: $e');
+    }
+  }
+
+  Future<List<File>> _savePhotos(List<XFile> picked, String dir, int left) async {
+    await Directory(dir).create(recursive: true);
+    final saved = <File>[];
+    for (final (i, f) in picked.take(left).indexed) {
+      saved.add(await File(f.path).copy('$dir/${DateTime.now().millisecondsSinceEpoch}-$i.jpg'));
+    }
+    return saved;
+  }
+
+  /// The camera button: Kamera or Galeri, up to [AiChat.maxPhotos] photos.
+  /// The picker shrinks each photo to 1280 px, small enough to send on a
+  /// weak connection and still sharp enough to read a monitor.
+  Future<void> _addPhoto() async {
+    final left = AiChat.maxPhotos - _photos.length;
+    if (left <= 0) {
+      // Short, like the mode belajar limit notice.
+      _notice('Batas ${AiChat.maxPhotos} foto tercapai');
+      return;
+    }
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
+              child: Text('Tambah foto', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+            ),
+            ListTile(
+              leading: const AppIcon(AppGlyph.camera),
+              title: const Text('Kamera', style: TextStyle(fontSize: 13)),
+              onTap: () => Navigator.pop(context, ImageSource.camera),
+            ),
+            ListTile(
+              leading: const AppIcon(AppGlyph.gallery),
+              title: const Text('Galeri', style: TextStyle(fontSize: 13)),
+              onTap: () => Navigator.pop(context, ImageSource.gallery),
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+    if (source == null || !mounted) return;
+    final photosDir = StoreScope.read(context).chatPhotosDir;
+    final picker = ImagePicker();
+    final marker = File('$photosDir/.kamera');
+    List<XFile> picked;
+    try {
+      await Directory(photosDir).create(recursive: true);
+      await marker.writeAsString('');
+      picked = source == ImageSource.camera
+          ? [?await picker.pickImage(source: source, maxWidth: 1280, maxHeight: 1280, imageQuality: 80)]
+          : left == 1
+          ? [?await picker.pickImage(source: source, maxWidth: 1280, maxHeight: 1280, imageQuality: 80)]
+          : await picker.pickMultiImage(maxWidth: 1280, maxHeight: 1280, imageQuality: 80, limit: left);
+    } on Exception catch (e) {
+      Diagnostics.log('photo pick failed: $e');
+      return;
+    } finally {
+      if (await marker.exists()) await marker.delete();
+    }
+    if (picked.isEmpty) return;
+    final saved = await _savePhotos(picked, photosDir, left);
+    if (mounted) setState(() => _photos.addAll(saved));
+  }
+
+  /// Takes a photo out before sending; its file goes too.
+  void _removePhoto(int index) {
+    final photo = _photos.removeAt(index);
+    setState(() {});
+    photo.delete().ignore();
   }
 
   /// Petunjuk: a hint for the tutor's last question, with no bubble of the
@@ -173,12 +373,18 @@ class _ChatScreenState extends State<ChatScreen> {
   /// Shows [shown] (the mechanic's message, if any), waits for [request]
   /// and shows its answer, then what follows from it: the offer of the full
   /// answer, or the end of today's allowance.
-  Future<void> _run(ChatEntry? shown, Future<ChatEntry> Function(void Function(String) onStatus) request) async {
-    if (_status != null) return;
+  /// Returns true when the request failed (no answer came back).
+  Future<bool> _run(
+    ChatEntry? shown,
+    Future<ChatEntry> Function(void Function(String) onStatus) request, {
+    String? status,
+  }) async {
+    if (_status != null) return false;
     setState(() {
       if (shown != null) _add(shown);
-      _status = 'Memahami pertanyaan…';
+      _status = status ?? 'Memahami pertanyaan…';
     });
+    var failed = false;
     _scrollToEnd();
     ChatEntry answer;
     try {
@@ -186,13 +392,15 @@ class _ChatScreenState extends State<ChatScreen> {
         if (mounted) setState(() => _status = s);
       });
     } on AiException catch (e) {
+      failed = true;
       answer = ChatEntry.assistant(e.message, failed: true);
     } catch (e, stack) {
+      failed = true;
       // Never leave the chat stuck on its status line.
       debugPrint('Nyel AI failed: $e\n$stack');
       answer = ChatEntry.assistant('Gagal mencari jawaban. Coba lagi', failed: true);
     }
-    if (!mounted) return;
+    if (!mounted) return failed;
     setState(() {
       _add(answer);
       _status = null;
@@ -204,6 +412,7 @@ class _ChatScreenState extends State<ChatScreen> {
     if (_chat.questionsLeft == 0) _limitReached();
     _scrollToEnd();
     await _save();
+    return failed;
   }
 
   /// Today's allowance of the current mode is used up: a short notice, and
@@ -269,7 +478,9 @@ class _ChatScreenState extends State<ChatScreen> {
   /// wrong. Both go to the admins with the question and the answer.
   Future<void> _rate(int index, {required bool good}) async {
     final entry = _entries[index];
-    final question = _entries.take(index).lastWhere((e) => e.fromUser, orElse: () => ChatEntry.user('')).text;
+    final asked = _entries.take(index).lastWhere((e) => e.fromUser, orElse: () => ChatEntry.user(''));
+    // Photos stay on the phone; the admins see that there were some.
+    final question = asked.photos.isEmpty ? asked.text : '[${asked.photos.length} foto] ${asked.text}'.trim();
     var text = '';
     if (!good) {
       final note = TextEditingController();
@@ -497,6 +708,7 @@ class _ChatScreenState extends State<ChatScreen> {
                   ),
                 ),
               _InputBar(
+                key: _barKey,
                 controller: _input,
                 enabled: !offline && _status == null && !usedUp,
                 // Used up: the field stays as it is, only dimmed; the notice
@@ -510,6 +722,16 @@ class _ChatScreenState extends State<ChatScreen> {
                     ? 'Tulis jawabanmu…'
                     : 'Tulis pertanyaan…',
                 onSend: _send,
+                photos: _photos,
+                onAddPhoto: _addPhoto,
+                onRemovePhoto: _removePhoto,
+                onMic: _startVoice,
+                listening: _listening
+                    ? _Listening(heard: _heard, level: _level, onCancel: _cancelVoice, onDone: () => _voice.stop().ignore())
+                    : null,
+                onOpenPhoto: (i) => Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) => _PhotoViewer(photos: List.of(_photos), initial: i),
+                )),
               ),
             ],
           ),

@@ -10,6 +10,8 @@
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
     <!-- Quiz reminders come back after the phone restarts. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+    <!-- Asking Nyel AI by voice (the phone's own speech recognizer). -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <application
         android:label="MyManual"
         android:name="${applicationName}"
@@ -69,6 +71,10 @@
         <intent>
             <action android:name="android.intent.action.VIEW"/>
             <data android:scheme="https"/>
+        </intent>
+        <!-- The phone's speech recognizer, for asking by voice. -->
+        <intent>
+            <action android:name="android.speech.RecognitionService"/>
         </intent>
     </queries>
 </manifest>

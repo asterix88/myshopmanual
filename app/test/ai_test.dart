@@ -126,6 +126,76 @@ void main() {
     store.dispose();
   });
 
+  test('photos go with their question only, and the question keeps its words after', () async {
+    final store = await AppStore.open(root: root, client: fixtureServer());
+    await store.setServerUrl('https://example.test');
+    final requests = <Map<String, dynamic>>[];
+    final worker = MockClient((request) async {
+      requests.add(jsonDecode(request.body) as Map<String, dynamic>);
+      return http.Response(
+          jsonEncode({'finish_reason': 'stop', 'message': {'role': 'assistant', 'content': 'Kode E15.'}}), 200);
+    });
+    final chat = AiChat(store: store, client: worker, endpoint: Uri.parse('https://ai.test/chat'));
+    final jpeg = Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xD9]);
+    await chat.ask('Kode apa ini?', photos: [jpeg, jpeg]);
+    final first = (requests[0]['messages'] as List).cast<Map<String, dynamic>>().last;
+    final parts = (first['content'] as List).cast<Map<String, dynamic>>();
+    expect(parts.first['text'], contains('Kode apa ini?'));
+    expect(parts.first['text'], contains(AiChat.photoNote));
+    expect(parts.where((p) => p['type'] == 'image_url'), hasLength(2));
+    expect((parts[1]['image_url'] as Map)['url'], startsWith('data:image/jpeg;base64,'));
+
+    await chat.ask('Lalu?');
+    final earlier = (requests[1]['messages'] as List).cast<Map<String, dynamic>>().first;
+    expect(earlier['content'], isA<String>());
+    expect(earlier['content'], contains('Kode apa ini?'));
+    expect(earlier['content'], contains('2 photo(s)'));
+    store.dispose();
+  });
+
+  test('photos in the history survive a restart; unused old ones are deleted', () async {
+    final store = await AppStore.open(root: root, client: fixtureServer());
+    final dir = Directory(store.chatPhotosDir)..createSync(recursive: true);
+    final kept = File('${dir.path}/kept.jpg')..writeAsBytesSync([1]);
+    final old = File('${dir.path}/old.jpg')..writeAsBytesSync([1]);
+    final fresh = File('${dir.path}/fresh.jpg')..writeAsBytesSync([1]);
+    final dayAgo = DateTime.now().subtract(const Duration(days: 2));
+    kept.setLastModifiedSync(dayAgo);
+    old.setLastModifiedSync(dayAgo);
+    final chat = AiChat(store: store, client: MockClient((_) async => http.Response('{}', 500)));
+    await chat.save([ChatEntry.user('Kode apa ini?', photos: [kept.path])]);
+    final loaded = await chat.load();
+    expect(loaded.single.photos, [kept.path]);
+    await chat.cleanPhotos(loaded);
+    expect(kept.existsSync(), isTrue);
+    expect(old.existsSync(), isFalse);
+    // Attached but not sent yet.
+    expect(fresh.existsSync(), isTrue);
+    await chat.clear();
+    expect(dir.existsSync(), isFalse);
+    store.dispose();
+  });
+
+  test('only the last 10 questions with photos keep them', () async {
+    final store = await AppStore.open(root: root, client: fixtureServer());
+    final dir = Directory(store.chatPhotosDir)..createSync(recursive: true);
+    final chat = AiChat(store: store, client: MockClient((_) async => http.Response('{}', 500)));
+    final entries = [
+      for (var i = 0; i < 12; i++) ...[
+        ChatEntry.user(i == 0 ? '' : 'q$i', photos: [(File('${dir.path}/$i.jpg')..writeAsBytesSync([1])).path]),
+        ChatEntry.assistant('a$i'),
+      ],
+    ];
+    await chat.save(entries);
+    expect([for (final e in entries.where((e) => e.fromUser)) e.photos.length], [0, 0, ...List.filled(10, 1)]);
+    expect(File('${dir.path}/0.jpg').existsSync(), isFalse);
+    expect(File('${dir.path}/1.jpg').existsSync(), isFalse);
+    expect(File('${dir.path}/2.jpg').existsSync(), isTrue);
+    // The older question keeps its words.
+    expect(entries[2].text, 'q1');
+    store.dispose();
+  });
+
   test('the AI can read the whole text of a page search found', () async {
     final store = await AppStore.open(root: root, client: fixtureServer());
     await store.setServerUrl('https://example.test');
