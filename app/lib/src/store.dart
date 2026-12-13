@@ -37,6 +37,7 @@ import 'usage.dart';
 part 'store/ai_index.dart';
 part 'store/downloads.dart';
 part 'store/spec_packs.dart';
+part 'store/thumbs.dart';
 part 'store/updates.dart';
 
 /// Server address: the Worker that serves the R2 bucket to logged-in phones
@@ -716,6 +717,7 @@ class AppStore extends ChangeNotifier {
       if (autoFetchAiIndexes) {
         unawaited(fetchAllAiIndexes());
         unawaited(fetchSpecPacks());
+        unawaited(fetchThumbs());
       }
     } catch (e) {
       online = false;
@@ -898,6 +900,7 @@ class AppStore extends ChangeNotifier {
   }
 
   bool _fetchingSpecs = false;
+  bool _fetchingThumbs = false;
 
   /// Where the search index of a manual that is not downloaded is kept for
   /// Nyel AI; the version is in the name so an update fetches it afresh.

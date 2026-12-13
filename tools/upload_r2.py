@@ -42,6 +42,8 @@ def catalog_paths(catalog: dict) -> dict[str, str]:
         for f in unit["files"]:
             for part in ("pdf", "index"):
                 paths[f[part]["path"]] = f[part]["sha256"]
+            if "thumb" in f:
+                paths[f["thumb"]["path"]] = f["thumb"]["sha256"]
         if "spec" in unit:
             paths[unit["spec"]["path"]] = unit["spec"]["sha256"]
     return paths
@@ -123,7 +125,8 @@ def main() -> int:
         size = (args.dist / key).stat().st_size
         print(f"upload  {key}  ({size / 1e6:.1f} MB)")
         if not args.dry_run:
-            content_type = "application/pdf" if key.endswith(".pdf") else "application/octet-stream"
+            content_type = ("application/pdf" if key.endswith(".pdf") else "image/jpeg" if key.endswith(".jpg")
+                            else "application/octet-stream")
             s3.upload_file(
                 str(args.dist / key), bucket, key,
                 ExtraArgs={"ContentType": content_type, "Metadata": {"sha256": wanted[key]}},

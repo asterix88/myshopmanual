@@ -761,6 +761,26 @@ def write_pdf(pdf: Path, target: Path, before: dict | None) -> str:
     return source_sha
 
 
+THUMB_PX = 192  # square preview on the unit page: 56 dp at 3x density
+
+
+def write_thumb(pdf: Path, target: Path, unchanged: bool) -> None:
+    """Saves a square JPEG of page 1 for the file card on the unit page: the
+    top of a portrait page (title area of the cover), the middle of a
+    landscape one. Kept as is while the PDF is unchanged."""
+    if unchanged and target.exists():
+        return
+    with pymupdf.open(pdf) as doc:
+        page = doc[0]
+        r = page.rect
+        side = min(r.width, r.height)
+        x0 = r.x0 + (r.width - side) / 2 if r.width > r.height else r.x0
+        clip = pymupdf.Rect(x0, r.y0, x0 + side, r.y0 + side)
+        zoom = THUMB_PX / side
+        pix = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), clip=clip, alpha=False)
+        target.write_bytes(pix.tobytes("jpeg", jpg_quality=80))
+
+
 def manual_title(folder_name: str) -> str:
     """A folder name typed in capitals reads as a title: TESTING AND
     ADJUSTING -> Testing and Adjusting."""
@@ -848,6 +868,13 @@ def build_unit(unit_dir: Path, out_dir: Path, include_scanned: bool,
         pdf_info = {**file_entry(target, f"units/{unit_id}/{target.name}"), "source": source_sha}
         index_info = file_entry(index_path, f"units/{unit_id}/{index_path.name}")
         unchanged = before is not None and before["pdf"]["sha256"] == pdf_info["sha256"]
+        thumb_path = unit_out / f"{file_id}.jpg"
+        thumb_info = None
+        try:
+            write_thumb(target, thumb_path, unchanged and "thumb" in before)
+            thumb_info = file_entry(thumb_path, f"units/{unit_id}/{thumb_path.name}")
+        except Exception as e:  # a preview is optional: the app shows the icon
+            print(f"  preview halaman 1 gagal: {rel.as_posix()}: {e}")
         files.append(
             {
                 "id": file_id,
@@ -858,6 +885,7 @@ def build_unit(unit_dir: Path, out_dir: Path, include_scanned: bool,
                 "searchable": not scanned,
                 "pdf": pdf_info,
                 "index": index_info,
+                **({"thumb": thumb_info} if thumb_info else {}),
                 # What the app shows as the download size for this file.
                 "download_size": pdf_info["size"] + index_info["size"],
                 "updated_at": before["updated_at"] if unchanged else now,
