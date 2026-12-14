@@ -286,66 +286,71 @@ class _SearchScreenState extends State<SearchScreen> with WidgetsBindingObserver
                         ),
                       ),
                     ),
-                    const SizedBox(height: 12),
-                    // One row; with the model chip it scrolls sideways
-                    // instead of wrapping Partsbook onto a second line.
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      clipBehavior: Clip.none,
-                      child: Wrap(
-                        spacing: 8,
-                        children: [
-                          if (_model case final model?)
-                            InputChip(
-                              key: const Key('search-model'),
-                              label: Text(model),
-                              tooltip: 'Hapus filter model',
-                              visualDensity: VisualDensity.compact,
-                              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                              labelPadding: const EdgeInsets.only(left: 4),
-                              backgroundColor: AppColors.orangeSoft,
-                              labelStyle: TextStyle(
-                                fontSize: 12,
-                                color: AppColors.orangeText,
-                                fontWeight: FontWeight.w600,
+                    // Cari from an APL shows only the model chip (part numbers
+                    // need no document type); once removed the row goes.
+                    if (widget.model == null || _model != null) ...[
+                      const SizedBox(height: 12),
+                      // One row; with the model chip it scrolls sideways
+                      // instead of wrapping Partsbook onto a second line.
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        clipBehavior: Clip.none,
+                        child: Wrap(
+                          spacing: 8,
+                          children: [
+                            if (_model case final model?)
+                              InputChip(
+                                key: const Key('search-model'),
+                                label: Text(model),
+                                tooltip: 'Hapus filter model',
+                                visualDensity: VisualDensity.compact,
+                                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                labelPadding: const EdgeInsets.only(left: 4),
+                                backgroundColor: AppColors.orangeSoft,
+                                labelStyle: TextStyle(
+                                  fontSize: 12,
+                                  color: AppColors.orangeText,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                                side: BorderSide(color: AppColors.orange),
+                                shape: const StadiumBorder(),
+                                deleteIcon: Icon(Icons.close, size: 16, color: AppColors.orangeText),
+                                onDeleted: () {
+                                  setState(() => _model = null);
+                                  _run();
+                                },
+                                onPressed: () {
+                                  setState(() => _model = null);
+                                  _run();
+                                },
                               ),
-                              side: BorderSide(color: AppColors.orange),
-                              shape: const StadiumBorder(),
-                              deleteIcon: Icon(Icons.close, size: 16, color: AppColors.orangeText),
-                              onDeleted: () {
-                                setState(() => _model = null);
-                                _run();
-                              },
-                              onPressed: () {
-                                setState(() => _model = null);
-                                _run();
-                              },
-                            ),
-                          for (final type in [null, DocType.shopManual, DocType.omm, DocType.partsbook])
-                            ChoiceChip(
-                              label: Text(type?.label ?? 'Semua'),
-                              selected: _type == type,
-                              showCheckmark: false,
-                              // Compact so all four filters fit on one row on a 360 dp phone.
-                              visualDensity: VisualDensity.compact,
-                              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                              labelPadding: const EdgeInsets.symmetric(horizontal: 4),
-                              selectedColor: AppColors.navyFill,
-                              labelStyle: TextStyle(
-                                fontSize: 12,
-                                color: _type == type ? Colors.white : AppColors.inkSoft,
-                                fontWeight: _type == type ? FontWeight.w600 : FontWeight.w400,
-                              ),
-                              side: BorderSide(color: _type == type ? AppColors.navyFill : AppColors.border),
-                              shape: const StadiumBorder(),
-                              onSelected: (_) {
-                                setState(() => _type = type);
-                                _run();
-                              },
-                            ),
-                        ],
+                            if (widget.model == null)
+                              for (final type in [null, DocType.shopManual, DocType.omm, DocType.partsbook])
+                                ChoiceChip(
+                                  label: Text(type?.label ?? 'Semua'),
+                                  selected: _type == type,
+                                  showCheckmark: false,
+                                  // Compact so all four filters fit on one row on a 360 dp phone.
+                                  visualDensity: VisualDensity.compact,
+                                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                  labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+                                  selectedColor: AppColors.navyFill,
+                                  labelStyle: TextStyle(
+                                    fontSize: 12,
+                                    color: _type == type ? Colors.white : AppColors.inkSoft,
+                                    fontWeight: _type == type ? FontWeight.w600 : FontWeight.w400,
+                                  ),
+                                  side: BorderSide(color: _type == type ? AppColors.navyFill : AppColors.border),
+                                  shape: const StadiumBorder(),
+                                  onSelected: (_) {
+                                    setState(() => _type = type);
+                                    _run();
+                                  },
+                                ),
+                          ],
+                        ),
                       ),
-                    ),
+                    ],
                   ],
                 ),
               ),

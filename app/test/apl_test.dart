@@ -110,6 +110,9 @@ void main() {
     expect(find.widgetWithText(TextField, '20Y-30-00750'), findsOneWidget);
     expect(search.model, 'PC210');
     expect(find.byKey(const Key('search-model')), findsOneWidget);
+    // Only part numbers are searched from an APL: no document type chips.
+    expect(find.widgetWithText(ChoiceChip, 'Semua'), findsNothing);
+    expect(find.widgetWithText(ChoiceChip, 'Partsbook'), findsNothing);
     await tester.tap(find.byKey(const Key('search-model')));
     await tester.pump();
     expect(find.byKey(const Key('search-model')), findsNothing);
