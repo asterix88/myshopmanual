@@ -21,7 +21,6 @@ class _QuizWriteScreenState extends State<QuizWriteScreen> {
   String _type = 'pg';
   String _topic = 'struktur';
   int _answer = 0;
-
   /// The picture made with Tambah gambar, sent after the question is saved.
   QuizPictureDraft? _picture;
   bool _busy = false;
@@ -86,16 +85,14 @@ class _QuizWriteScreenState extends State<QuizWriteScreen> {
   /// until the question is saved.
   Future<void> _editPicture() async {
     final store = StoreScope.read(context);
-    final picture = await Navigator.of(context).push<QuizPictureDraft>(
-      MaterialPageRoute(
-        builder: (_) => QuizCropScreen(
-          api: QuizApi(store, _client),
-          file: widget.file,
-          keep: true,
-          question: QuizQuestion({..._question(store), 'id': '', 'image_edit': _picture?.edit}),
-        ),
+    final picture = await Navigator.of(context).push<QuizPictureDraft>(MaterialPageRoute(
+      builder: (_) => QuizCropScreen(
+        api: QuizApi(store, _client),
+        file: widget.file,
+        keep: true,
+        question: QuizQuestion({..._question(store), 'id': '', 'image_edit': _picture?.edit}),
       ),
-    );
+    ));
     if (picture != null && mounted) setState(() => _picture = picture);
   }
 
@@ -133,16 +130,12 @@ class _QuizWriteScreenState extends State<QuizWriteScreen> {
       if (!mounted) return;
       final messenger = ScaffoldMessenger.of(context);
       Navigator.of(context).pop();
-      messenger.showSnackBar(
-        AppSnackBar(
-          content: Text(
-            [
-              publish ? 'Soal diterbitkan' : 'Soal disimpan ke Draf',
-              if (pictureFailed) 'gambar gagal terkirim, tambahkan dari Kelola soal quiz',
-            ].join(', '),
-          ),
-        ),
-      );
+      messenger.showSnackBar(AppSnackBar(
+        content: Text([
+          publish ? 'Soal diterbitkan' : 'Soal disimpan ke Draf',
+          if (pictureFailed) 'gambar gagal terkirim, tambahkan dari Kelola soal quiz',
+        ].join(', ')),
+      ));
     } catch (e) {
       if (!mounted) return;
       setState(() => _busy = false);
@@ -256,21 +249,19 @@ class _QuizWriteScreenState extends State<QuizWriteScreen> {
                       child: Image.memory(picture.png, fit: BoxFit.contain),
                     ),
                     const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        OutlinedButton.icon(
-                          onPressed: _busy ? null : _editPicture,
-                          icon: const Icon(Icons.edit_outlined, size: 18),
-                          label: const Text('Atur gambar'),
-                        ),
-                        const SizedBox(width: 8),
-                        OutlinedButton(
-                          onPressed: _busy ? null : () => setState(() => _picture = null),
-                          style: OutlinedButton.styleFrom(foregroundColor: AppColors.danger),
-                          child: const Text('Hapus gambar'),
-                        ),
-                      ],
-                    ),
+                    Row(children: [
+                      OutlinedButton.icon(
+                        onPressed: _busy ? null : _editPicture,
+                        icon: const Icon(Icons.edit_outlined, size: 18),
+                        label: const Text('Atur gambar'),
+                      ),
+                      const SizedBox(width: 8),
+                      OutlinedButton(
+                        onPressed: _busy ? null : () => setState(() => _picture = null),
+                        style: OutlinedButton.styleFrom(foregroundColor: AppColors.danger),
+                        child: const Text('Hapus gambar'),
+                      ),
+                    ]),
                   ],
                 ),
               )

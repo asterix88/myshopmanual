@@ -85,16 +85,12 @@ class _QuizGenerateSheetState extends State<QuizGenerateSheet> {
       if (!mounted) return;
       final messenger = ScaffoldMessenger.of(context);
       Navigator.pop(context);
-      messenger.showSnackBar(
-        AppSnackBar(
-          content: Text(
-            result.saved == 0
-                ? 'Tidak ada soal yang layak dari halaman ini'
-                : '${result.saved} draf soal dibuat${result.dropped > 0 ? ', ${result.dropped} dibuang kurator' : ''}. '
-                      'Tinjau di menu ⋮ > Kelola soal quiz',
-          ),
-        ),
-      );
+      messenger.showSnackBar(AppSnackBar(
+        content: Text(result.saved == 0
+            ? 'Tidak ada soal yang layak dari halaman ini'
+            : '${result.saved} draf soal dibuat${result.dropped > 0 ? ', ${result.dropped} dibuang kurator' : ''}. '
+                'Tinjau di menu ⋮ > Kelola soal quiz'),
+      ));
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -106,11 +102,9 @@ class _QuizGenerateSheetState extends State<QuizGenerateSheet> {
   }
 
   void _write() {
-    Navigator.of(context).pushReplacement(
-      MaterialPageRoute<void>(
-        builder: (_) => QuizWriteScreen(file: widget.file, page: widget.page, client: widget.client),
-      ),
-    );
+    Navigator.of(context).pushReplacement(MaterialPageRoute<void>(
+      builder: (_) => QuizWriteScreen(file: widget.file, page: widget.page, client: widget.client),
+    ));
   }
 
   /// The question types on the sheet, in the order of the approved design
@@ -126,41 +120,41 @@ class _QuizGenerateSheetState extends State<QuizGenerateSheet> {
   /// The first step: Buat manual (the admin writes it) or Otomatis oleh AI.
   Widget _chooser(BuildContext context) {
     Widget option(AppGlyph glyph, String title, String subtitle, VoidCallback onTap) => Material(
-      color: AppColors.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: AppColors.border),
-      ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Row(
-            children: [
-              Container(
-                width: 44,
-                height: 44,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(color: AppColors.navySoft, borderRadius: BorderRadius.circular(12)),
-                child: AppIcon(glyph, size: 24),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
-                    Text(subtitle, style: TextStyle(fontSize: 12, color: AppColors.muted)),
-                  ],
-                ),
-              ),
-              Icon(Icons.chevron_right, color: AppColors.muted),
-            ],
+          color: AppColors.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: BorderSide(color: AppColors.border),
           ),
-        ),
-      ),
-    );
+          child: InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Row(
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(color: AppColors.navySoft, borderRadius: BorderRadius.circular(12)),
+                    child: AppIcon(glyph, size: 24),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                        Text(subtitle, style: TextStyle(fontSize: 12, color: AppColors.muted)),
+                      ],
+                    ),
+                  ),
+                  Icon(Icons.chevron_right, color: AppColors.muted),
+                ],
+              ),
+            ),
+          ),
+        );
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
@@ -198,22 +192,20 @@ class _QuizGenerateSheetState extends State<QuizGenerateSheet> {
             ],
             const SizedBox(height: 16),
             const _SheetLabel('Jenis soal'),
-            Row(
-              children: [
-                for (final (i, k) in _kinds.indexed) ...[
-                  if (i > 0) const SizedBox(width: 6),
-                  Expanded(
-                    child: QuizKindTile(
-                      label: k.label,
-                      glyph: k.glyph,
-                      isNew: k.kind == 'kartu',
-                      selected: _kind == k.kind,
-                      onTap: _busy ? null : () => setState(() => _kind = k.kind),
-                    ),
+            Row(children: [
+              for (final (i, k) in _kinds.indexed) ...[
+                if (i > 0) const SizedBox(width: 6),
+                Expanded(
+                  child: QuizKindTile(
+                    label: k.label,
+                    glyph: k.glyph,
+                    isNew: k.kind == 'kartu',
+                    selected: _kind == k.kind,
+                    onTap: _busy ? null : () => setState(() => _kind = k.kind),
                   ),
-                ],
+                ),
               ],
-            ),
+            ]),
             if (_kindHint case final hint?)
               Padding(
                 padding: const EdgeInsets.only(top: 6),
@@ -231,13 +223,9 @@ class _QuizGenerateSheetState extends State<QuizGenerateSheet> {
                 fillColor: AppColors.surface,
                 contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
                 enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide(color: AppColors.border),
-                ),
+                    borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: AppColors.border)),
                 focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide(color: AppColors.navy),
-                ),
+                    borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: AppColors.navy)),
               ),
               items: [for (final t in quizTopics.entries) DropdownMenuItem(value: t.key, child: Text(t.value))],
               onChanged: _busy ? null : (v) => setState(() => _topic = v ?? _topic),
@@ -245,10 +233,7 @@ class _QuizGenerateSheetState extends State<QuizGenerateSheet> {
             const SizedBox(height: 14),
             Row(
               children: [
-                Text(
-                  'Jumlah',
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: AppColors.inkSoft),
-                ),
+                Text('Jumlah', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: AppColors.inkSoft)),
                 const Spacer(),
                 _CountPicker(
                   counts: const [1, 3, 5],
@@ -288,10 +273,10 @@ class _QuizGenerateSheetState extends State<QuizGenerateSheet> {
 
   /// One line under the types, for the ones that work differently.
   String? get _kindHint => switch (_kind) {
-    'gambar' => 'Mekanik melihat gambar bernomor, tanpa keterangan',
-    'kartu' => 'Mekanik menjawab sendiri, lalu melihat halaman ini',
-    _ => null,
-  };
+        'gambar' => 'Mekanik melihat gambar bernomor, tanpa keterangan',
+        'kartu' => 'Mekanik menjawab sendiri, lalu melihat halaman ini',
+        _ => null,
+      };
 }
 
 /// Title and the page the questions come from, with a small page icon.
@@ -321,12 +306,10 @@ class _SheetHeader extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
-              Text(
-                subtitle,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 12, color: AppColors.muted),
-              ),
+              Text(subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 12, color: AppColors.muted)),
             ],
           ),
         ),
@@ -342,24 +325,14 @@ class _SheetLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 8),
-    child: Text(
-      text,
-      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: AppColors.inkSoft),
-    ),
-  );
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Text(text, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: AppColors.inkSoft)),
+      );
 }
 
 /// One question type: its icon over its name; [isNew] adds a "BARU" badge.
 class QuizKindTile extends StatelessWidget {
-  const QuizKindTile({
-    super.key,
-    required this.label,
-    required this.glyph,
-    required this.selected,
-    required this.onTap,
-    this.isNew = false,
-  });
+  const QuizKindTile({super.key, required this.label, required this.glyph, required this.selected, required this.onTap, this.isNew = false});
 
   final String label;
   final AppGlyph glyph;
@@ -418,10 +391,8 @@ class QuizKindTile extends StatelessWidget {
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
                     decoration: BoxDecoration(color: AppColors.orange, borderRadius: BorderRadius.circular(999)),
-                    child: const Text(
-                      'BARU',
-                      style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: Colors.white),
-                    ),
+                    child: const Text('BARU',
+                        style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: Colors.white)),
                   ),
                 ),
               ],
