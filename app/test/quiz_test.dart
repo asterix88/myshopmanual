@@ -24,6 +24,7 @@ import 'package:mymanual/src/screens/quiz_screen.dart';
 import 'package:mymanual/src/screens/shell.dart';
 import 'package:mymanual/src/search.dart' show pageHeading;
 import 'package:mymanual/src/store.dart';
+import 'package:mymanual/src/widgets/common.dart' show errorText;
 import 'package:pdfrx/pdfrx.dart';
 
 import 'store_test.dart' show fixtureCatalog, fixtureServer, testSession;
@@ -637,6 +638,52 @@ void main() {
     await tester.runAsync(() async => store.dispose());
   });
 
+  testWidgets('Atur gambar for an unsaved question returns the picture and sends nothing', (tester) async {
+    final sent = <String>[];
+    final client = MockClient((request) async {
+      if (request.method == 'PUT') sent.add(request.url.path);
+      return http.Response('{"ok":true}', 200);
+    });
+    final store = await openStore(tester, client, admin: true);
+    final file = Catalog.fromJson(fixtureCatalog()).units.single.files.single;
+    late QuizPage page;
+    await tester.runAsync(() async {
+      final pixels = Uint8List(200 * 100 * 4)..fillRange(0, 200 * 100 * 4, 255);
+      final done = Completer<ui.Image>();
+      ui.decodeImageFromPixels(pixels, 200, 100, ui.PixelFormat.rgba8888, done.complete);
+      page = QuizPage(await done.future, pixels, const []);
+    });
+    final q = QuizQuestion({...question(''), 'prompt': 'Fungsi servo valve?'});
+    QuizPictureDraft? got;
+    await tester.pumpWidget(StoreScope(
+      store: store,
+      child: MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () async => got = await Navigator.of(context).push<QuizPictureDraft>(MaterialPageRoute(
+              builder: (_) => QuizCropScreen(api: QuizApi(store, client), file: file, question: q, keep: true, page: () async => page),
+            )),
+            child: const Text('buka'),
+          ),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('buka'));
+    await settle(tester);
+    expect(find.text('Simpan'), findsNothing);
+    await tester.tap(find.text('Pakai gambar'));
+    for (var i = 0; i < 100 && got == null; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump();
+    }
+    expect(got, isNotNull);
+    expect(got!.png, isNotEmpty);
+    expect(got!.edit, isNotEmpty);
+    expect(sent, isEmpty);
+    await tester.pumpWidget(const SizedBox());
+    await tester.runAsync(() async => store.dispose());
+  });
+
   testWidgets('a big photo is drawn smaller until its PNG fits the server (2 MB)', (tester) async {
     late Uint8List png;
     late ui.Image back;
@@ -874,6 +921,37 @@ void main() {
     await tester.runAsync(() async => store.dispose());
   });
 
+  testWidgets('Buat soal quiz: a failed try shows in the sheet, without "Exception"', (tester) async {
+    final file = Catalog.fromJson(fixtureCatalog()).units.single.files.first;
+    final client = MockClient((request) async => http.Response('{}', 404));
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final store = await openStore(tester, client, admin: true);
+    await tester.pumpWidget(StoreScope(
+      store: store,
+      child: MaterialApp(home: Scaffold(body: QuizGenerateSheet(file: file, page: 12, client: client))),
+    ));
+    await tester.tap(find.text('Otomatis oleh AI'));
+    await tester.pump();
+    await tester.tap(find.text('Buat 3 soal'));
+    for (var i = 0; i < 50 && find.byIcon(Icons.error_outline).evaluate().isEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump();
+    }
+    expect(find.byType(SnackBar), findsNothing);
+    final shown = tester.widgetList<Text>(find.descendant(of: find.byType(QuizGenerateSheet), matching: find.byType(Text)));
+    expect(shown.any((t) => (t.data ?? '').startsWith('Gagal') || (t.data ?? '').contains('Exception')), isFalse);
+    expect(find.byIcon(Icons.error_outline), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await tester.runAsync(() async => store.dispose());
+  });
+
+  test('errorText drops the Exception prefix', () {
+    expect(errorText(Exception('Halaman ini hampir tanpa teks.')), 'Halaman ini hampir tanpa teks.');
+    expect(errorText(const FormatException('x')), 'x');
+  });
+
   testWidgets('Kelola soal: a kartu shows its key points and Atur area halaman, never Hapus gambar', (tester) async {
     final png = base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==');
     final client = MockClient((request) async {
@@ -1032,6 +1110,14 @@ void main() {
     await tester.enterText(find.widgetWithText(TextField, 'Pilihan B'), 'Membatasi tekanan');
     await tester.tap(find.byTooltip('Jadikan kunci jawaban').at(1));
     await tester.enterText(find.widgetWithText(TextField, 'Penjelasan'), 'Relief valve membuka saat tekanan melewati setelan.');
+    // Tambah gambar opens Atur gambar at once; back without a picture.
+    await tester.tap(find.text('Tambah gambar'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(QuizCropScreen), findsOneWidget);
+    tester.state<NavigatorState>(find.byType(Navigator)).pop();
+    await settle(tester);
+    expect(find.text('Tambah gambar'), findsOneWidget);
     await tester.tap(find.text('Simpan ke Draf'));
     await settle(tester);
     expect(sent, hasLength(1));

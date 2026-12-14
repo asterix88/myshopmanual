@@ -18,10 +18,30 @@ import 'shell.dart';
 /// covers or uncovers words; Pratinjau shows the picture as the mechanic
 /// sees it. Two fingers zoom and move the page. It opens on the last saved
 /// edit, or the automatic choice.
+/// A picture made before its question is saved; sent with the question.
+class QuizPictureDraft {
+  const QuizPictureDraft({required this.edit, required this.png, this.letter});
+
+  final Map<String, dynamic> edit;
+  final Uint8List png;
+  final String? letter;
+}
+
 class QuizCropScreen extends StatefulWidget {
-  const QuizCropScreen({super.key, required this.api, required this.file, required this.question, this.page});
+  const QuizCropScreen({
+    super.key,
+    required this.api,
+    required this.file,
+    required this.question,
+    this.page,
+    this.keep = false,
+  });
 
   final QuizApi api;
+
+  /// Buat soal manual: the question is not saved yet, so "Pakai gambar"
+  /// returns a [QuizPictureDraft] instead of sending the picture.
+  final bool keep;
   final ManualFile file;
   final QuizQuestion question;
 
@@ -83,8 +103,8 @@ class _QuizCropScreenState extends State<QuizCropScreen> {
 
   Future<void> _draw() async {
     try {
-      final page = await (widget.page?.call() ??
-          renderQuizPage(StoreScope.read(context), widget.file, widget.question.page));
+      final page =
+          await (widget.page?.call() ?? renderQuizPage(StoreScope.read(context), widget.file, widget.question.page));
       if (!mounted) {
         page.dispose();
         return;
@@ -157,6 +177,14 @@ class _QuizCropScreenState extends State<QuizCropScreen> {
     }
     setState(() => _saving = true);
     try {
+      if (widget.keep) {
+        final png = await _edit.png(page);
+        _saved = _edit;
+        if (mounted) {
+          Navigator.pop(context, QuizPictureDraft(edit: _edit.toJson(page.scale), png: png, letter: _edit.letter));
+        }
+        return;
+      }
       await widget.api.saveImageEdit(widget.question.id, _edit.toJson(page.scale));
       await widget.api.uploadImage(widget.question.id, await _edit.png(page), letter: _edit.letter);
       _saved = _edit;
@@ -286,8 +314,8 @@ class _QuizCropScreenState extends State<QuizCropScreen> {
           _sel = label != null
               ? (cover: false, index: label)
               : cover != null
-                  ? (cover: true, index: cover)
-                  : null;
+              ? (cover: true, index: cover)
+              : null;
         });
     }
   }
@@ -336,14 +364,30 @@ class _QuizCropScreenState extends State<QuizCropScreen> {
     final least = math.max(w, h) * 0.06;
     return switch (grip) {
       _Grip.move => r.shift(Offset(d.dx.clamp(-r.left, w - r.right), d.dy.clamp(-r.top, h - r.bottom))),
-      _Grip.topLeft => Rect.fromLTRB((r.left + d.dx).clamp(0, r.right - least), (r.top + d.dy).clamp(0, r.bottom - least),
-          r.right, r.bottom),
-      _Grip.topRight => Rect.fromLTRB(r.left, (r.top + d.dy).clamp(0, r.bottom - least),
-          (r.right + d.dx).clamp(r.left + least, w), r.bottom),
-      _Grip.bottomLeft => Rect.fromLTRB((r.left + d.dx).clamp(0, r.right - least), r.top, r.right,
-          (r.bottom + d.dy).clamp(r.top + least, h)),
-      _Grip.bottomRight => Rect.fromLTRB(r.left, r.top, (r.right + d.dx).clamp(r.left + least, w),
-          (r.bottom + d.dy).clamp(r.top + least, h)),
+      _Grip.topLeft => Rect.fromLTRB(
+        (r.left + d.dx).clamp(0, r.right - least),
+        (r.top + d.dy).clamp(0, r.bottom - least),
+        r.right,
+        r.bottom,
+      ),
+      _Grip.topRight => Rect.fromLTRB(
+        r.left,
+        (r.top + d.dy).clamp(0, r.bottom - least),
+        (r.right + d.dx).clamp(r.left + least, w),
+        r.bottom,
+      ),
+      _Grip.bottomLeft => Rect.fromLTRB(
+        (r.left + d.dx).clamp(0, r.right - least),
+        r.top,
+        r.right,
+        (r.bottom + d.dy).clamp(r.top + least, h),
+      ),
+      _Grip.bottomRight => Rect.fromLTRB(
+        r.left,
+        r.top,
+        (r.right + d.dx).clamp(r.left + least, w),
+        (r.bottom + d.dy).clamp(r.top + least, h),
+      ),
       _ => r,
     };
   }
@@ -431,19 +475,32 @@ class _QuizCropScreenState extends State<QuizCropScreen> {
                 ? const ExcavatorLoader()
                 : Padding(
                     padding: const EdgeInsets.all(24),
-                    child: Text('Halaman tidak bisa digambar. Coba lagi saat ada koneksi internet',
-                        textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted)),
+                    child: Text(
+                      'Halaman tidak bisa digambar. Coba lagi saat ada koneksi internet',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: AppColors.muted),
+                    ),
                   ),
           )
         : landscape
-            ? Row(children: [
-                Expanded(child: _stageView(page, landscape)),
-                SizedBox(
-                  width: 300,
-                  child: ColoredBox(color: AppColors.surface, child: SingleChildScrollView(child: _panel())),
+        ? Row(
+            children: [
+              Expanded(child: _stageView(page, landscape)),
+              SizedBox(
+                width: 300,
+                child: ColoredBox(
+                  color: AppColors.surface,
+                  child: SingleChildScrollView(child: _panel()),
                 ),
-              ])
-            : Column(children: [Expanded(child: _stageView(page, landscape)), _panel()]);
+              ),
+            ],
+          )
+        : Column(
+            children: [
+              Expanded(child: _stageView(page, landscape)),
+              _panel(),
+            ],
+          );
     return PopScope(
       canPop: !_dirty || _saving,
       onPopInvokedWithResult: (didPop, _) {
@@ -456,15 +513,23 @@ class _QuizCropScreenState extends State<QuizCropScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text('Atur gambar'),
-              Text('${widget.file.title} · hal. ${widget.question.page}',
-                  style: TextStyle(fontSize: 11, color: AppColors.muted, fontWeight: FontWeight.w400)),
+              Text(
+                '${widget.file.title} · hal. ${widget.question.page}',
+                style: TextStyle(fontSize: 11, color: AppColors.muted, fontWeight: FontWeight.w400),
+              ),
             ],
           ),
           actions: [
             IconButton(
-                tooltip: 'Batal', onPressed: _undo.isEmpty || _saving ? null : _undoOne, icon: const Icon(Icons.undo)),
+              tooltip: 'Batal',
+              onPressed: _undo.isEmpty || _saving ? null : _undoOne,
+              icon: const Icon(Icons.undo),
+            ),
             IconButton(
-                tooltip: 'Ulang', onPressed: _redo.isEmpty || _saving ? null : _redoOne, icon: const Icon(Icons.redo)),
+              tooltip: 'Ulang',
+              onPressed: _redo.isEmpty || _saving ? null : _redoOne,
+              icon: const Icon(Icons.redo),
+            ),
           ],
         ),
         body: SafeArea(top: false, child: body),
@@ -474,74 +539,85 @@ class _QuizCropScreenState extends State<QuizCropScreen> {
 
   Widget _stageView(QuizPage page, bool landscape) {
     if (_tool == _Tool.preview) return _previewView();
-    return LayoutBuilder(builder: (context, box) {
-      const pad = 12.0;
-      _stage = box.biggest;
-      _fit = math.min((box.maxWidth - 2 * pad) / page.width, (box.maxHeight - 2 * pad) / page.height);
-      final shown = Size(page.width * _fit, page.height * _fit);
-      _origin = Offset((box.maxWidth - shown.width) / 2, landscape ? (box.maxHeight - shown.height) / 2 : pad);
-      final banner = switch (_mode) {
-        _Mode.merge => 'Ketuk label kedua untuk digabung',
-        _Mode.pickAnswer => 'Ketuk label untuk: ${_target ?? 'jawaban'}',
-        _Mode.normal => null,
-      };
-      return ClipRect(
-        child: Stack(children: [
-          Positioned.fill(
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onScaleStart: _scaleStart,
-              onScaleUpdate: _scaleUpdate,
-              onScaleEnd: _scaleEnd,
-              onTapUp: _tap,
-              child: CustomPaint(
-                painter: _EditPainter(
-                  page: page,
-                  edit: _edit,
-                  origin: _origin + _pan,
-                  k: _k,
-                  tool: _tool,
-                  selected: _selectedBox(),
-                  navy: AppColors.navy,
-                  orange: AppColors.orange,
-                ),
-              ),
-            ),
-          ),
-          if (banner != null)
-            Positioned(
-              left: 12,
-              right: 12,
-              top: 10,
-              child: Material(
-                color: AppColors.navyFill,
-                borderRadius: BorderRadius.circular(12),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
-                  child: Row(children: [
-                    Expanded(child: Text(banner, style: const TextStyle(color: Colors.white, fontSize: 13))),
-                    TextButton(
-                      onPressed: () => setState(() => _mode = _Mode.normal),
-                      style: TextButton.styleFrom(foregroundColor: Colors.white),
-                      child: const Text('Batal'),
+    return LayoutBuilder(
+      builder: (context, box) {
+        const pad = 12.0;
+        _stage = box.biggest;
+        _fit = math.min((box.maxWidth - 2 * pad) / page.width, (box.maxHeight - 2 * pad) / page.height);
+        final shown = Size(page.width * _fit, page.height * _fit);
+        _origin = Offset((box.maxWidth - shown.width) / 2, landscape ? (box.maxHeight - shown.height) / 2 : pad);
+        final banner = switch (_mode) {
+          _Mode.merge => 'Ketuk label kedua untuk digabung',
+          _Mode.pickAnswer => 'Ketuk label untuk: ${_target ?? 'jawaban'}',
+          _Mode.normal => null,
+        };
+        return ClipRect(
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onScaleStart: _scaleStart,
+                  onScaleUpdate: _scaleUpdate,
+                  onScaleEnd: _scaleEnd,
+                  onTapUp: _tap,
+                  child: CustomPaint(
+                    painter: _EditPainter(
+                      page: page,
+                      edit: _edit,
+                      origin: _origin + _pan,
+                      k: _k,
+                      tool: _tool,
+                      selected: _selectedBox(),
+                      navy: AppColors.navy,
+                      orange: AppColors.orange,
                     ),
-                  ]),
+                  ),
                 ),
               ),
-            ),
-          if (_zoom > 1.01)
-            Positioned(
-              right: 12,
-              bottom: 10,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(color: AppColors.navyFill, borderRadius: BorderRadius.circular(999)),
-                child: Text('${_zoom.toStringAsFixed(1)}×', style: const TextStyle(color: Colors.white, fontSize: 11)),
-              ),
-            ),
-        ]),
-      );
-    });
+              if (banner != null)
+                Positioned(
+                  left: 12,
+                  right: 12,
+                  top: 10,
+                  child: Material(
+                    color: AppColors.navyFill,
+                    borderRadius: BorderRadius.circular(12),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(banner, style: const TextStyle(color: Colors.white, fontSize: 13)),
+                          ),
+                          TextButton(
+                            onPressed: () => setState(() => _mode = _Mode.normal),
+                            style: TextButton.styleFrom(foregroundColor: Colors.white),
+                            child: const Text('Batal'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              if (_zoom > 1.01)
+                Positioned(
+                  right: 12,
+                  bottom: 10,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(color: AppColors.navyFill, borderRadius: BorderRadius.circular(999)),
+                    child: Text(
+                      '${_zoom.toStringAsFixed(1)}×',
+                      style: const TextStyle(color: Colors.white, fontSize: 11),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
+    );
   }
 
   /// The question as the mechanic sees it.
@@ -554,63 +630,80 @@ class _QuizCropScreenState extends State<QuizCropScreen> {
           ? prompt.replaceAll('[X]', letter)
           : prompt.replaceFirst(RegExp(r'bertanda [A-Z]\b'), 'bertanda $letter');
     }
-    return ListView(padding: const EdgeInsets.all(12), children: [
-      FutureBuilder<Uint8List>(
-        future: _preview,
-        builder: (context, snap) {
-          final png = snap.data;
-          if (snap.hasError) {
-            return Text('Gambar tidak bisa dibuat', style: TextStyle(color: AppColors.muted));
-          }
-          if (png == null) return const SizedBox(height: 160, child: Center(child: ExcavatorLoader()));
-          return ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.memory(png, fit: BoxFit.contain));
-        },
-      ),
-      const SizedBox(height: 12),
-      AppCard(
-        padding: const EdgeInsets.all(14),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text(prompt, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: AppColors.ink, height: 1.4)),
-          for (final c in q.choices)
-            Container(
-              margin: const EdgeInsets.only(top: 8),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(
-                border: Border.all(color: AppColors.border),
-                borderRadius: BorderRadius.circular(12),
+    return ListView(
+      padding: const EdgeInsets.all(12),
+      children: [
+        FutureBuilder<Uint8List>(
+          future: _preview,
+          builder: (context, snap) {
+            final png = snap.data;
+            if (snap.hasError) {
+              return Text('Gambar tidak bisa dibuat', style: TextStyle(color: AppColors.muted));
+            }
+            if (png == null) return const SizedBox(height: 160, child: Center(child: ExcavatorLoader()));
+            return ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: Image.memory(png, fit: BoxFit.contain),
+            );
+          },
+        ),
+        const SizedBox(height: 12),
+        AppCard(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                prompt,
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: AppColors.ink, height: 1.4),
               ),
-              child: Text(c, style: TextStyle(fontSize: 13, color: AppColors.ink)),
-            ),
-        ]),
-      ),
-    ]);
+              for (final c in q.choices)
+                Container(
+                  margin: const EdgeInsets.only(top: 8),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    border: Border.all(color: AppColors.border),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(c, style: TextStyle(fontSize: 13, color: AppColors.ink)),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
   }
 
   Widget _panel() {
     final busy = _saving || _page == null;
     final sel = _sel;
-    final children = <Widget>[
-      _ToolTabs(tool: _tool, onTool: busy ? null : _setTool),
-      const SizedBox(height: 10),
-    ];
+    final children = <Widget>[_ToolTabs(tool: _tool, onTool: busy ? null : _setTool), const SizedBox(height: 10)];
     switch (_tool) {
       case _Tool.crop:
         children.addAll([
-          Text('Geser kotak atau sudutnya · dua jari untuk zoom',
-              textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: AppColors.muted)),
+          Text(
+            'Geser kotak atau sudutnya · dua jari untuk zoom',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 12, color: AppColors.muted),
+          ),
           const SizedBox(height: 4),
           _ActionBar([
-            _act(Icons.rotate_90_degrees_cw_outlined, 'Putar 90°',
-                busy ? null : () => _change(_edit.copyWith(turns: (_edit.turns + 1) % 4))),
+            _act(
+              Icons.rotate_90_degrees_cw_outlined,
+              'Putar 90°',
+              busy ? null : () => _change(_edit.copyWith(turns: (_edit.turns + 1) % 4)),
+            ),
           ]),
         ]);
       case _Tool.label:
         if (_edit.labels.isNotEmpty || _target != null && calloutOf(widget.question.prompt) == null) {
-          children.add(_AnswerCard(
-            letter: _edit.letter,
-            text: _target ?? '',
-            onChange: busy || _edit.labels.isEmpty ? null : () => setState(() => _mode = _Mode.pickAnswer),
-          ));
+          children.add(
+            _AnswerCard(
+              letter: _edit.letter,
+              text: _target ?? '',
+              onChange: busy || _edit.labels.isEmpty ? null : () => setState(() => _mode = _Mode.pickAnswer),
+            ),
+          );
         }
         if (sel != null && !sel.cover && sel.index < _edit.labels.length) {
           final i = sel.index;
@@ -622,9 +715,18 @@ class _QuizCropScreenState extends State<QuizCropScreen> {
             ),
             _ActionBar([
               _act(Icons.text_fields, 'Teks', busy ? null : () => _rename(i)),
-              _act(Icons.merge_type, 'Gabung', busy || _edit.labels.length < 2 ? null : () => setState(() => _mode = _Mode.merge)),
-              _act(Icons.call_split, 'Pisah',
-                  busy || quizSplitWords(l.words).length < 2 ? null : () => _change(_edit.split(i, _target), select: (cover: false, index: i))),
+              _act(
+                Icons.merge_type,
+                'Gabung',
+                busy || _edit.labels.length < 2 ? null : () => setState(() => _mode = _Mode.merge),
+              ),
+              _act(
+                Icons.call_split,
+                'Pisah',
+                busy || quizSplitWords(l.words).length < 2
+                    ? null
+                    : () => _change(_edit.split(i, _target), select: (cover: false, index: i)),
+              ),
               _act(Icons.delete_outline, 'Hapus', busy ? null : () => _change(_edit.removeLabel(i)), danger: true),
             ]),
           ]);
@@ -632,15 +734,21 @@ class _QuizCropScreenState extends State<QuizCropScreen> {
           children.addAll([
             const _SelectedRow(title: 'Tutup teks'),
             _ActionBar([
-              _act(Icons.delete_outline, 'Buka tutup',
-                  busy ? null : () => _change(_edit.copyWith(covers: [..._edit.covers]..removeAt(sel.index))),
-                  danger: true),
+              _act(
+                Icons.delete_outline,
+                'Buka tutup',
+                busy ? null : () => _change(_edit.copyWith(covers: [..._edit.covers]..removeAt(sel.index))),
+                danger: true,
+              ),
             ]),
           ]);
         } else {
           children.addAll([
-            Text('Ketuk huruf atau kotak putih untuk memilih',
-                textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: AppColors.muted)),
+            Text(
+              'Ketuk huruf atau kotak putih untuk memilih',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 12, color: AppColors.muted),
+            ),
             const SizedBox(height: 4),
             _ActionBar([
               _act(Icons.add, 'Label', busy ? null : _addLabel),
@@ -651,43 +759,55 @@ class _QuizCropScreenState extends State<QuizCropScreen> {
           ]);
         }
         if (_sizeShown && _edit.labels.isNotEmpty) {
-          children.add(Row(children: [
-            Text('Ukuran huruf', style: TextStyle(fontSize: 12, color: AppColors.muted)),
-            Expanded(
-              child: Slider(
-                value: _edit.size,
-                min: 0.6,
-                max: 1.8,
-                onChangeStart: (_) => _before = _edit,
-                onChanged: (v) => setState(() {
-                  _edit = _edit.copyWith(size: v);
-                  _preview = null;
-                }),
-                onChangeEnd: (_) => _scaleEnd(ScaleEndDetails()),
-              ),
+          children.add(
+            Row(
+              children: [
+                Text('Ukuran huruf', style: TextStyle(fontSize: 12, color: AppColors.muted)),
+                Expanded(
+                  child: Slider(
+                    value: _edit.size,
+                    min: 0.6,
+                    max: 1.8,
+                    onChangeStart: (_) => _before = _edit,
+                    onChanged: (v) => setState(() {
+                      _edit = _edit.copyWith(size: v);
+                      _preview = null;
+                    }),
+                    onChangeEnd: (_) => _scaleEnd(ScaleEndDetails()),
+                  ),
+                ),
+              ],
             ),
-          ]));
+          );
         }
       case _Tool.preview:
         break;
     }
     children.addAll([
       const SizedBox(height: 6),
-      Row(children: [
-        Expanded(
-          child: OutlinedButton(
-            onPressed: busy || _edit.same(_auto) ? null : () => _change(_auto),
-            child: const Text('Otomatis'),
+      Row(
+        children: [
+          Expanded(
+            child: OutlinedButton(
+              onPressed: busy || _edit.same(_auto) ? null : () => _change(_auto),
+              child: const Text('Otomatis'),
+            ),
           ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: FilledButton(
-            onPressed: busy ? null : _save,
-            child: Text(_saving ? 'Menyimpan…' : 'Simpan'),
+          const SizedBox(width: 10),
+          Expanded(
+            child: FilledButton(
+              onPressed: busy ? null : _save,
+              child: Text(
+                _saving
+                    ? 'Menyimpan…'
+                    : widget.keep
+                    ? 'Pakai gambar'
+                    : 'Simpan',
+              ),
+            ),
           ),
-        ),
-      ]),
+        ],
+      ),
     ]);
     return Container(
       decoration: BoxDecoration(
@@ -716,36 +836,45 @@ class _ToolTabs extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(color: AppColors.greySoft, borderRadius: BorderRadius.circular(12)),
-      child: Row(children: [
-        for (final (t, icon, label) in tabs)
-          Expanded(
-            child: GestureDetector(
-              onTap: onTool == null ? null : () => onTool!(t),
-              child: Container(
-                height: 36,
-                decoration: BoxDecoration(
-                  color: t == tool ? AppColors.surface : Colors.transparent,
-                  borderRadius: BorderRadius.circular(9),
-                  boxShadow: t == tool ? const [BoxShadow(color: Color(0x14101828), blurRadius: 4, offset: Offset(0, 1))] : null,
-                ),
-                child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  Icon(icon, size: 18, color: t == tool ? AppColors.navy : AppColors.muted),
-                  const SizedBox(width: 6),
-                  Flexible(
-                    child: Text(label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: t == tool ? FontWeight.w600 : FontWeight.w500,
-                          color: t == tool ? AppColors.navy : AppColors.muted,
-                        )),
+      child: Row(
+        children: [
+          for (final (t, icon, label) in tabs)
+            Expanded(
+              child: GestureDetector(
+                onTap: onTool == null ? null : () => onTool!(t),
+                child: Container(
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: t == tool ? AppColors.surface : Colors.transparent,
+                    borderRadius: BorderRadius.circular(9),
+                    boxShadow: t == tool
+                        ? const [BoxShadow(color: Color(0x14101828), blurRadius: 4, offset: Offset(0, 1))]
+                        : null,
                   ),
-                ]),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(icon, size: 18, color: t == tool ? AppColors.navy : AppColors.muted),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: t == tool ? FontWeight.w600 : FontWeight.w500,
+                            color: t == tool ? AppColors.navy : AppColors.muted,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ),
-          ),
-      ]),
+        ],
+      ),
     );
   }
 }
@@ -764,28 +893,41 @@ class _AnswerCard extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
       decoration: BoxDecoration(color: AppColors.greySoft, borderRadius: BorderRadius.circular(12)),
-      child: Row(children: [
-        Container(
-          width: 28,
-          height: 28,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: Colors.white,
-            border: Border.all(color: AppColors.orange, width: 2),
-            borderRadius: BorderRadius.circular(4),
+      child: Row(
+        children: [
+          Container(
+            width: 28,
+            height: 28,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              border: Border.all(color: AppColors.orange, width: 2),
+              borderRadius: BorderRadius.circular(4),
+            ),
+            child: Text(
+              letter ?? '?',
+              style: TextStyle(color: AppColors.orange, fontWeight: FontWeight.w700),
+            ),
           ),
-          child: Text(letter ?? '?', style: TextStyle(color: AppColors.orange, fontWeight: FontWeight.w700)),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(letter == null ? 'Jawaban · belum ditunjuk' : 'Jawaban',
-                style: TextStyle(fontSize: 12, color: letter == null ? AppColors.danger : AppColors.muted)),
-            Text(text, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.ink)),
-          ]),
-        ),
-        TextButton(onPressed: onChange, child: const Text('Ganti')),
-      ]),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  letter == null ? 'Jawaban · belum ditunjuk' : 'Jawaban',
+                  style: TextStyle(fontSize: 12, color: letter == null ? AppColors.danger : AppColors.muted),
+                ),
+                Text(
+                  text,
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.ink),
+                ),
+              ],
+            ),
+          ),
+          TextButton(onPressed: onChange, child: const Text('Ganti')),
+        ],
+      ),
     );
   }
 }
@@ -798,21 +940,26 @@ class _SelectedRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(children: [
-      Expanded(
-        child: Text(title,
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            title,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: AppColors.ink)),
-      ),
-      if (onSize != null) TextButton(onPressed: onSize, child: const Text('Ukuran huruf')),
-    ]);
+            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: AppColors.ink),
+          ),
+        ),
+        if (onSize != null) TextButton(onPressed: onSize, child: const Text('Ukuran huruf')),
+      ],
+    );
   }
 }
 
 typedef _Act = (IconData icon, String label, VoidCallback? onTap, {bool danger});
 
-_Act _act(IconData icon, String label, VoidCallback? onTap, {bool danger = false}) => (icon, label, onTap, danger: danger);
+_Act _act(IconData icon, String label, VoidCallback? onTap, {bool danger = false}) =>
+    (icon, label, onTap, danger: danger);
 
 /// Actions as 48 dp buttons with their names.
 class _ActionBar extends StatelessWidget {
@@ -824,30 +971,38 @@ class _ActionBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
-      child: Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
-        for (final (icon, label, onTap, danger: danger) in actions)
-          Expanded(
-            child: InkWell(
-              onTap: onTap,
-              borderRadius: BorderRadius.circular(12),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 52),
-                child: Opacity(
-                  opacity: onTap == null ? 0.4 : 1,
-                  child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                    Icon(icon, size: 22, color: danger ? AppColors.danger : AppColors.navy),
-                    const SizedBox(height: 2),
-                    Text(label,
-                        textAlign: TextAlign.center,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 11, color: danger ? AppColors.danger : AppColors.ink)),
-                  ]),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceAround,
+        children: [
+          for (final (icon, label, onTap, danger: danger) in actions)
+            Expanded(
+              child: InkWell(
+                onTap: onTap,
+                borderRadius: BorderRadius.circular(12),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 52),
+                  child: Opacity(
+                    opacity: onTap == null ? 0.4 : 1,
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(icon, size: 22, color: danger ? AppColors.danger : AppColors.navy),
+                        const SizedBox(height: 2),
+                        Text(
+                          label,
+                          textAlign: TextAlign.center,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 11, color: danger ? AppColors.danger : AppColors.ink),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ),
-          ),
-      ]),
+        ],
+      ),
     );
   }
 }
@@ -875,13 +1030,18 @@ class _EditPainter extends CustomPainter {
   final Color navy;
   final Color orange;
 
-  Rect _screen(Rect r) => Rect.fromLTRB(r.left * k + origin.dx, r.top * k + origin.dy, r.right * k + origin.dx, r.bottom * k + origin.dy);
+  Rect _screen(Rect r) =>
+      Rect.fromLTRB(r.left * k + origin.dx, r.top * k + origin.dy, r.right * k + origin.dx, r.bottom * k + origin.dy);
 
   @override
   void paint(Canvas canvas, Size size) {
     final pageRect = _screen(Rect.fromLTWH(0, 0, page.width.toDouble(), page.height.toDouble()));
-    canvas.drawImageRect(page.image, Rect.fromLTWH(0, 0, page.width.toDouble(), page.height.toDouble()), pageRect,
-        Paint()..filterQuality = FilterQuality.medium);
+    canvas.drawImageRect(
+      page.image,
+      Rect.fromLTWH(0, 0, page.width.toDouble(), page.height.toDouble()),
+      pageRect,
+      Paint()..filterQuality = FilterQuality.medium,
+    );
     final white = Paint()..color = Colors.white;
     for (final c in edit.covers) {
       canvas.drawRect(_screen(c), white);
@@ -908,10 +1068,13 @@ class _EditPainter extends CustomPainter {
       ..addRect(crop);
     canvas.drawPath(outside, Paint()..color = Color(tool == _Tool.crop ? 0x59000000 : 0x33000000));
     if (tool == _Tool.crop) {
-      canvas.drawRect(crop, Paint()
-        ..color = navy
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2);
+      canvas.drawRect(
+        crop,
+        Paint()
+          ..color = navy
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2,
+      );
       final grip = Paint()..color = navy;
       final ring = Paint()
         ..color = Colors.white
@@ -925,20 +1088,32 @@ class _EditPainter extends CustomPainter {
     final sel = selected;
     if (tool == _Tool.label && sel != null) {
       final r = _screen(sel).inflate(3);
-      canvas.drawRect(r, Paint()
-        ..color = orange
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2);
+      canvas.drawRect(
+        r,
+        Paint()
+          ..color = orange
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2,
+      );
       canvas.drawCircle(r.bottomRight, 7, Paint()..color = orange);
-      canvas.drawCircle(r.bottomRight, 7, Paint()
-        ..color = Colors.white
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2);
+      canvas.drawCircle(
+        r.bottomRight,
+        7,
+        Paint()
+          ..color = Colors.white
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2,
+      );
     }
   }
 
   @override
   bool shouldRepaint(_EditPainter old) =>
-      old.edit != edit || old.origin != origin || old.k != k || old.tool != tool || old.selected != selected ||
-      old.navy != navy || old.page != page;
+      old.edit != edit ||
+      old.origin != origin ||
+      old.k != k ||
+      old.tool != tool ||
+      old.selected != selected ||
+      old.navy != navy ||
+      old.page != page;
 }

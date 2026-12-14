@@ -27,6 +27,11 @@ class _QuizGenerateSheetState extends State<QuizGenerateSheet> {
   bool _busy = false;
   String? _status;
 
+  /// Why the last try failed, shown at the top of the sheet (a snackbar
+  /// would sit behind it); [_noText] adds the Buat manual shortcut.
+  String? _error;
+  bool _noText = false;
+
   @override
   void dispose() {
     if (widget.client == null) _client.close();
@@ -38,6 +43,8 @@ class _QuizGenerateSheetState extends State<QuizGenerateSheet> {
     final file = widget.file;
     setState(() {
       _busy = true;
+      _error = null;
+      _noText = false;
       _status = 'Membaca halaman ${widget.page}…';
     });
     try {
@@ -48,7 +55,10 @@ class _QuizGenerateSheetState extends State<QuizGenerateSheet> {
       final page = widget.page;
       final found = await _pageText(path, page);
       final text = found?.text.trim() ?? '';
-      if (text.length < 80) throw Exception('Halaman ini hampir tanpa teks. Pilih halaman lain');
+      if (text.length < 80) {
+        _noText = true;
+        throw Exception('Halaman ini hampir tanpa teks. Pilih halaman lain.');
+      }
       if (!mounted) return;
       setState(() => _status = 'Nyel AI menyusun soal…');
       final result = await QuizApi(store, _client).generate(
@@ -75,20 +85,32 @@ class _QuizGenerateSheetState extends State<QuizGenerateSheet> {
       if (!mounted) return;
       final messenger = ScaffoldMessenger.of(context);
       Navigator.pop(context);
-      messenger.showSnackBar(AppSnackBar(
-        content: Text(result.saved == 0
-            ? 'Tidak ada soal yang layak dari halaman ini'
-            : '${result.saved} draf soal dibuat${result.dropped > 0 ? ', ${result.dropped} dibuang kurator' : ''}. '
-                'Tinjau di menu ⋮ > Kelola soal quiz'),
-      ));
+      messenger.showSnackBar(
+        AppSnackBar(
+          content: Text(
+            result.saved == 0
+                ? 'Tidak ada soal yang layak dari halaman ini'
+                : '${result.saved} draf soal dibuat${result.dropped > 0 ? ', ${result.dropped} dibuang kurator' : ''}. '
+                      'Tinjau di menu ⋮ > Kelola soal quiz',
+          ),
+        ),
+      );
     } catch (e) {
       if (!mounted) return;
       setState(() {
         _busy = false;
         _status = null;
+        _error = errorText(e);
       });
-      showError(context, e);
     }
+  }
+
+  void _write() {
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute<void>(
+        builder: (_) => QuizWriteScreen(file: widget.file, page: widget.page, client: widget.client),
+      ),
+    );
   }
 
   /// The question types on the sheet, in the order of the approved design
@@ -104,41 +126,41 @@ class _QuizGenerateSheetState extends State<QuizGenerateSheet> {
   /// The first step: Buat manual (the admin writes it) or Otomatis oleh AI.
   Widget _chooser(BuildContext context) {
     Widget option(AppGlyph glyph, String title, String subtitle, VoidCallback onTap) => Material(
-          color: AppColors.surface,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-            side: BorderSide(color: AppColors.border),
-          ),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(16),
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Row(
-                children: [
-                  Container(
-                    width: 44,
-                    height: 44,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(color: AppColors.navySoft, borderRadius: BorderRadius.circular(12)),
-                    child: AppIcon(glyph, size: 24),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
-                        Text(subtitle, style: TextStyle(fontSize: 12, color: AppColors.muted)),
-                      ],
-                    ),
-                  ),
-                  Icon(Icons.chevron_right, color: AppColors.muted),
-                ],
+      color: AppColors.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: AppColors.border),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(color: AppColors.navySoft, borderRadius: BorderRadius.circular(12)),
+                child: AppIcon(glyph, size: 24),
               ),
-            ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                    Text(subtitle, style: TextStyle(fontSize: 12, color: AppColors.muted)),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right, color: AppColors.muted),
+            ],
           ),
-        );
+        ),
+      ),
+    );
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
@@ -148,11 +170,7 @@ class _QuizGenerateSheetState extends State<QuizGenerateSheet> {
           children: [
             _SheetHeader(title: 'Buat soal quiz', subtitle: '${widget.file.title} · hal. ${widget.page}'),
             const SizedBox(height: 16),
-            option(AppGlyph.pencil, 'Buat manual', 'Tulis soal dan kunci jawaban sendiri', () {
-              Navigator.of(context).pushReplacement(MaterialPageRoute<void>(
-                builder: (_) => QuizWriteScreen(file: widget.file, page: widget.page, client: widget.client),
-              ));
-            }),
+            option(AppGlyph.pencil, 'Buat manual', 'Tulis soal dan kunci jawaban sendiri', _write),
             const SizedBox(height: 10),
             option(AppGlyph.nyel, 'Otomatis oleh AI', 'Nyel AI membuat 1–5 soal dari halaman ini', () {
               setState(() => _ai = true);
@@ -174,22 +192,28 @@ class _QuizGenerateSheetState extends State<QuizGenerateSheet> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _SheetHeader(title: 'Buat soal quiz', subtitle: '${widget.file.title} · hal. ${widget.page}'),
+            if (_error case final error?) ...[
+              const SizedBox(height: 10),
+              _SheetError(message: error, onWrite: _noText ? _write : null),
+            ],
             const SizedBox(height: 16),
             const _SheetLabel('Jenis soal'),
-            Row(children: [
-              for (final (i, k) in _kinds.indexed) ...[
-                if (i > 0) const SizedBox(width: 6),
-                Expanded(
-                  child: QuizKindTile(
-                    label: k.label,
-                    glyph: k.glyph,
-                    isNew: k.kind == 'kartu',
-                    selected: _kind == k.kind,
-                    onTap: _busy ? null : () => setState(() => _kind = k.kind),
+            Row(
+              children: [
+                for (final (i, k) in _kinds.indexed) ...[
+                  if (i > 0) const SizedBox(width: 6),
+                  Expanded(
+                    child: QuizKindTile(
+                      label: k.label,
+                      glyph: k.glyph,
+                      isNew: k.kind == 'kartu',
+                      selected: _kind == k.kind,
+                      onTap: _busy ? null : () => setState(() => _kind = k.kind),
+                    ),
                   ),
-                ),
+                ],
               ],
-            ]),
+            ),
             if (_kindHint case final hint?)
               Padding(
                 padding: const EdgeInsets.only(top: 6),
@@ -207,9 +231,13 @@ class _QuizGenerateSheetState extends State<QuizGenerateSheet> {
                 fillColor: AppColors.surface,
                 contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
                 enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: AppColors.border)),
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(color: AppColors.border),
+                ),
                 focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: AppColors.navy)),
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(color: AppColors.navy),
+                ),
               ),
               items: [for (final t in quizTopics.entries) DropdownMenuItem(value: t.key, child: Text(t.value))],
               onChanged: _busy ? null : (v) => setState(() => _topic = v ?? _topic),
@@ -217,7 +245,10 @@ class _QuizGenerateSheetState extends State<QuizGenerateSheet> {
             const SizedBox(height: 14),
             Row(
               children: [
-                Text('Jumlah', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: AppColors.inkSoft)),
+                Text(
+                  'Jumlah',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: AppColors.inkSoft),
+                ),
                 const Spacer(),
                 _CountPicker(
                   counts: const [1, 3, 5],
@@ -257,10 +288,10 @@ class _QuizGenerateSheetState extends State<QuizGenerateSheet> {
 
   /// One line under the types, for the ones that work differently.
   String? get _kindHint => switch (_kind) {
-        'gambar' => 'Mekanik melihat gambar bernomor, tanpa keterangan',
-        'kartu' => 'Mekanik menjawab sendiri, lalu melihat halaman ini',
-        _ => null,
-      };
+    'gambar' => 'Mekanik melihat gambar bernomor, tanpa keterangan',
+    'kartu' => 'Mekanik menjawab sendiri, lalu melihat halaman ini',
+    _ => null,
+  };
 }
 
 /// Title and the page the questions come from, with a small page icon.
@@ -290,10 +321,12 @@ class _SheetHeader extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
-              Text(subtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 12, color: AppColors.muted)),
+              Text(
+                subtitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 12, color: AppColors.muted),
+              ),
             ],
           ),
         ),
@@ -309,14 +342,24 @@ class _SheetLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: Text(text, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: AppColors.inkSoft)),
-      );
+    padding: const EdgeInsets.only(bottom: 8),
+    child: Text(
+      text,
+      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: AppColors.inkSoft),
+    ),
+  );
 }
 
 /// One question type: its icon over its name; [isNew] adds a "BARU" badge.
 class QuizKindTile extends StatelessWidget {
-  const QuizKindTile({super.key, required this.label, required this.glyph, required this.selected, required this.onTap, this.isNew = false});
+  const QuizKindTile({
+    super.key,
+    required this.label,
+    required this.glyph,
+    required this.selected,
+    required this.onTap,
+    this.isNew = false,
+  });
 
   final String label;
   final AppGlyph glyph;
@@ -375,8 +418,10 @@ class QuizKindTile extends StatelessWidget {
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
                     decoration: BoxDecoration(color: AppColors.orange, borderRadius: BorderRadius.circular(999)),
-                    child: const Text('BARU',
-                        style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: Colors.white)),
+                    child: const Text(
+                      'BARU',
+                      style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: Colors.white),
+                    ),
                   ),
                 ),
               ],
@@ -441,3 +486,51 @@ class _CountPicker extends StatelessWidget {
 /// refuses).
 Future<({String text, String? section})?> _pageText(String path, int page) =>
     Isolate.run(() => pageTextSync(path, page));
+
+/// A failed try, at the top of the Buat soal sheet.
+class _SheetError extends StatelessWidget {
+  const _SheetError({required this.message, this.onWrite});
+
+  final String message;
+  final VoidCallback? onWrite;
+
+  @override
+  Widget build(BuildContext context) {
+    final danger = AppColors.danger;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      decoration: BoxDecoration(
+        color: danger.withValues(alpha: 0.08),
+        border: Border.all(color: danger.withValues(alpha: 0.35)),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.error_outline, size: 18, color: danger),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(message, style: TextStyle(fontSize: 13, color: danger)),
+                if (onWrite != null)
+                  TextButton(
+                    onPressed: onWrite,
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      minimumSize: const Size(0, 36),
+                      tapTargetSize: MaterialTapTargetSize.padded,
+                      foregroundColor: AppColors.navy,
+                      textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                    ),
+                    child: const Text('Buat manual'),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
