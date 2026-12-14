@@ -10,6 +10,7 @@ class ToolIcon extends StatelessWidget {
   const ToolIcon.box({super.key, this.size = 48}) : _painter = const _BoxPainter();
   const ToolIcon.clipboard({super.key, this.size = 48}) : _painter = const _ClipboardPainter();
   const ToolIcon.checklist({super.key, this.size = 48}) : _painter = const _ChecklistPainter();
+  const ToolIcon.sheet({super.key, this.size = 48}) : _painter = const _SheetPainter();
 
   final double size;
   final CustomPainter _painter;
@@ -145,4 +146,23 @@ class _ChecklistPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_ChecklistPainter oldDelegate) => false;
+}
+
+/// APL: a spreadsheet, header row and part-number column, two orange rows.
+class _SheetPainter extends CustomPainter {
+  const _SheetPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final u = size.width / 24;
+    final line = _stroke(u, 1.8, Colors.white)..strokeJoin = StrokeJoin.round;
+    canvas.drawRRect(RRect.fromLTRBR(4 * u, 3.5 * u, 20 * u, 20.5 * u, Radius.circular(2 * u)), line);
+    canvas.drawLine(Offset(4 * u, 8.5 * u), Offset(20 * u, 8.5 * u), line);
+    canvas.drawLine(Offset(9.5 * u, 8.5 * u), Offset(9.5 * u, 20.5 * u), line);
+    canvas.drawLine(Offset(12.5 * u, 12.5 * u), Offset(17 * u, 12.5 * u), _stroke(u, 1.8, _orange));
+    canvas.drawLine(Offset(12.5 * u, 16.5 * u), Offset(17 * u, 16.5 * u), _stroke(u, 1.8, _orange));
+  }
+
+  @override
+  bool shouldRepaint(_SheetPainter oldDelegate) => false;
 }

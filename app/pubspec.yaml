@@ -76,6 +76,7 @@ flutter:
     - assets/images/cetok.png
     - assets/units/
     - assets/avatars/
+    - assets/apl/
 
   fonts:
     - family: Poppins

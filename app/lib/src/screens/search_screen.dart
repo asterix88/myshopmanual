@@ -16,10 +16,14 @@ import 'viewer_screen.dart';
 
 /// Search across every manual, downloaded or not, using each manual's index.
 class SearchScreen extends StatefulWidget {
-  const SearchScreen({super.key, this.voice});
+  const SearchScreen({super.key, this.voice, this.initialQuery});
 
   /// The speech recognizer behind the mic button; tests pass a fake.
   final VoiceInput? voice;
+
+  /// Opened as a page over another screen (a part number tapped in APL):
+  /// searched at once, with a back button in the header.
+  final String? initialQuery;
 
   @override
   State<SearchScreen> createState() => _SearchScreenState();
@@ -45,6 +49,15 @@ class _SearchScreenState extends State<SearchScreen> with WidgetsBindingObserver
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    final q = widget.initialQuery;
+    if (q != null && q.isNotEmpty) {
+      _field.text = q;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        StoreScope.read(context).addRecentSearch(q);
+        _run();
+      });
+    }
   }
 
   @override
@@ -197,7 +210,21 @@ class _SearchScreenState extends State<SearchScreen> with WidgetsBindingObserver
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('Cari', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
+                    Row(
+                      children: [
+                        if (widget.initialQuery != null) ...[
+                          IconButton(
+                            key: const Key('search-back'),
+                            tooltip: 'Kembali',
+                            visualDensity: VisualDensity.compact,
+                            onPressed: () => Navigator.of(context).maybePop(),
+                            icon: const Icon(Icons.arrow_back),
+                          ),
+                          const SizedBox(width: 4),
+                        ],
+                        const Text('Cari', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
+                      ],
+                    ),
                     const SizedBox(height: 12),
                     TextField(
                       controller: _field,
