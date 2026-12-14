@@ -58,12 +58,6 @@ void main() {
       final tag = landscape ? '4_landscape' : '2_sheet';
       await expectLater(find.byType(MaterialApp), matchesGoldenFile('screenshots/apl_$tag.png'));
       if (!landscape) {
-        // Moved right and down: header row and NO / PART NUMBER stay.
-        await tester.drag(find.byKey(const Key('apl-grid')), const Offset(-420, -500));
-        await settle(tester);
-        await tester.tapAt(tester.getTopLeft(find.byKey(const Key('apl-grid'))) + const Offset(150, 230));
-        await tester.pump();
-        await expectLater(find.byType(MaterialApp), matchesGoldenFile('screenshots/apl_5_sticky.png'));
         await tester.tap(find.byKey(const Key('apl-find')));
         await tester.pump();
         await tester.enterText(find.byKey(const Key('apl-find-field')), 'o-ring');
@@ -72,10 +66,10 @@ void main() {
         FocusManager.instance.primaryFocus?.unfocus();
         await settle(tester);
         await expectLater(find.byType(MaterialApp), matchesGoldenFile('screenshots/apl_6_find.png'));
+        await tester.enterText(find.byKey(const Key('apl-find-field')), '20Y-30-00750');
+        await settle(tester);
         await tester.tap(find.byKey(const Key('apl-find')));
         await settle(tester);
-        await tester.tapAt(tester.getTopLeft(find.byKey(const Key('apl-grid'))) + const Offset(150, 230));
-        await tester.pump();
         await tester.tap(find.byKey(const Key('apl-search')));
         await settle(tester);
         await expectLater(find.byType(MaterialApp), matchesGoldenFile('screenshots/apl_3_cari.png'));

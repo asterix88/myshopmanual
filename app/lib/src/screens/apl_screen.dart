@@ -115,8 +115,7 @@ class _Empty extends StatelessWidget {
 
 /// One APL file, drawn like the Excel sheet: column letters, row numbers,
 /// gridlines, the file's own fills and merged cells. Drag to move, pinch to
-/// zoom. The table header row and the columns up to PART NUMBER stay in
-/// view. A tapped part number cell gets a search button beside it; the
+/// zoom. A tapped part number cell gets a search button beside it; the
 /// magnifier in the app bar finds text in the sheet.
 class AplDocScreen extends StatefulWidget {
   const AplDocScreen({super.key, required this.entry, this.bundle});
@@ -419,13 +418,10 @@ const _selFill = Color(0xFFFFF4E8);
 const _selLine = Color(0xFFF08A1C);
 const _hitFill = Color(0xFFFFE066);
 const _headerSel = Color(0xFFDDE3EC);
-const _frozenEdge = Color(0xFFB7BEC7);
 const _cellFont = 'Roboto';
 const _cellSize = 13.0;
 
-/// The sheet with frozen column letters and row numbers. The PART NUMBER
-/// header row sticks to the top once scrolled past, and the columns up to
-/// PART NUMBER stick to the left, so a row's part number is always in view.
+/// The sheet with frozen column letters and row numbers.
 class AplGrid extends StatefulWidget {
   const AplGrid({
     super.key,
@@ -476,30 +472,26 @@ class _AplGridState extends State<AplGrid> {
     return Offset(t.x, t.y);
   }
 
-  /// Where a cell is on screen (inside the sheet area), sticky parts
-  /// included.
-  Rect _onScreen(AplCell c) => _layout.onScreen(_layout.sheet.rectOf(c), c, _scale, _shift);
+  /// Where a cell is on screen (inside the sheet area).
+  Rect _onScreen(AplCell c) {
+    final r = _layout.sheet.rectOf(c);
+    final s = _scale;
+    return Rect.fromLTWH(r.left * s + _shift.dx, r.top * s + _shift.dy, r.width * s, r.height * s);
+  }
 
-  /// Moves the sheet so [c] is in view, below the sticky header and right
-  /// of the sticky columns.
+  /// Moves the sheet so [c] is in view.
   void reveal(AplCell c) {
     final s = _scale;
     final r = _layout.sheet.rectOf(c);
     final shift = _shift;
-    final top = _layout.stickyHeight(s);
-    final left = _layout.stickyWidth(s);
     var tx = shift.dx;
     var ty = shift.dy;
     final view = _viewport;
-    if (!_layout.isStickyCol(c)) {
-      // Right edge in view (room for the search button), but the start of
-      // the text wins when the cell is wider than the screen.
-      if (r.right * s + tx > view.width - _lens - 8) tx = view.width - _lens - 8 - r.right * s;
-      if (r.left * s + tx < left) tx = left - r.left * s + 8;
-    }
-    if (r.top * s + ty < top || r.bottom * s + ty > view.height) {
-      ty = top + (view.height - top) / 3 - r.top * s;
-    }
+    // Right edge in view (room for the search button), but the start of
+    // the text wins when the cell is wider than the screen.
+    if (r.right * s + tx > view.width - _lens - 8) tx = view.width - _lens - 8 - r.right * s;
+    if (r.left * s + tx < 0) tx = 8 - r.left * s;
+    if (r.top * s + ty < 0 || r.bottom * s + ty > view.height) ty = view.height / 3 - r.top * s;
     final maxX = 0.0;
     final minX = math.min(0.0, view.width - _layout.sheet.width * s - 60);
     final minY = math.min(0.0, view.height - _layout.sheet.height * s - 80);
@@ -509,7 +501,7 @@ class _AplGridState extends State<AplGrid> {
   }
 
   void _tap(Offset p) {
-    final sheetPos = _layout.toSheet(p, _scale, _shift);
+    final sheetPos = (p - _shift) / _scale;
     final cell = _layout.sheet.cellAt(sheetPos);
     widget.onSelect(cell == null || cell.text.isEmpty ? null : cell);
   }
@@ -547,11 +539,6 @@ class _AplGridState extends State<AplGrid> {
                           child: CustomPaint(
                             size: Size(sheet.width, _layout.height),
                             painter: _SheetPainter(_layout, sel, widget.hits),
-                          ),
-                        ),
-                        Positioned.fill(
-                          child: IgnorePointer(
-                            child: CustomPaint(painter: _StickyPainter(_layout, _view, sel, widget.hits)),
                           ),
                         ),
                       ],
@@ -635,12 +622,9 @@ class _SearchLens extends StatelessWidget {
 }
 
 /// The sheet as drawn: rows at least [minRowHeight] tall, the cells' text
-/// laid out once, and the sticky header row and columns.
+/// laid out once.
 class _SheetLayout {
   _SheetLayout(this.sheet) {
-    final col = sheet.pnCol;
-    stickyCols = col ?? 0;
-    stickyRow = sheet.headerRow;
     for (final c in sheet.cells) {
       final r = rectOf(c);
       if (c.text.isEmpty) continue;
@@ -674,45 +658,7 @@ class _SheetLayout {
   double get height => sheet.height;
   final texts = <AplCell, (TextPainter, Rect)>{};
 
-  /// Columns 1..stickyCols stay at the left (0: none).
-  late final int stickyCols;
-
-  /// The header row that stays at the top, if any.
-  late final int? stickyRow;
-
   Rect rectOf(AplCell c) => sheet.rectOf(c);
-
-  bool isStickyCol(AplCell c) => c.col + c.colSpan - 1 <= stickyCols;
-  bool isStickyRow(AplCell c) => c.row == stickyRow && c.rowSpan == 1;
-
-  double get stickyColsWidth => stickyCols == 0 ? 0 : sheet.colLeft[stickyCols - 1] + sheet.widths[stickyCols - 1];
-
-  /// How far the sticky columns reach on screen (0 while not stuck).
-  double stickyWidth(double s) => stickyCols == 0 ? 0 : stickyColsWidth * s;
-
-  /// How tall the sticky header is on screen.
-  double stickyHeight(double s) => stickyRow == null ? 0 : rowHeight[stickyRow! - 1] * s;
-
-  bool colsStuck(Offset shift) => stickyCols > 0 && shift.dx < 0;
-  bool rowStuck(double s, Offset shift) => stickyRow != null && rowTop[stickyRow! - 1] * s + shift.dy < 0;
-
-  /// Screen rect (inside the sheet area) of a sheet rect of cell [c].
-  Rect onScreen(Rect r, AplCell c, double s, Offset shift) {
-    var x = r.left * s + shift.dx;
-    var y = r.top * s + shift.dy;
-    if (colsStuck(shift) && isStickyCol(c)) x = r.left * s;
-    if (rowStuck(s, shift) && isStickyRow(c)) y = 0;
-    return Rect.fromLTWH(x, y, r.width * s, r.height * s);
-  }
-
-  /// The sheet position under a screen point, the sticky parts first.
-  Offset toSheet(Offset p, double s, Offset shift) {
-    final inCols = colsStuck(shift) && p.dx < stickyWidth(s);
-    final inRow = rowStuck(s, shift) && p.dy < stickyHeight(s);
-    final x = inCols ? p.dx / s : (p.dx - shift.dx) / s;
-    final y = inRow ? rowTop[stickyRow! - 1] + p.dy / s : (p.dy - shift.dy) / s;
-    return Offset(x, y);
-  }
 
   /// Draws the cells that [only] lets through (all when null).
   void paint(Canvas canvas, Size size, AplCell? selected, List<AplCell> hits, {bool Function(AplCell)? only, Rect? area}) {
@@ -783,64 +729,6 @@ class _SheetPainter extends CustomPainter {
   bool shouldRepaint(_SheetPainter old) => old.layout != layout || old.selected != selected || old.hits != hits;
 }
 
-/// The header row and the part number columns, drawn over the sheet once
-/// it is moved past them, with a darker edge like Excel's freeze line.
-class _StickyPainter extends CustomPainter {
-  _StickyPainter(this.layout, this.view, this.selected, this.hits) : super(repaint: view);
-
-  final _SheetLayout layout;
-  final TransformationController view;
-  final AplCell? selected;
-  final List<AplCell> hits;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final s = view.value.getMaxScaleOnAxis();
-    final t = view.value.getTranslation();
-    final shift = Offset(t.x, t.y);
-    final cols = layout.colsStuck(shift);
-    final row = layout.rowStuck(s, shift);
-    final edge = Paint()
-      ..color = _frozenEdge
-      ..strokeWidth = 2;
-    final w = layout.stickyWidth(s);
-    final h = layout.stickyHeight(s);
-    if (cols) {
-      canvas.save();
-      canvas.clipRect(Rect.fromLTWH(0, 0, w, size.height));
-      canvas.translate(0, shift.dy);
-      canvas.scale(s);
-      final area = Rect.fromLTWH(0, -shift.dy / s, layout.stickyColsWidth, size.height / s);
-      layout.paint(canvas, size, selected, hits, only: layout.isStickyCol, area: area);
-      canvas.restore();
-    }
-    if (row) {
-      final top = layout.rowTop[layout.stickyRow! - 1];
-      canvas.save();
-      canvas.clipRect(Rect.fromLTWH(0, 0, size.width, h));
-      canvas.translate(shift.dx, -top * s);
-      canvas.scale(s);
-      final area = Rect.fromLTWH(-shift.dx / s, top, size.width / s, layout.rowHeight[layout.stickyRow! - 1]);
-      layout.paint(canvas, size, selected, hits, only: layout.isStickyRow, area: area);
-      canvas.restore();
-      if (cols) {
-        canvas.save();
-        canvas.clipRect(Rect.fromLTWH(0, 0, w, h));
-        canvas.translate(0, -top * s);
-        canvas.scale(s);
-        final area = Rect.fromLTWH(0, top, layout.stickyColsWidth, layout.rowHeight[layout.stickyRow! - 1]);
-        layout.paint(canvas, size, selected, hits, only: (c) => layout.isStickyRow(c) && layout.isStickyCol(c), area: area);
-        canvas.restore();
-      }
-      canvas.drawLine(Offset(0, h), Offset(size.width, h), edge);
-    }
-    if (cols) canvas.drawLine(Offset(w, 0), Offset(w, size.height), edge);
-  }
-
-  @override
-  bool shouldRepaint(_StickyPainter old) => old.layout != layout || old.selected != selected || old.hits != hits;
-}
-
 TextPainter _headerLabel(String text, bool selected) => TextPainter(
       text: TextSpan(
         text: text,
@@ -854,7 +742,7 @@ TextPainter _headerLabel(String text, bool selected) => TextPainter(
       textDirection: TextDirection.ltr,
     )..layout();
 
-/// Column letters, moving and zooming with the sheet (stuck columns stay).
+/// Column letters, moving and zooming with the sheet.
 class _ColumnsPainter extends CustomPainter {
   _ColumnsPainter(this.layout, this.view, this.selected) : super(repaint: view);
 
@@ -867,7 +755,6 @@ class _ColumnsPainter extends CustomPainter {
     final sheet = layout.sheet;
     final s = view.value.getMaxScaleOnAxis();
     final tx = view.value.getTranslation().x;
-    final stuck = layout.colsStuck(Offset(tx, 0));
     canvas.drawRect(Offset.zero & size, Paint()..color = _headerFill);
     final line = Paint()..color = _gridLine;
     canvas.drawLine(Offset(0, size.height - 0.5), Offset(size.width, size.height - 0.5), line);
@@ -885,22 +772,13 @@ class _ColumnsPainter extends CustomPainter {
     for (var i = 0; i < sheet.columns; i++) {
       column(i, sheet.colLeft[i] * s + tx);
     }
-    if (stuck) {
-      for (var i = 0; i < layout.stickyCols; i++) {
-        column(i, sheet.colLeft[i] * s);
-      }
-      final w = layout.stickyWidth(s);
-      canvas.drawLine(Offset(w, 0), Offset(w, size.height), Paint()
-        ..color = _frozenEdge
-        ..strokeWidth = 2);
-    }
   }
 
   @override
   bool shouldRepaint(_ColumnsPainter old) => old.layout != layout || old.selected != selected;
 }
 
-/// Row numbers, moving and zooming with the sheet (a stuck header stays).
+/// Row numbers, moving and zooming with the sheet.
 class _RowsPainter extends CustomPainter {
   _RowsPainter(this.layout, this.view, this.selected) : super(repaint: view);
 
@@ -929,13 +807,6 @@ class _RowsPainter extends CustomPainter {
 
     for (var i = 0; i < layout.sheet.rows; i++) {
       row(i, layout.rowTop[i] * s + ty);
-    }
-    if (layout.rowStuck(s, Offset(0, ty))) {
-      row(layout.stickyRow! - 1, 0);
-      final h = layout.stickyHeight(s);
-      canvas.drawLine(Offset(0, h), Offset(size.width, h), Paint()
-        ..color = _frozenEdge
-        ..strokeWidth = 2);
     }
   }
 
@@ -991,7 +862,8 @@ class _PreviewPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     // About 360 sheet pixels square: the first columns and a dozen rows.
-    final top = layout.stickyRow == null ? 0.0 : layout.rowTop[layout.stickyRow! - 1];
+    final header = layout.sheet.headerRow;
+    final top = header == null ? 0.0 : layout.rowTop[header - 1];
     final side = math.min(360.0, layout.sheet.width);
     final s = size.width / side;
     canvas.scale(s);

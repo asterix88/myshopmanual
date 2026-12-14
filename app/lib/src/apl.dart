@@ -135,8 +135,8 @@ class AplSheet {
 
   static final _pnHeader = RegExp(r'^\s*(PART\s*(NUMBER|NO\.?|NUM)|P\s*/\s*N|PN)\s*$', caseSensitive: false);
 
-  /// The PART NUMBER column, and the row of its header: these stay in
-  /// view while the sheet is moved (like Excel's freeze panes).
+  /// The PART NUMBER column and the row of its header (where the list's
+  /// preview starts).
   int? pnCol;
   int? headerRow;
 
