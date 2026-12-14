@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 
@@ -95,6 +96,9 @@ String columnName(int col) {
   return s;
 }
 
+/// The least height a sheet row is drawn at, in pixels at 100 %.
+const minRowHeight = 26.0;
+
 class AplSheet {
   AplSheet({required this.name, required this.widths, required this.heights, required this.cells}) {
     var x = 0.0;
@@ -106,9 +110,43 @@ class AplSheet {
     var y = 0.0;
     for (final h in heights) {
       rowTop.add(y);
-      y += h;
+      // Excel's 15 pt rows (20 px) are small for a finger: rows are drawn
+      // at least [minRowHeight] tall. Hidden rows stay hidden.
+      final drawn = h <= 0 ? 0.0 : math.max(h, minRowHeight);
+      rowHeight.add(drawn);
+      y += drawn;
     }
     height = y;
+    for (final c in cells) {
+      if (c.partNumber) {
+        pnCol ??= c.col;
+      }
+    }
+    final col = pnCol;
+    if (col != null) {
+      for (final c in cells) {
+        if (c.col == col && _pnHeader.hasMatch(c.text)) {
+          headerRow = c.row;
+          break;
+        }
+      }
+    }
+  }
+
+  static final _pnHeader = RegExp(r'^\s*(PART\s*(NUMBER|NO\.?|NUM)|P\s*/\s*N|PN)\s*$', caseSensitive: false);
+
+  /// The PART NUMBER column, and the row of its header: these stay in
+  /// view while the sheet is moved (like Excel's freeze panes).
+  int? pnCol;
+  int? headerRow;
+
+  /// Cells whose text holds [query], top to bottom, left to right.
+  List<AplCell> find(String query) {
+    final q = query.trim().toLowerCase();
+    if (q.isEmpty) return const [];
+    final hits = [for (final c in cells) if (c.text.toLowerCase().contains(q)) c];
+    hits.sort((a, b) => a.row != b.row ? a.row.compareTo(b.row) : a.col.compareTo(b.col));
+    return hits;
   }
 
   factory AplSheet.fromJson(Map<String, dynamic> j) {
@@ -139,6 +177,7 @@ class AplSheet {
   final List<AplCell> cells;
   final List<double> colLeft = [];
   final List<double> rowTop = [];
+  final List<double> rowHeight = [];
   late final double width;
   late final double height;
 
@@ -190,3 +229,10 @@ AplDoc parseApl(AplEntry entry, Map<String, dynamic> j) {
   final start = (j['start'] as num?)?.toInt() ?? 0;
   return AplDoc(entry: entry, sheets: sheets, start: start.clamp(0, sheets.isEmpty ? 0 : sheets.length - 1));
 }
+
+final _cache = <String, Future<AplDoc>>{};
+
+/// [loadApl], read once per file while the app runs (the list's previews
+/// and the opened sheet share it).
+Future<AplDoc> loadAplCached(AplEntry entry, [AssetBundle? bundle]) =>
+    _cache.putIfAbsent('${identityHashCode(bundle)}/${entry.id}', () => loadApl(entry, bundle));

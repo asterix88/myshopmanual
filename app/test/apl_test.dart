@@ -46,6 +46,10 @@ void main() {
     expect(section.style.color, Colors.white);
     expect(sheet.cells.where((c) => c.partNumber), hasLength(149));
     expect(sheet.cellAt(sheet.rectOf(b7).center), b7);
+    // Header row and part number column stay in view; rows are finger-sized.
+    expect((sheet.headerRow, sheet.pnCol), (3, 2));
+    expect(sheet.rowHeight.every((h) => h == 0 || h >= minRowHeight), isTrue);
+    expect(sheet.find('track roller'), hasLength(3));
     expect(columnName(28), 'AB');
     expect(tidyAplTitle('OVH UC PART II PLAN JANUARI 2027'), 'OVH UC Part II Plan Januari 2027');
   });
@@ -83,6 +87,18 @@ void main() {
     await tester.tapAt(tester.getTopLeft(find.byKey(const Key('apl-grid'))) + c7.center);
     await tester.pump();
     expect(find.byKey(const Key('apl-search')), findsNothing);
+
+    // Find in the sheet: matches counted, next moves on.
+    await tester.tap(find.byKey(const Key('apl-find')));
+    await tester.pump();
+    await tester.enterText(find.byKey(const Key('apl-find-field')), 'track roller');
+    await tester.pump();
+    expect(tester.widget<Text>(find.byKey(const Key('apl-find-count'))).data, '1/3');
+    await tester.tap(find.byKey(const Key('apl-find-next')));
+    await tester.pump();
+    expect(tester.widget<Text>(find.byKey(const Key('apl-find-count'))).data, '2/3');
+    await tester.tap(find.byKey(const Key('apl-find')));
+    await tester.pump();
 
     await tester.tapAt(tester.getTopLeft(find.byKey(const Key('apl-grid'))) + b7.center);
     await tester.pump();

@@ -64,7 +64,7 @@ class _AplListScreenState extends State<AplListScreen> {
                       ),
                       child: Row(
                         children: [
-                          const ToolIcon.sheet(size: 40),
+                          AplPreview(entry: e, bundle: widget.bundle),
                           const SizedBox(width: 12),
                           Expanded(
                             child: Column(
@@ -115,7 +115,9 @@ class _Empty extends StatelessWidget {
 
 /// One APL file, drawn like the Excel sheet: column letters, row numbers,
 /// gridlines, the file's own fills and merged cells. Drag to move, pinch to
-/// zoom. A tapped part number cell gets a search button beside it.
+/// zoom. The table header row and the columns up to PART NUMBER stay in
+/// view. A tapped part number cell gets a search button beside it; the
+/// magnifier in the app bar finds text in the sheet.
 class AplDocScreen extends StatefulWidget {
   const AplDocScreen({super.key, required this.entry, this.bundle});
 
@@ -127,12 +129,51 @@ class AplDocScreen extends StatefulWidget {
 }
 
 class _AplDocScreenState extends State<AplDocScreen> {
-  late final Future<AplDoc> _doc = loadApl(widget.entry, widget.bundle).then((d) {
+  late final Future<AplDoc> _doc = loadAplCached(widget.entry, widget.bundle).then((d) {
     _sheet = d.start;
     return d;
   });
   int _sheet = 0;
   AplCell? _selected;
+
+  // Finding text in the sheet.
+  bool _finding = false;
+  final _findText = TextEditingController();
+  List<AplCell> _hits = const [];
+  int _hit = 0;
+  final _grid = GlobalKey<_AplGridState>();
+
+  @override
+  void dispose() {
+    _findText.dispose();
+    super.dispose();
+  }
+
+  void _find(AplSheet sheet, String text) {
+    final hits = sheet.find(text);
+    setState(() {
+      _hits = hits;
+      _hit = 0;
+      _selected = hits.isEmpty ? null : hits.first;
+    });
+    if (hits.isNotEmpty) _grid.currentState?.reveal(hits.first);
+  }
+
+  void _step(int by) {
+    if (_hits.isEmpty) return;
+    final i = (_hit + by) % _hits.length;
+    setState(() {
+      _hit = i;
+      _selected = _hits[i];
+    });
+    _grid.currentState?.reveal(_hits[i]);
+  }
+
+  void _closeFind() => setState(() {
+        _finding = false;
+        _findText.clear();
+        _hits = const [];
+      });
 
   @override
   Widget build(BuildContext context) {
@@ -150,6 +191,14 @@ class _AplDocScreenState extends State<AplDocScreen> {
             ),
           ],
         ),
+        actions: [
+          IconButton(
+            key: const Key('apl-find'),
+            tooltip: 'Cari di sheet',
+            onPressed: () => _finding ? _closeFind() : setState(() => _finding = true),
+            icon: _finding ? const Icon(Icons.close) : AppIcon(AppGlyph.search, size: 22, color: AppColors.ink),
+          ),
+        ],
       ),
       body: FutureBuilder<AplDoc>(
         future: _doc,
@@ -161,12 +210,22 @@ class _AplDocScreenState extends State<AplDocScreen> {
           final sheet = doc.sheets[_sheet];
           return Column(
             children: [
-              _NameBar(cell: _selected),
+              if (_finding)
+                _FindBar(
+                  controller: _findText,
+                  count: _hits.length,
+                  index: _hit,
+                  onChanged: (t) => _find(sheet, t),
+                  onStep: _step,
+                )
+              else
+                _NameBar(cell: _selected),
               Expanded(
                 child: AplGrid(
-                  key: ValueKey('apl-sheet-$_sheet'),
+                  key: _grid,
                   sheet: sheet,
                   selected: _selected,
+                  hits: _hits,
                   onSelect: (c) => setState(() => _selected = c),
                   onSearch: (c) => openPartSearch(context, c.text),
                 ),
@@ -175,10 +234,13 @@ class _AplDocScreenState extends State<AplDocScreen> {
                 _SheetTabs(
                   names: [for (final s in doc.sheets) s.name],
                   current: _sheet,
-                  onPick: (i) => setState(() {
-                    _sheet = i;
-                    _selected = null;
-                  }),
+                  onPick: (i) {
+                    _closeFind();
+                    setState(() {
+                      _sheet = i;
+                      _selected = null;
+                    });
+                  },
                 ),
               SizedBox(height: MediaQuery.paddingOf(context).bottom),
             ],
@@ -204,7 +266,7 @@ class _NameBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: 34,
+      height: 40,
       decoration: const BoxDecoration(
         color: Colors.white,
         border: Border(bottom: BorderSide(color: _gridLine), top: BorderSide(color: _gridLine)),
@@ -227,8 +289,77 @@ class _NameBar extends StatelessWidget {
               key: const Key('apl-formula'),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 12, color: Color(0xFF1F2328)),
+              style: const TextStyle(fontSize: 13, color: Color(0xFF1F2328)),
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Find in the sheet: the box, "3/14", previous and next.
+class _FindBar extends StatelessWidget {
+  const _FindBar({required this.controller, required this.count, required this.index, required this.onChanged, required this.onStep});
+
+  final TextEditingController controller;
+  final int count;
+  final int index;
+  final ValueChanged<String> onChanged;
+  final ValueChanged<int> onStep;
+
+  @override
+  Widget build(BuildContext context) {
+    final typed = controller.text.trim().isNotEmpty;
+    return Container(
+      height: 52,
+      padding: const EdgeInsets.fromLTRB(12, 6, 4, 6),
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        border: Border(bottom: BorderSide(color: _gridLine), top: BorderSide(color: _gridLine)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: TextField(
+              key: const Key('apl-find-field'),
+              controller: controller,
+              autofocus: true,
+              onChanged: onChanged,
+              textInputAction: TextInputAction.search,
+              onSubmitted: (_) => onStep(1),
+              style: const TextStyle(fontSize: 13, color: Color(0xFF1F2328)),
+              decoration: const InputDecoration(
+                isDense: true,
+                filled: true,
+                fillColor: Color(0xFFF1F2F4),
+                hintText: 'Part number atau nama part',
+                hintStyle: TextStyle(fontSize: 13, color: Color(0xFF9AA0A6)),
+                contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(12)), borderSide: BorderSide.none),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          SizedBox(
+            width: 44,
+            child: Text(
+              !typed ? '' : (count == 0 ? '0' : '${index + 1}/$count'),
+              key: const Key('apl-find-count'),
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 12, color: Color(0xFF6B7178)),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Sebelumnya',
+            onPressed: count == 0 ? null : () => onStep(-1),
+            icon: const Icon(Icons.keyboard_arrow_up),
+          ),
+          IconButton(
+            key: const Key('apl-find-next'),
+            tooltip: 'Berikutnya',
+            onPressed: count == 0 ? null : () => onStep(1),
+            icon: const Icon(Icons.keyboard_arrow_down),
           ),
         ],
       ),
@@ -286,16 +417,28 @@ const _headerFill = Color(0xFFF3F3F3);
 const _headerText = Color(0xFF555555);
 const _selFill = Color(0xFFFFF4E8);
 const _selLine = Color(0xFFF08A1C);
+const _hitFill = Color(0xFFFFE066);
 const _headerSel = Color(0xFFDDE3EC);
+const _frozenEdge = Color(0xFFB7BEC7);
 const _cellFont = 'Roboto';
-const _cellSize = 12.5;
+const _cellSize = 13.0;
 
-/// The sheet with frozen column letters and row numbers.
+/// The sheet with frozen column letters and row numbers. The PART NUMBER
+/// header row sticks to the top once scrolled past, and the columns up to
+/// PART NUMBER stick to the left, so a row's part number is always in view.
 class AplGrid extends StatefulWidget {
-  const AplGrid({super.key, required this.sheet, required this.selected, required this.onSelect, required this.onSearch});
+  const AplGrid({
+    super.key,
+    required this.sheet,
+    required this.selected,
+    required this.onSelect,
+    required this.onSearch,
+    this.hits = const [],
+  });
 
   final AplSheet sheet;
   final AplCell? selected;
+  final List<AplCell> hits;
   final ValueChanged<AplCell?> onSelect;
   final ValueChanged<AplCell> onSearch;
 
@@ -304,17 +447,21 @@ class AplGrid extends StatefulWidget {
 }
 
 class _AplGridState extends State<AplGrid> {
-  static const _head = 22.0;
-  static const _gutter = 34.0;
+  static const _head = 24.0;
+  static const _gutter = 36.0;
   static const _lens = 36.0;
 
   final _view = TransformationController();
   late _SheetLayout _layout = _SheetLayout(widget.sheet);
+  Size _viewport = Size.zero;
 
   @override
   void didUpdateWidget(AplGrid old) {
     super.didUpdateWidget(old);
-    if (old.sheet != widget.sheet) _layout = _SheetLayout(widget.sheet);
+    if (old.sheet != widget.sheet) {
+      _layout = _SheetLayout(widget.sheet);
+      _view.value = Matrix4.identity();
+    }
   }
 
   @override
@@ -323,8 +470,47 @@ class _AplGridState extends State<AplGrid> {
     super.dispose();
   }
 
-  void _tap(TapUpDetails d) {
-    final cell = widget.sheet.cellAt(d.localPosition);
+  double get _scale => _view.value.getMaxScaleOnAxis();
+  Offset get _shift {
+    final t = _view.value.getTranslation();
+    return Offset(t.x, t.y);
+  }
+
+  /// Where a cell is on screen (inside the sheet area), sticky parts
+  /// included.
+  Rect _onScreen(AplCell c) => _layout.onScreen(_layout.sheet.rectOf(c), c, _scale, _shift);
+
+  /// Moves the sheet so [c] is in view, below the sticky header and right
+  /// of the sticky columns.
+  void reveal(AplCell c) {
+    final s = _scale;
+    final r = _layout.sheet.rectOf(c);
+    final shift = _shift;
+    final top = _layout.stickyHeight(s);
+    final left = _layout.stickyWidth(s);
+    var tx = shift.dx;
+    var ty = shift.dy;
+    final view = _viewport;
+    if (!_layout.isStickyCol(c)) {
+      // Right edge in view (room for the search button), but the start of
+      // the text wins when the cell is wider than the screen.
+      if (r.right * s + tx > view.width - _lens - 8) tx = view.width - _lens - 8 - r.right * s;
+      if (r.left * s + tx < left) tx = left - r.left * s + 8;
+    }
+    if (r.top * s + ty < top || r.bottom * s + ty > view.height) {
+      ty = top + (view.height - top) / 3 - r.top * s;
+    }
+    final maxX = 0.0;
+    final minX = math.min(0.0, view.width - _layout.sheet.width * s - 60);
+    final minY = math.min(0.0, view.height - _layout.sheet.height * s - 80);
+    _view.value = Matrix4.identity()
+      ..translateByDouble(tx.clamp(minX, maxX), ty.clamp(minY, 0.0), 0, 1)
+      ..scaleByDouble(s, s, 1, 1);
+  }
+
+  void _tap(Offset p) {
+    final sheetPos = _layout.toSheet(p, _scale, _shift);
+    final cell = _layout.sheet.cellAt(sheetPos);
     widget.onSelect(cell == null || cell.text.isEmpty ? null : cell);
   }
 
@@ -342,22 +528,37 @@ class _AplGridState extends State<AplGrid> {
             top: _head,
             right: 0,
             bottom: 0,
-            child: ClipRect(
-              child: InteractiveViewer(
-                transformationController: _view,
-                constrained: false,
-                minScale: 0.3,
-                maxScale: 4,
-                boundaryMargin: const EdgeInsets.only(right: 60, bottom: 80),
-                child: GestureDetector(
+            child: LayoutBuilder(
+              builder: (context, box) {
+                _viewport = box.biggest;
+                return GestureDetector(
                   key: const Key('apl-grid'),
-                  onTapUp: _tap,
-                  child: CustomPaint(
-                    size: Size(sheet.width, sheet.height),
-                    painter: _SheetPainter(_layout, sel),
+                  behavior: HitTestBehavior.opaque,
+                  onTapUp: (d) => _tap(d.localPosition),
+                  child: ClipRect(
+                    child: Stack(
+                      children: [
+                        InteractiveViewer(
+                          transformationController: _view,
+                          constrained: false,
+                          minScale: 0.3,
+                          maxScale: 4,
+                          boundaryMargin: const EdgeInsets.only(right: 60, bottom: 80),
+                          child: CustomPaint(
+                            size: Size(sheet.width, _layout.height),
+                            painter: _SheetPainter(_layout, sel, widget.hits),
+                          ),
+                        ),
+                        Positioned.fill(
+                          child: IgnorePointer(
+                            child: CustomPaint(painter: _StickyPainter(_layout, _view, sel, widget.hits)),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              ),
+                );
+              },
             ),
           ),
           Positioned(
@@ -365,18 +566,14 @@ class _AplGridState extends State<AplGrid> {
             top: 0,
             right: 0,
             height: _head,
-            child: ClipRect(
-              child: CustomPaint(painter: _ColumnsPainter(sheet, _view, sel)),
-            ),
+            child: ClipRect(child: CustomPaint(painter: _ColumnsPainter(_layout, _view, sel))),
           ),
           Positioned(
             left: 0,
             top: _head,
             width: _gutter,
             bottom: 0,
-            child: ClipRect(
-              child: CustomPaint(painter: _RowsPainter(sheet, _view, sel)),
-            ),
+            child: ClipRect(child: CustomPaint(painter: _RowsPainter(_layout, _view, sel))),
           ),
           const Positioned(
             left: 0,
@@ -394,15 +591,10 @@ class _AplGridState extends State<AplGrid> {
             AnimatedBuilder(
               animation: _view,
               builder: (context, _) {
-                final m = _view.value;
-                final s = m.getMaxScaleOnAxis();
-                final t = m.getTranslation();
-                final r = sheet.rectOf(sel);
-                final left = _gutter + r.right * s + t.x + 4;
-                final top = _head + r.center.dy * s + t.y - _lens / 2;
+                final r = _onScreen(sel);
                 return Positioned(
-                  left: left,
-                  top: top,
+                  left: _gutter + r.right + 4,
+                  top: _head + r.center.dy - _lens / 2,
                   child: _SearchLens(onTap: () => widget.onSearch(sel)),
                 );
               },
@@ -442,12 +634,16 @@ class _SearchLens extends StatelessWidget {
   }
 }
 
-/// The cells' text laid out once per sheet.
+/// The sheet as drawn: rows at least [minRowHeight] tall, the cells' text
+/// laid out once, and the sticky header row and columns.
 class _SheetLayout {
   _SheetLayout(this.sheet) {
+    final col = sheet.pnCol;
+    stickyCols = col ?? 0;
+    stickyRow = sheet.headerRow;
     for (final c in sheet.cells) {
+      final r = rectOf(c);
       if (c.text.isEmpty) continue;
-      final r = sheet.rectOf(c);
       var width = r.width;
       for (var k = c.col - 1 + c.colSpan; k < c.col - 1 + c.spill && k < sheet.columns; k++) {
         width += sheet.widths[k];
@@ -467,69 +663,103 @@ class _SheetLayout {
         textAlign: c.style.align,
         textDirection: TextDirection.ltr,
         maxLines: 1,
-        ellipsis: null,
-      )..layout(maxWidth: math.max(0, width - 6));
+      )..layout(maxWidth: math.max(0, width - 8));
       texts[c] = (tp, Rect.fromLTWH(r.left, r.top, width, r.height));
     }
   }
 
   final AplSheet sheet;
+  List<double> get rowTop => sheet.rowTop;
+  List<double> get rowHeight => sheet.rowHeight;
+  double get height => sheet.height;
   final texts = <AplCell, (TextPainter, Rect)>{};
-}
 
-class _SheetPainter extends CustomPainter {
-  _SheetPainter(this.layout, this.selected);
+  /// Columns 1..stickyCols stay at the left (0: none).
+  late final int stickyCols;
 
-  final _SheetLayout layout;
-  final AplCell? selected;
+  /// The header row that stays at the top, if any.
+  late final int? stickyRow;
 
-  @override
-  void paint(Canvas canvas, Size size) {
-    final sheet = layout.sheet;
-    canvas.drawRect(Offset.zero & size, Paint()..color = Colors.white);
+  Rect rectOf(AplCell c) => sheet.rectOf(c);
+
+  bool isStickyCol(AplCell c) => c.col + c.colSpan - 1 <= stickyCols;
+  bool isStickyRow(AplCell c) => c.row == stickyRow && c.rowSpan == 1;
+
+  double get stickyColsWidth => stickyCols == 0 ? 0 : sheet.colLeft[stickyCols - 1] + sheet.widths[stickyCols - 1];
+
+  /// How far the sticky columns reach on screen (0 while not stuck).
+  double stickyWidth(double s) => stickyCols == 0 ? 0 : stickyColsWidth * s;
+
+  /// How tall the sticky header is on screen.
+  double stickyHeight(double s) => stickyRow == null ? 0 : rowHeight[stickyRow! - 1] * s;
+
+  bool colsStuck(Offset shift) => stickyCols > 0 && shift.dx < 0;
+  bool rowStuck(double s, Offset shift) => stickyRow != null && rowTop[stickyRow! - 1] * s + shift.dy < 0;
+
+  /// Screen rect (inside the sheet area) of a sheet rect of cell [c].
+  Rect onScreen(Rect r, AplCell c, double s, Offset shift) {
+    var x = r.left * s + shift.dx;
+    var y = r.top * s + shift.dy;
+    if (colsStuck(shift) && isStickyCol(c)) x = r.left * s;
+    if (rowStuck(s, shift) && isStickyRow(c)) y = 0;
+    return Rect.fromLTWH(x, y, r.width * s, r.height * s);
+  }
+
+  /// The sheet position under a screen point, the sticky parts first.
+  Offset toSheet(Offset p, double s, Offset shift) {
+    final inCols = colsStuck(shift) && p.dx < stickyWidth(s);
+    final inRow = rowStuck(s, shift) && p.dy < stickyHeight(s);
+    final x = inCols ? p.dx / s : (p.dx - shift.dx) / s;
+    final y = inRow ? rowTop[stickyRow! - 1] + p.dy / s : (p.dy - shift.dy) / s;
+    return Offset(x, y);
+  }
+
+  /// Draws the cells that [only] lets through (all when null).
+  void paint(Canvas canvas, Size size, AplCell? selected, List<AplCell> hits, {bool Function(AplCell)? only, Rect? area}) {
+    final box = area ?? Offset.zero & size;
+    canvas.drawRect(box, Paint()..color = Colors.white);
     final line = Paint()
       ..color = _gridLine
       ..strokeWidth = 1;
     for (final x in [...sheet.colLeft.skip(1), sheet.width]) {
-      canvas.drawLine(Offset(x - 0.5, 0), Offset(x - 0.5, sheet.height), line);
+      if (x < box.left || x > box.right + 1) continue;
+      canvas.drawLine(Offset(x - 0.5, box.top), Offset(x - 0.5, box.bottom), line);
     }
-    for (final y in [...sheet.rowTop.skip(1), sheet.height]) {
-      canvas.drawLine(Offset(0, y - 0.5), Offset(sheet.width, y - 0.5), line);
+    for (final y in [...rowTop.skip(1), height]) {
+      if (y < box.top || y > box.bottom + 1) continue;
+      canvas.drawLine(Offset(box.left, y - 0.5), Offset(box.right, y - 0.5), line);
     }
-    // Fills and merged cells hide the gridlines under them, as in Excel.
+    final hitSet = hits.toSet();
     for (final c in sheet.cells) {
-      final fill = c.style.fill;
+      if (only != null && !only(c)) continue;
+      final fill = hitSet.contains(c) ? _hitFill : (c == selected ? _selFill : c.style.fill);
       if (fill == null && c.colSpan == 1 && c.rowSpan == 1) continue;
-      final r = sheet.rectOf(c);
+      final r = rectOf(c);
       // A filled cell covers its gridlines; a plain merged cell keeps its
       // outer edge.
-      final box = fill != null ? r : Rect.fromLTRB(r.left, r.top, r.right - 1, r.bottom - 1);
-      canvas.drawRect(box, Paint()..color = fill ?? Colors.white);
+      final cover = c.style.fill != null ? r : Rect.fromLTRB(r.left, r.top, r.right - 1, r.bottom - 1);
+      canvas.drawRect(cover, Paint()..color = fill ?? Colors.white);
     }
-    final sel = selected;
-    if (sel != null) {
-      final r = sheet.rectOf(sel);
-      canvas.drawRect(r, Paint()..color = _selFill);
-    }
-    for (final MapEntry(key: c, value: (tp, box)) in layout.texts.entries) {
-      final dy = box.top + (box.height - tp.height) / 2;
+    for (final MapEntry(key: c, value: (tp, b)) in texts.entries) {
+      if (only != null && !only(c)) continue;
+      final dy = b.top + (b.height - tp.height) / 2;
       final double dx;
       switch (c.style.align) {
         case TextAlign.center:
-          dx = box.left + (box.width - tp.width) / 2;
+          dx = b.left + (b.width - tp.width) / 2;
         case TextAlign.right:
-          dx = box.right - 3 - tp.width;
+          dx = b.right - 4 - tp.width;
         default:
-          dx = box.left + 3;
+          dx = b.left + 4;
       }
       canvas.save();
-      canvas.clipRect(box);
+      canvas.clipRect(b);
       tp.paint(canvas, Offset(dx, dy));
       canvas.restore();
     }
-    if (sel != null) {
+    if (selected != null && (only == null || only(selected))) {
       canvas.drawRect(
-        sheet.rectOf(sel).deflate(1),
+        rectOf(selected).deflate(1),
         Paint()
           ..color = _selLine
           ..style = PaintingStyle.stroke
@@ -537,9 +767,78 @@ class _SheetPainter extends CustomPainter {
       );
     }
   }
+}
+
+class _SheetPainter extends CustomPainter {
+  _SheetPainter(this.layout, this.selected, this.hits);
+
+  final _SheetLayout layout;
+  final AplCell? selected;
+  final List<AplCell> hits;
 
   @override
-  bool shouldRepaint(_SheetPainter old) => old.layout != layout || old.selected != selected;
+  void paint(Canvas canvas, Size size) => layout.paint(canvas, size, selected, hits);
+
+  @override
+  bool shouldRepaint(_SheetPainter old) => old.layout != layout || old.selected != selected || old.hits != hits;
+}
+
+/// The header row and the part number columns, drawn over the sheet once
+/// it is moved past them, with a darker edge like Excel's freeze line.
+class _StickyPainter extends CustomPainter {
+  _StickyPainter(this.layout, this.view, this.selected, this.hits) : super(repaint: view);
+
+  final _SheetLayout layout;
+  final TransformationController view;
+  final AplCell? selected;
+  final List<AplCell> hits;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final s = view.value.getMaxScaleOnAxis();
+    final t = view.value.getTranslation();
+    final shift = Offset(t.x, t.y);
+    final cols = layout.colsStuck(shift);
+    final row = layout.rowStuck(s, shift);
+    final edge = Paint()
+      ..color = _frozenEdge
+      ..strokeWidth = 2;
+    final w = layout.stickyWidth(s);
+    final h = layout.stickyHeight(s);
+    if (cols) {
+      canvas.save();
+      canvas.clipRect(Rect.fromLTWH(0, 0, w, size.height));
+      canvas.translate(0, shift.dy);
+      canvas.scale(s);
+      final area = Rect.fromLTWH(0, -shift.dy / s, layout.stickyColsWidth, size.height / s);
+      layout.paint(canvas, size, selected, hits, only: layout.isStickyCol, area: area);
+      canvas.restore();
+    }
+    if (row) {
+      final top = layout.rowTop[layout.stickyRow! - 1];
+      canvas.save();
+      canvas.clipRect(Rect.fromLTWH(0, 0, size.width, h));
+      canvas.translate(shift.dx, -top * s);
+      canvas.scale(s);
+      final area = Rect.fromLTWH(-shift.dx / s, top, size.width / s, layout.rowHeight[layout.stickyRow! - 1]);
+      layout.paint(canvas, size, selected, hits, only: layout.isStickyRow, area: area);
+      canvas.restore();
+      if (cols) {
+        canvas.save();
+        canvas.clipRect(Rect.fromLTWH(0, 0, w, h));
+        canvas.translate(0, -top * s);
+        canvas.scale(s);
+        final area = Rect.fromLTWH(0, top, layout.stickyColsWidth, layout.rowHeight[layout.stickyRow! - 1]);
+        layout.paint(canvas, size, selected, hits, only: (c) => layout.isStickyRow(c) && layout.isStickyCol(c), area: area);
+        canvas.restore();
+      }
+      canvas.drawLine(Offset(0, h), Offset(size.width, h), edge);
+    }
+    if (cols) canvas.drawLine(Offset(w, 0), Offset(w, size.height), edge);
+  }
+
+  @override
+  bool shouldRepaint(_StickyPainter old) => old.layout != layout || old.selected != selected || old.hits != hits;
 }
 
 TextPainter _headerLabel(String text, bool selected) => TextPainter(
@@ -555,43 +854,57 @@ TextPainter _headerLabel(String text, bool selected) => TextPainter(
       textDirection: TextDirection.ltr,
     )..layout();
 
-/// Column letters, moving and zooming with the sheet.
+/// Column letters, moving and zooming with the sheet (stuck columns stay).
 class _ColumnsPainter extends CustomPainter {
-  _ColumnsPainter(this.sheet, this.view, this.selected) : super(repaint: view);
+  _ColumnsPainter(this.layout, this.view, this.selected) : super(repaint: view);
 
-  final AplSheet sheet;
+  final _SheetLayout layout;
   final TransformationController view;
   final AplCell? selected;
 
   @override
   void paint(Canvas canvas, Size size) {
+    final sheet = layout.sheet;
     final s = view.value.getMaxScaleOnAxis();
     final tx = view.value.getTranslation().x;
+    final stuck = layout.colsStuck(Offset(tx, 0));
     canvas.drawRect(Offset.zero & size, Paint()..color = _headerFill);
     final line = Paint()..color = _gridLine;
     canvas.drawLine(Offset(0, size.height - 0.5), Offset(size.width, size.height - 0.5), line);
     final sel = selected;
-    for (var i = 0; i < sheet.columns; i++) {
-      final left = sheet.colLeft[i] * s + tx;
+    void column(int i, double left) {
       final w = sheet.widths[i] * s;
-      if (left > size.width || left + w < 0 || w <= 0) continue;
+      if (left > size.width || left + w < 0 || w <= 0) return;
       final on = sel != null && i + 1 >= sel.col && i + 1 < sel.col + sel.colSpan;
-      if (on) canvas.drawRect(Rect.fromLTWH(left, 0, w, size.height - 1), Paint()..color = _headerSel);
+      canvas.drawRect(Rect.fromLTWH(left, 0, w, size.height - 1), Paint()..color = on ? _headerSel : _headerFill);
       canvas.drawLine(Offset(left + w - 0.5, 0), Offset(left + w - 0.5, size.height), line);
       final tp = _headerLabel(columnName(i + 1), on);
       tp.paint(canvas, Offset(left + (w - tp.width) / 2, (size.height - tp.height) / 2));
     }
+
+    for (var i = 0; i < sheet.columns; i++) {
+      column(i, sheet.colLeft[i] * s + tx);
+    }
+    if (stuck) {
+      for (var i = 0; i < layout.stickyCols; i++) {
+        column(i, sheet.colLeft[i] * s);
+      }
+      final w = layout.stickyWidth(s);
+      canvas.drawLine(Offset(w, 0), Offset(w, size.height), Paint()
+        ..color = _frozenEdge
+        ..strokeWidth = 2);
+    }
   }
 
   @override
-  bool shouldRepaint(_ColumnsPainter old) => old.sheet != sheet || old.selected != selected;
+  bool shouldRepaint(_ColumnsPainter old) => old.layout != layout || old.selected != selected;
 }
 
-/// Row numbers, moving and zooming with the sheet.
+/// Row numbers, moving and zooming with the sheet (a stuck header stays).
 class _RowsPainter extends CustomPainter {
-  _RowsPainter(this.sheet, this.view, this.selected) : super(repaint: view);
+  _RowsPainter(this.layout, this.view, this.selected) : super(repaint: view);
 
-  final AplSheet sheet;
+  final _SheetLayout layout;
   final TransformationController view;
   final AplCell? selected;
 
@@ -603,19 +916,89 @@ class _RowsPainter extends CustomPainter {
     final line = Paint()..color = _gridLine;
     canvas.drawLine(Offset(size.width - 0.5, 0), Offset(size.width - 0.5, size.height), line);
     final sel = selected;
-    for (var i = 0; i < sheet.rows; i++) {
-      final top = sheet.rowTop[i] * s + ty;
-      final h = sheet.heights[i] * s;
-      if (top > size.height || top + h < 0 || h <= 0) continue;
+    void row(int i, double top) {
+      final h = layout.rowHeight[i] * s;
+      if (top > size.height || top + h < 0 || h <= 0) return;
       final on = sel != null && i + 1 >= sel.row && i + 1 < sel.row + sel.rowSpan;
-      if (on) canvas.drawRect(Rect.fromLTWH(0, top, size.width - 1, h), Paint()..color = _headerSel);
+      canvas.drawRect(Rect.fromLTWH(0, top, size.width - 1, h), Paint()..color = on ? _headerSel : _headerFill);
       canvas.drawLine(Offset(0, top + h - 0.5), Offset(size.width, top + h - 0.5), line);
-      if (h < 9) continue;
+      if (h < 9) return;
       final tp = _headerLabel('${i + 1}', on);
       tp.paint(canvas, Offset((size.width - tp.width) / 2, top + (h - tp.height) / 2));
+    }
+
+    for (var i = 0; i < layout.sheet.rows; i++) {
+      row(i, layout.rowTop[i] * s + ty);
+    }
+    if (layout.rowStuck(s, Offset(0, ty))) {
+      row(layout.stickyRow! - 1, 0);
+      final h = layout.stickyHeight(s);
+      canvas.drawLine(Offset(0, h), Offset(size.width, h), Paint()
+        ..color = _frozenEdge
+        ..strokeWidth = 2);
     }
   }
 
   @override
-  bool shouldRepaint(_RowsPainter old) => old.sheet != sheet || old.selected != selected;
+  bool shouldRepaint(_RowsPainter old) => old.layout != layout || old.selected != selected;
+}
+
+/// A small picture of the sheet for the APL list, like the first-page
+/// previews of the manuals: the table from its header row, top left.
+class AplPreview extends StatefulWidget {
+  const AplPreview({super.key, required this.entry, this.bundle});
+
+  final AplEntry entry;
+  final AssetBundle? bundle;
+
+  static const double size = 56;
+
+  @override
+  State<AplPreview> createState() => _AplPreviewState();
+}
+
+class _AplPreviewState extends State<AplPreview> {
+  late final Future<AplDoc> _doc = loadAplCached(widget.entry, widget.bundle);
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: AplPreview.size,
+      height: AplPreview.size,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: FutureBuilder<AplDoc>(
+        future: _doc,
+        builder: (context, snap) {
+          final doc = snap.data;
+          if (doc == null || doc.sheets.isEmpty) return const ToolIcon.sheet(size: AplPreview.size);
+          return CustomPaint(painter: _PreviewPainter(_SheetLayout(doc.sheets[doc.start])));
+        },
+      ),
+    );
+  }
+}
+
+class _PreviewPainter extends CustomPainter {
+  _PreviewPainter(this.layout);
+
+  final _SheetLayout layout;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // About 360 sheet pixels square: the first columns and a dozen rows.
+    final top = layout.stickyRow == null ? 0.0 : layout.rowTop[layout.stickyRow! - 1];
+    final side = math.min(360.0, layout.sheet.width);
+    final s = size.width / side;
+    canvas.scale(s);
+    canvas.translate(0, -top);
+    layout.paint(canvas, size, null, const [], area: Rect.fromLTWH(0, top, side, side));
+  }
+
+  @override
+  bool shouldRepaint(_PreviewPainter old) => old.layout != layout;
 }
