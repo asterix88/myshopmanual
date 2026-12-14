@@ -16,7 +16,7 @@ import 'viewer_screen.dart';
 
 /// Search across every manual, downloaded or not, using each manual's index.
 class SearchScreen extends StatefulWidget {
-  const SearchScreen({super.key, this.voice, this.initialQuery});
+  const SearchScreen({super.key, this.voice, this.initialQuery, this.model});
 
   /// The speech recognizer behind the mic button; tests pass a fake.
   final VoiceInput? voice;
@@ -25,6 +25,10 @@ class SearchScreen extends StatefulWidget {
   /// searched at once, with a back button in the header.
   final String? initialQuery;
 
+  /// The unit model the search starts limited to (PC210), shown as a chip
+  /// the user can remove to search every model.
+  final String? model;
+
   @override
   State<SearchScreen> createState() => _SearchScreenState();
 }
@@ -32,6 +36,7 @@ class SearchScreen extends StatefulWidget {
 class _SearchScreenState extends State<SearchScreen> with WidgetsBindingObserver {
   final _field = TextEditingController();
   DocType? _type;
+  late String? _model = widget.model;
   SearchResult? _result;
   String _query = '';
   Timer? _debounce;
@@ -179,7 +184,7 @@ class _SearchScreenState extends State<SearchScreen> with WidgetsBindingObserver
       });
       return;
     }
-    final indexes = StoreScope.read(context).searchableIndexes(type: _type);
+    final indexes = StoreScope.read(context).searchableIndexes(type: _type, model: _model);
     final result = await searchIndexes(indexes, query);
     if (!mounted || session != _session) return;
     setState(() {
@@ -282,33 +287,64 @@ class _SearchScreenState extends State<SearchScreen> with WidgetsBindingObserver
                       ),
                     ),
                     const SizedBox(height: 12),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        for (final type in [null, DocType.shopManual, DocType.omm, DocType.partsbook])
-                          ChoiceChip(
-                            label: Text(type?.label ?? 'Semua'),
-                            selected: _type == type,
-                            showCheckmark: false,
-                            // Compact so all four filters fit on one row on a 360 dp phone.
-                            visualDensity: VisualDensity.compact,
-                            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            labelPadding: const EdgeInsets.symmetric(horizontal: 4),
-                            selectedColor: AppColors.navyFill,
-                            labelStyle: TextStyle(
-                              fontSize: 12,
-                              color: _type == type ? Colors.white : AppColors.inkSoft,
-                              fontWeight: _type == type ? FontWeight.w600 : FontWeight.w400,
+                    // One row; with the model chip it scrolls sideways
+                    // instead of wrapping Partsbook onto a second line.
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      clipBehavior: Clip.none,
+                      child: Wrap(
+                        spacing: 8,
+                        children: [
+                          if (_model case final model?)
+                            InputChip(
+                              key: const Key('search-model'),
+                              label: Text(model),
+                              tooltip: 'Hapus filter model',
+                              visualDensity: VisualDensity.compact,
+                              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              labelPadding: const EdgeInsets.only(left: 4),
+                              backgroundColor: AppColors.orangeSoft,
+                              labelStyle: TextStyle(
+                                fontSize: 12,
+                                color: AppColors.orangeText,
+                                fontWeight: FontWeight.w600,
+                              ),
+                              side: BorderSide(color: AppColors.orange),
+                              shape: const StadiumBorder(),
+                              deleteIcon: Icon(Icons.close, size: 16, color: AppColors.orangeText),
+                              onDeleted: () {
+                                setState(() => _model = null);
+                                _run();
+                              },
+                              onPressed: () {
+                                setState(() => _model = null);
+                                _run();
+                              },
                             ),
-                            side: BorderSide(color: _type == type ? AppColors.navyFill : AppColors.border),
-                            shape: const StadiumBorder(),
-                            onSelected: (_) {
-                              setState(() => _type = type);
-                              _run();
-                            },
-                          ),
-                      ],
+                          for (final type in [null, DocType.shopManual, DocType.omm, DocType.partsbook])
+                            ChoiceChip(
+                              label: Text(type?.label ?? 'Semua'),
+                              selected: _type == type,
+                              showCheckmark: false,
+                              // Compact so all four filters fit on one row on a 360 dp phone.
+                              visualDensity: VisualDensity.compact,
+                              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+                              selectedColor: AppColors.navyFill,
+                              labelStyle: TextStyle(
+                                fontSize: 12,
+                                color: _type == type ? Colors.white : AppColors.inkSoft,
+                                fontWeight: _type == type ? FontWeight.w600 : FontWeight.w400,
+                              ),
+                              side: BorderSide(color: _type == type ? AppColors.navyFill : AppColors.border),
+                              shape: const StadiumBorder(),
+                              onSelected: (_) {
+                                setState(() => _type = type);
+                                _run();
+                              },
+                            ),
+                        ],
+                      ),
                     ),
                   ],
                 ),
@@ -354,8 +390,10 @@ class _SearchScreenState extends State<SearchScreen> with WidgetsBindingObserver
           if (recent.isNotEmpty) ...[
             Padding(
               padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
-              child: Text('TERAKHIR DICARI',
-                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, letterSpacing: 1, color: AppColors.muted)),
+              child: Text(
+                'TERAKHIR DICARI',
+                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, letterSpacing: 1, color: AppColors.muted),
+              ),
             ),
             AppCard(
               child: Column(
@@ -380,8 +418,12 @@ class _SearchScreenState extends State<SearchScreen> with WidgetsBindingObserver
                                     AppIcon(AppGlyph.clock, size: 18, color: AppColors.muted),
                                     const SizedBox(width: 12),
                                     Expanded(
-                                      child: Text(q,
-                                          maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)),
+                                      child: Text(
+                                        q,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(fontSize: 13),
+                                      ),
                                     ),
                                   ],
                                 ),
@@ -466,12 +508,15 @@ class _SearchScreenState extends State<SearchScreen> with WidgetsBindingObserver
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(store.unitNameOf(file),
-                                    style: TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w600,
-                                        letterSpacing: 0.5,
-                                        color: AppColors.muted)),
+                                Text(
+                                  store.unitNameOf(file),
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                    letterSpacing: 0.5,
+                                    color: AppColors.muted,
+                                  ),
+                                ),
                                 Text(file.title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
                               ],
                             ),

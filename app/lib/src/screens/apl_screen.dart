@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../apl.dart';
+import '../cetok.dart' show unitModelCode;
 import '../theme.dart';
 import '../widgets/app_icons.dart';
 import '../widgets/common.dart';
@@ -226,7 +227,7 @@ class _AplDocScreenState extends State<AplDocScreen> {
                   selected: _selected,
                   hits: _hits,
                   onSelect: (c) => setState(() => _selected = c),
-                  onSearch: (c) => openPartSearch(context, c.text),
+                  onSearch: (c) => openPartSearch(context, c.text, model: aplModel(widget.entry)),
                 ),
               ),
               if (doc.sheets.length > 1)
@@ -252,9 +253,17 @@ class _AplDocScreenState extends State<AplDocScreen> {
 
 /// Cari, opened over the APL with the part number already searched; back
 /// returns to the sheet.
-Future<void> openPartSearch(BuildContext context, String partNumber) => Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => SearchScreen(initialQuery: partNumber.trim())),
+Future<void> openPartSearch(BuildContext context, String partNumber, {String? model}) =>
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => SearchScreen(initialQuery: partNumber.trim(), model: model)),
     );
+
+/// The unit model an APL belongs to (PC210-10M0 -> PC210), which limits Cari
+/// to that model's manuals; null when the APL names no unit.
+String? aplModel(AplEntry entry) {
+  if (entry.unit.trim().isEmpty) return null;
+  return unitModelCode(entry.unit);
+}
 
 /// Excel's name box and formula bar: which cell is picked and its text.
 class _NameBar extends StatelessWidget {

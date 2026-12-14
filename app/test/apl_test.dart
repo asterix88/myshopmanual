@@ -52,6 +52,7 @@ void main() {
     expect(sheet.find('track roller'), hasLength(3));
     expect(columnName(28), 'AB');
     expect(tidyAplTitle('OVH UC PART II PLAN JANUARI 2027'), 'OVH UC Part II Plan Januari 2027');
+    expect(aplModel(doc.entry), 'PC210');
   });
 
   testWidgets('APL opens from Home; a tapped part number searches Cari over the sheet', (tester) async {
@@ -107,6 +108,11 @@ void main() {
     final search = tester.widget<SearchScreen>(find.byType(SearchScreen).last);
     expect(search.initialQuery, '20Y-30-00750');
     expect(find.widgetWithText(TextField, '20Y-30-00750'), findsOneWidget);
+    expect(search.model, 'PC210');
+    expect(find.byKey(const Key('search-model')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('search-model')));
+    await tester.pump();
+    expect(find.byKey(const Key('search-model')), findsNothing);
 
     await tester.tap(find.byKey(const Key('search-back')));
     await settle(tester);
