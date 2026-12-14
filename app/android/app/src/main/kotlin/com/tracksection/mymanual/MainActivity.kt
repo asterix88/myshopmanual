@@ -16,21 +16,23 @@ class MainActivity : FlutterActivity() {
     companion object {
         const val OPEN = "open"
         const val OPEN_DOWNLOADS = "downloads"
+        const val OPEN_CHAT = "chat"
     }
 
     private var keepAlive: MethodChannel? = null
 
-    /** The download notification started the app; Dart asks once it runs. */
-    private var openDownloads = false
+    /** What the keep-alive notification that started the app opens
+     *  (downloads or Nyel AI); Dart asks once it runs. */
+    private var openOnStart: String? = null
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.getStringExtra(OPEN) == OPEN_DOWNLOADS) keepAlive?.invokeMethod("openDownloads", null)
+        intent.getStringExtra(OPEN)?.let { keepAlive?.invokeMethod("open", it) }
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        openDownloads = intent?.getStringExtra(OPEN) == OPEN_DOWNLOADS
+        openOnStart = intent?.getStringExtra(OPEN)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "mymanual/diagnostics").setMethodCallHandler { call, result ->
             when (call.method) {
                 "exits" -> result.success(exits())
@@ -72,13 +74,26 @@ class MainActivity : FlutterActivity() {
             when (call.method) {
                 "start", "stop" -> {
                     intent.putExtra("text", call.argument<String>("text"))
+                    intent.putExtra(OPEN, call.argument<String>("open"))
                     intent.putExtra("stop", call.method == "stop")
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
+                    try {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
+                    } catch (e: IllegalStateException) {
+                        // Android refused a start from the background: a
+                        // stop still ends the running service.
+                        if (call.method == "stop") stopService(intent) else throw e
+                    }
+                    result.success(null)
+                }
+                // Another reason holds the running service: only its text
+                // changes (a service start may be refused in the background).
+                "text" -> {
+                    KeepAliveService.update(this, call.argument<String>("text") ?: "", call.argument<String>("open"))
                     result.success(null)
                 }
                 "takeOpen" -> {
-                    result.success(openDownloads)
-                    openDownloads = false
+                    result.success(openOnStart)
+                    openOnStart = null
                 }
                 else -> result.notImplemented()
             }

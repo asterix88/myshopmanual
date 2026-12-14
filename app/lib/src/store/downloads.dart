@@ -28,7 +28,7 @@ extension AppStoreDownloads on AppStore {
     final targets = {file.index: indexPath(file), file.pdf: pdfPath(file)};
     // Keeps the app alive with a notification while it downloads, so moving
     // to another app does not stop it.
-    if (downloads.length == 1) unawaited(KeepAlive.start('Mengunduh manual'));
+    if (downloads.length == 1) unawaited(KeepAlive.hold(KeepAliveReason.download));
     try {
       var done = 0;
       for (final e in targets.entries) {
@@ -63,7 +63,7 @@ extension AppStoreDownloads on AppStore {
       throw DownloadInterrupted();
     } finally {
       downloads.remove(file.key);
-      if (downloads.isEmpty) unawaited(KeepAlive.stop());
+      if (downloads.isEmpty) unawaited(KeepAlive.release(KeepAliveReason.download));
       _changed();
     }
   }

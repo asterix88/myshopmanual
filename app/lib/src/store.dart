@@ -880,6 +880,11 @@ class AppStore extends ChangeNotifier {
 
   void askAi(String question) {
     _pendingAiQuestion = question;
+    openAi();
+  }
+
+  /// Switches to the Nyel AI tab (its notification was tapped).
+  void openAi() {
     aiAsks++;
     notifyListeners();
   }

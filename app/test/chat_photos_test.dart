@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/testing.dart';
+import 'package:mymanual/src/ai.dart';
 import 'package:mymanual/src/screens/chat_screen.dart';
 import 'package:mymanual/src/screens/shell.dart';
 import 'package:mymanual/src/store.dart';
@@ -12,6 +13,7 @@ import 'store_test.dart' show fixtureServer;
 
 void main() {
   testWidgets('a question with photos that fails to send puts them back in the input', (tester) async {
+    AiChat.retryDelay = Duration.zero;
     late AppStore store;
     late File photo;
     await tester.runAsync(() async {

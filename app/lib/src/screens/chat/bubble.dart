@@ -9,6 +9,7 @@ class _Bubble extends StatelessWidget {
     super.key,
     required this.entry,
     this.popIn = false,
+    this.typeIn = false,
     this.highlight = '',
     this.current = false,
     this.card,
@@ -33,6 +34,10 @@ class _Bubble extends StatelessWidget {
 
   /// Pops in when first shown (a message just sent or answered).
   final bool popIn;
+
+  /// A fresh answer: its words appear a few at a time, like a reply being
+  /// written; the sources and rating follow once all the text is there.
+  final bool typeIn;
 
   /// Words searched for in the conversation, marked in the text.
   final String highlight;
@@ -216,18 +221,30 @@ class _Bubble extends StatelessWidget {
         ],
       );
     }
-    return Padding(
-      padding: const EdgeInsets.only(right: 24, bottom: 12),
-      child: AppCard(
-        color: card,
-        padding: const EdgeInsets.all(14),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: _content(context)),
-      ),
-    );
+    Widget card(int? shown) => Padding(
+          padding: const EdgeInsets.only(right: 24, bottom: 12),
+          child: AppCard(
+            color: this.card,
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // A long answer's card is full width from the first word, as
+                // it ends up, so it only grows downwards while writing.
+                if (shown != null && (entry.text.length > 60 || entry.text.contains('\n')))
+                  const SizedBox(width: double.infinity),
+                ..._content(context, shown),
+              ],
+            ),
+          ),
+        );
+    if (!typeIn || entry.kind != EntryKind.message || entry.failed) return card(null);
+    return _TypeIn(length: entry.text.length, builder: card);
   }
 
-  /// What goes in the answer card, by the kind of entry.
-  List<Widget> _content(BuildContext context) {
+  /// What goes in the answer card, by the kind of entry. With [shown], only
+  /// that many characters of a message are written so far ([_TypeIn]).
+  List<Widget> _content(BuildContext context, [int? shown]) {
     switch (entry.kind) {
       case EntryKind.opening:
         return [_TutorQuestion(entry.text)];
@@ -255,6 +272,13 @@ class _Bubble extends StatelessWidget {
           ..._answer(context, entry.text),
         ];
       case EntryKind.message:
+        if (shown != null && shown < entry.text.length) {
+          // Still writing: the text so far, nothing under it yet.
+          return [
+            for (final picture in entry.pictures) ...[_PagePicture(source: picture), const SizedBox(height: 12)],
+            _answerText(withoutSourceNumbers(typedSoFar(entry.text, shown))),
+          ];
+        }
         if (!entry.tutor || entry.failed) return [..._answer(context, entry.text), _footer];
         final (:text, :question) = splitTutorQuestion(entry.text);
         return [
@@ -378,6 +402,69 @@ class _AnswerFooter extends StatelessWidget {
           ],
         ],
       ),
+    );
+  }
+}
+
+/// The first [shown] characters of [text], cut after a whole word, with a
+/// bold run that is still open closed, so no stray ** shows while writing.
+@visibleForTesting
+String typedSoFar(String text, int shown) {
+  if (shown >= text.length) return text;
+  if (shown <= 0) return '';
+  var cut = text.lastIndexOf(RegExp(r'\s'), shown);
+  if (cut <= 0) cut = shown;
+  // A title line comes whole, so it doesn't turn from plain to bold.
+  final lineStart = text.lastIndexOf('\n', cut - 1) + 1;
+  var lineEnd = text.indexOf('\n', lineStart);
+  if (lineEnd < 0) lineEnd = text.length;
+  final line = text.substring(lineStart, lineEnd).trim();
+  if (cut < lineEnd &&
+      (RegExp(r'^#{1,6}\s|^\*\*[^*]+\*\*:?$').hasMatch(line) || (line.endsWith(':') && line.length <= 60))) {
+    cut = lineEnd;
+  }
+  var part = text.substring(0, cut);
+  // A list number or bullet without its words yet.
+  part = part.replaceFirst(RegExp(r'\n\s*(\d{1,2}[.)]|[-•*])\s*$'), '');
+  // A source number [3] half written would show as text: leave it out.
+  part = part.replaceFirst(RegExp(r'\s*\[[\d,\s]*$'), '');
+  part = part.trimRight();
+  if ('**'.allMatches(part).length.isOdd) part = '$part**';
+  return part;
+}
+
+/// Writes an answer out a few words at a time, then shows the rest of the
+/// card (sources, rating). Long answers take longer, up to 2.5 seconds.
+class _TypeIn extends StatefulWidget {
+  const _TypeIn({required this.length, required this.builder});
+
+  final int length;
+  final Widget Function(int? shown) builder;
+
+  @override
+  State<_TypeIn> createState() => _TypeInState();
+}
+
+class _TypeInState extends State<_TypeIn> with SingleTickerProviderStateMixin {
+  late final _controller = AnimationController(
+    vsync: this,
+    duration: Duration(milliseconds: (widget.length * 9).clamp(600, 2500)),
+  )..forward();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, _) {
+        if (_controller.isCompleted) return widget.builder(null);
+        return widget.builder((widget.length * _controller.value).round());
+      },
     );
   }
 }

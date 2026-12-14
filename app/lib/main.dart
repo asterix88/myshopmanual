@@ -52,10 +52,13 @@ Future<void> main() async {
       MaterialPageRoute(builder: (_) => const UpdatesScreen()),
     ),
     onOpenQuiz: () => QuizReminders.openRequested.value = true,
+    onOpenChat: () => _openChat(store),
     onPermissionAnswered: permission.complete,
   ));
-  // Tapping the download notification shows the manual being downloaded.
-  unawaited(KeepAlive.listen(() {
+  // Tapping the download notification shows the manual being downloaded;
+  // tapping Nyel AI's shows the chat.
+  unawaited(KeepAlive.listen((open) {
+    if (open == 'chat') return _openChat(store);
     final key = store.downloads.keys.firstOrNull;
     final file = key == null ? null : store.fileByKey(key);
     if (file == null) return;
@@ -65,6 +68,12 @@ Future<void> main() async {
   }));
   // Check the server in the background; the app works offline meanwhile.
   unawaited(store.refresh());
+}
+
+/// Shows the Nyel AI tab, over whatever page is open.
+void _openChat(AppStore store) {
+  _navigator.currentState?.popUntil((route) => route.isFirst);
+  store.openAi();
 }
 
 /// Before this version the AI and the PDF viewer could write the same cache

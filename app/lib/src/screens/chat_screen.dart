@@ -12,17 +12,19 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide KeepAlive;
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 
 import '../ai.dart';
 import '../diagnostics.dart';
+import '../keep_alive.dart';
 import '../models.dart';
 import '../page_image.dart';
 import '../store.dart';
 import '../theme.dart';
+import '../update_notifications.dart' show showAiAnswerReady;
 import '../voice.dart';
 import '../widgets/app_icons.dart';
 import '../widgets/common.dart';
@@ -79,6 +81,10 @@ class _ChatScreenState extends State<ChatScreen> {
   /// Messages sent or answered while the chat is open: they pop in, like in
   /// WhatsApp. Earlier ones loaded from the phone just appear.
   final _fresh = <ChatEntry>{};
+
+  /// Answers written out word by word ([_TypeIn]): those that came while
+  /// the chat was on screen.
+  final _typing = <ChatEntry>{};
   bool _loaded = false;
 
   @override
@@ -386,11 +392,17 @@ class _ChatScreenState extends State<ChatScreen> {
     });
     var failed = false;
     _scrollToEnd();
+    // Keeps the app and its connection alive while the mechanic switches to
+    // another app; Android would otherwise cut the request off.
+    unawaited(KeepAlive.hold(KeepAliveReason.ai));
     ChatEntry answer;
     try {
       answer = await request((s) {
         if (mounted) setState(() => _status = s);
       });
+      if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+        unawaited(showAiAnswerReady());
+      }
     } on AiException catch (e) {
       failed = true;
       answer = ChatEntry.assistant(e.message, failed: true);
@@ -399,10 +411,13 @@ class _ChatScreenState extends State<ChatScreen> {
       // Never leave the chat stuck on its status line.
       debugPrint('Nyel AI failed: $e\n$stack');
       answer = ChatEntry.assistant('Gagal mencari jawaban. Coba lagi', failed: true);
+    } finally {
+      unawaited(KeepAlive.release(KeepAliveReason.ai));
     }
     if (!mounted) return failed;
     setState(() {
       _add(answer);
+      if (!failed && WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) _typing.add(answer);
       _status = null;
       if (_chat.offerDue) {
         _add(ChatEntry.offer());
@@ -547,6 +562,7 @@ class _ChatScreenState extends State<ChatScreen> {
     setState(() {
       _entries.clear();
       _fresh.clear();
+      _typing.clear();
       if (_chat.learning && _chat.questionsLeft != 0) {
         _entries
           ..add(ChatEntry.learning(on: true, at: DateTime.now()))
@@ -642,6 +658,7 @@ class _ChatScreenState extends State<ChatScreen> {
             ..clear()
             ..addAll(entries);
           _fresh.clear();
+      _typing.clear();
         });
         _scrollToEnd();
       });
@@ -836,6 +853,7 @@ class _ChatScreenState extends State<ChatScreen> {
       key: _bubbleKey(i),
       entry: entry,
       popIn: _fresh.contains(entry),
+      typeIn: _typing.contains(entry),
       highlight: _searching ? _query : '',
       current: _searching && _hits.isNotEmpty && _hits[_hit] == i,
       card: colors.surface,

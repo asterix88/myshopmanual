@@ -8,7 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:mymanual/src/ai.dart';
 import 'package:mymanual/src/auth.dart';
-import 'package:mymanual/src/screens/chat_screen.dart' show splitTutorQuestion;
+import 'package:mymanual/src/screens/chat_screen.dart' show splitTutorQuestion, typedSoFar;
 import 'package:mymanual/src/store.dart';
 
 import 'store_test.dart' show fixtureServer, testSession;
@@ -485,6 +485,41 @@ void main() {
       throwsA(isA<AiException>().having((e) => e.message, 'message', 'AI sedang sibuk. Coba lagi sebentar lagi.')),
     );
     store.dispose();
+  });
+
+  test('a dropped connection is tried again, then reported', () async {
+    AiChat.retryDelay = Duration.zero;
+    final store = await AppStore.open(root: root, client: fixtureServer());
+    var calls = 0;
+    // Drops once (the mechanic switched apps), then answers.
+    final flaky = MockClient((_) async {
+      if (++calls == 1) throw const SocketException('Connection reset');
+      return http.Response(jsonEncode({'finish_reason': 'stop', 'message': {'content': 'Oke.'}}), 200);
+    });
+    final chat = AiChat(store: store, client: flaky, endpoint: Uri.parse('https://ai.test/chat'));
+    expect((await chat.ask('halo')).text, 'Oke.');
+    expect(calls, 2);
+
+    calls = 0;
+    final down = MockClient((_) async {
+      calls++;
+      throw const SocketException('No route');
+    });
+    final offline = AiChat(store: store, client: down, endpoint: Uri.parse('https://ai.test/chat'));
+    await expectLater(offline.ask('halo'), throwsA(isA<AiException>()));
+    expect(calls, AiChat.retries);
+    store.dispose();
+  });
+
+  test('an answer being written shows whole words and no half-made markup', () {
+    const text = 'Penyebab umum:\n\n1. **Filter tersumbat**: aliran turun [2].\n2. Seal bocor';
+    expect(typedSoFar(text, 0), '');
+    expect(typedSoFar(text, 5), 'Penyebab umum:');
+    expect(typedSoFar(text, 18), 'Penyebab umum:');
+    expect(typedSoFar(text, 30), 'Penyebab umum:\n\n1. **Filter**');
+    expect(typedSoFar(text, 55), 'Penyebab umum:\n\n1. **Filter tersumbat**: aliran turun');
+    expect(typedSoFar(text, 60), 'Penyebab umum:\n\n1. **Filter tersumbat**: aliran turun [2].');
+    expect(typedSoFar(text, text.length), text);
   });
 
   test('stars in an answer become bold runs', () {
