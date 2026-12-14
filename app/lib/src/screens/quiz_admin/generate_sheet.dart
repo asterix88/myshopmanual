@@ -27,6 +27,11 @@ class _QuizGenerateSheetState extends State<QuizGenerateSheet> {
   bool _busy = false;
   String? _status;
 
+  /// Why the last try failed, shown at the top of the sheet (a snackbar
+  /// would sit behind it); [_noText] adds the Buat manual shortcut.
+  String? _error;
+  bool _noText = false;
+
   @override
   void dispose() {
     if (widget.client == null) _client.close();
@@ -38,6 +43,8 @@ class _QuizGenerateSheetState extends State<QuizGenerateSheet> {
     final file = widget.file;
     setState(() {
       _busy = true;
+      _error = null;
+      _noText = false;
       _status = 'Membaca halaman ${widget.page}…';
     });
     try {
@@ -48,7 +55,10 @@ class _QuizGenerateSheetState extends State<QuizGenerateSheet> {
       final page = widget.page;
       final found = await _pageText(path, page);
       final text = found?.text.trim() ?? '';
-      if (text.length < 80) throw Exception('Halaman ini hampir tanpa teks. Pilih halaman lain');
+      if (text.length < 80) {
+        _noText = true;
+        throw Exception('Halaman ini hampir tanpa teks. Pilih halaman lain.');
+      }
       if (!mounted) return;
       setState(() => _status = 'Nyel AI menyusun soal…');
       final result = await QuizApi(store, _client).generate(
@@ -86,9 +96,15 @@ class _QuizGenerateSheetState extends State<QuizGenerateSheet> {
       setState(() {
         _busy = false;
         _status = null;
+        _error = errorText(e);
       });
-      showError(context, e);
     }
+  }
+
+  void _write() {
+    Navigator.of(context).pushReplacement(MaterialPageRoute<void>(
+      builder: (_) => QuizWriteScreen(file: widget.file, page: widget.page, client: widget.client),
+    ));
   }
 
   /// The question types on the sheet, in the order of the approved design
@@ -148,11 +164,7 @@ class _QuizGenerateSheetState extends State<QuizGenerateSheet> {
           children: [
             _SheetHeader(title: 'Buat soal quiz', subtitle: '${widget.file.title} · hal. ${widget.page}'),
             const SizedBox(height: 16),
-            option(AppGlyph.pencil, 'Buat manual', 'Tulis soal dan kunci jawaban sendiri', () {
-              Navigator.of(context).pushReplacement(MaterialPageRoute<void>(
-                builder: (_) => QuizWriteScreen(file: widget.file, page: widget.page, client: widget.client),
-              ));
-            }),
+            option(AppGlyph.pencil, 'Buat manual', 'Tulis soal dan kunci jawaban sendiri', _write),
             const SizedBox(height: 10),
             option(AppGlyph.nyel, 'Otomatis oleh AI', 'Nyel AI membuat 1–5 soal dari halaman ini', () {
               setState(() => _ai = true);
@@ -174,6 +186,10 @@ class _QuizGenerateSheetState extends State<QuizGenerateSheet> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _SheetHeader(title: 'Buat soal quiz', subtitle: '${widget.file.title} · hal. ${widget.page}'),
+            if (_error case final error?) ...[
+              const SizedBox(height: 10),
+              _SheetError(message: error, onWrite: _noText ? _write : null),
+            ],
             const SizedBox(height: 16),
             const _SheetLabel('Jenis soal'),
             Row(children: [
@@ -441,3 +457,51 @@ class _CountPicker extends StatelessWidget {
 /// refuses).
 Future<({String text, String? section})?> _pageText(String path, int page) =>
     Isolate.run(() => pageTextSync(path, page));
+
+/// A failed try, at the top of the Buat soal sheet.
+class _SheetError extends StatelessWidget {
+  const _SheetError({required this.message, this.onWrite});
+
+  final String message;
+  final VoidCallback? onWrite;
+
+  @override
+  Widget build(BuildContext context) {
+    final danger = AppColors.danger;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      decoration: BoxDecoration(
+        color: danger.withValues(alpha: 0.08),
+        border: Border.all(color: danger.withValues(alpha: 0.35)),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.error_outline, size: 18, color: danger),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(message, style: TextStyle(fontSize: 13, color: danger)),
+                if (onWrite != null)
+                  TextButton(
+                    onPressed: onWrite,
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      minimumSize: const Size(0, 36),
+                      tapTargetSize: MaterialTapTargetSize.padded,
+                      foregroundColor: AppColors.navy,
+                      textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                    ),
+                    child: const Text('Buat manual'),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

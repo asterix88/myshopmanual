@@ -153,12 +153,14 @@ class EmptyState extends StatelessWidget {
   }
 }
 
+/// The message of [error] without its "Exception:" / "FooException:" prefix.
+String errorText(Object error) => switch (error) {
+      final Exception e => e.toString().replaceFirst(RegExp(r'^\w*Exception:?\s*'), ''),
+      _ => '$error',
+    };
+
 void showError(BuildContext context, Object error) {
-  final text = switch (error) {
-    final Exception e => e.toString().replaceFirst(RegExp(r'^\w+Exception:?\s*'), ''),
-    _ => '$error',
-  };
-  ScaffoldMessenger.of(context).showSnackBar(AppSnackBar(content: Text('Gagal: $text')));
+  ScaffoldMessenger.of(context).showSnackBar(AppSnackBar(content: Text('Gagal: ${errorText(error)}')));
 }
 
 /// "Coba lagi" under an empty state that waits for the manual list: fetches

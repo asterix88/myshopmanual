@@ -18,10 +18,24 @@ import 'shell.dart';
 /// covers or uncovers words; Pratinjau shows the picture as the mechanic
 /// sees it. Two fingers zoom and move the page. It opens on the last saved
 /// edit, or the automatic choice.
+/// A picture made before its question is saved; sent with the question.
+class QuizPictureDraft {
+  const QuizPictureDraft({required this.edit, required this.png, this.letter});
+
+  final Map<String, dynamic> edit;
+  final Uint8List png;
+  final String? letter;
+}
+
 class QuizCropScreen extends StatefulWidget {
-  const QuizCropScreen({super.key, required this.api, required this.file, required this.question, this.page});
+  const QuizCropScreen(
+      {super.key, required this.api, required this.file, required this.question, this.page, this.keep = false});
 
   final QuizApi api;
+
+  /// Buat soal manual: the question is not saved yet, so "Pakai gambar"
+  /// returns a [QuizPictureDraft] instead of sending the picture.
+  final bool keep;
   final ManualFile file;
   final QuizQuestion question;
 
@@ -157,6 +171,14 @@ class _QuizCropScreenState extends State<QuizCropScreen> {
     }
     setState(() => _saving = true);
     try {
+      if (widget.keep) {
+        final png = await _edit.png(page);
+        _saved = _edit;
+        if (mounted) {
+          Navigator.pop(context, QuizPictureDraft(edit: _edit.toJson(page.scale), png: png, letter: _edit.letter));
+        }
+        return;
+      }
       await widget.api.saveImageEdit(widget.question.id, _edit.toJson(page.scale));
       await widget.api.uploadImage(widget.question.id, await _edit.png(page), letter: _edit.letter);
       _saved = _edit;
@@ -684,7 +706,7 @@ class _QuizCropScreenState extends State<QuizCropScreen> {
         Expanded(
           child: FilledButton(
             onPressed: busy ? null : _save,
-            child: Text(_saving ? 'Menyimpan…' : 'Simpan'),
+            child: Text(_saving ? 'Menyimpan…' : widget.keep ? 'Pakai gambar' : 'Simpan'),
           ),
         ),
       ]),

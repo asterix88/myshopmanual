@@ -21,7 +21,8 @@ class _QuizWriteScreenState extends State<QuizWriteScreen> {
   String _type = 'pg';
   String _topic = 'struktur';
   int _answer = 0;
-  bool _picture = false;
+  /// The picture made with Tambah gambar, sent after the question is saved.
+  QuizPictureDraft? _picture;
   bool _busy = false;
 
   static const _types = [('pg', 'Pilihan ganda'), ('bs', 'Benar/Salah'), ('kartu', 'Kartu')];
@@ -80,6 +81,21 @@ class _QuizWriteScreenState extends State<QuizWriteScreen> {
     };
   }
 
+  /// Opens Atur gambar on the source page; the picture is kept on the phone
+  /// until the question is saved.
+  Future<void> _editPicture() async {
+    final store = StoreScope.read(context);
+    final picture = await Navigator.of(context).push<QuizPictureDraft>(MaterialPageRoute(
+      builder: (_) => QuizCropScreen(
+        api: QuizApi(store, _client),
+        file: widget.file,
+        keep: true,
+        question: QuizQuestion({..._question(store), 'id': '', 'image_edit': _picture?.edit}),
+      ),
+    ));
+    if (picture != null && mounted) setState(() => _picture = picture);
+  }
+
   Future<void> _save({required bool publish}) async {
     final problem = _problem;
     if (problem != null) {
@@ -100,21 +116,26 @@ class _QuizWriteScreenState extends State<QuizWriteScreen> {
           // Made again when the question is approved.
         }
       }
+      // The question is saved; a failed picture must not make a second one.
+      var pictureFailed = false;
+      if (_picture case final picture? when _type != 'kartu') {
+        try {
+          await api.saveImageEdit(id, picture.edit);
+          await api.uploadImage(id, picture.png, letter: picture.letter);
+        } on Object {
+          pictureFailed = true;
+        }
+      }
       QuizApi.changed.value++;
       if (!mounted) return;
       final messenger = ScaffoldMessenger.of(context);
-      final navigator = Navigator.of(context);
-      if (_picture && _type != 'kartu') {
-        await navigator.pushReplacement(
-          MaterialPageRoute<bool>(
-            builder: (_) =>
-                QuizCropScreen(api: api, file: widget.file, question: QuizQuestion({...question, 'id': id})),
-          ),
-        );
-      } else {
-        navigator.pop();
-      }
-      messenger.showSnackBar(AppSnackBar(content: Text(publish ? 'Soal diterbitkan' : 'Soal disimpan ke Draf')));
+      Navigator.of(context).pop();
+      messenger.showSnackBar(AppSnackBar(
+        content: Text([
+          publish ? 'Soal diterbitkan' : 'Soal disimpan ke Draf',
+          if (pictureFailed) 'gambar gagal terkirim, tambahkan dari Kelola soal quiz',
+        ].join(', ')),
+      ));
     } catch (e) {
       if (!mounted) return;
       setState(() => _busy = false);
@@ -217,16 +238,42 @@ class _QuizWriteScreenState extends State<QuizWriteScreen> {
           ),
           if (_type != 'kartu') ...[
             const SizedBox(height: 8),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: FilterChip(
-                avatar: Icon(Icons.add_photo_alternate_outlined, size: 18, color: AppColors.navy),
-                label: const Text('Tambah gambar'),
-                selected: _picture,
-                showCheckmark: false,
-                onSelected: _busy ? null : (v) => setState(() => _picture = v),
+            if (_picture case final picture?)
+              AppCard(
+                padding: const EdgeInsets.all(8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: Image.memory(picture.png, fit: BoxFit.contain),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(children: [
+                      OutlinedButton.icon(
+                        onPressed: _busy ? null : _editPicture,
+                        icon: const Icon(Icons.edit_outlined, size: 18),
+                        label: const Text('Atur gambar'),
+                      ),
+                      const SizedBox(width: 8),
+                      OutlinedButton(
+                        onPressed: _busy ? null : () => setState(() => _picture = null),
+                        style: OutlinedButton.styleFrom(foregroundColor: AppColors.danger),
+                        child: const Text('Hapus gambar'),
+                      ),
+                    ]),
+                  ],
+                ),
+              )
+            else
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(
+                  onPressed: _busy ? null : _editPicture,
+                  icon: Icon(Icons.add_photo_alternate_outlined, size: 18, color: AppColors.navy),
+                  label: const Text('Tambah gambar'),
+                ),
               ),
-            ),
           ],
         ],
       ),
