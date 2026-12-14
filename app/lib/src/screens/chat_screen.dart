@@ -81,6 +81,10 @@ class _ChatScreenState extends State<ChatScreen> {
   /// Messages sent or answered while the chat is open: they pop in, like in
   /// WhatsApp. Earlier ones loaded from the phone just appear.
   final _fresh = <ChatEntry>{};
+
+  /// Answers written out word by word ([_TypeIn]): those that came while
+  /// the chat was on screen.
+  final _typing = <ChatEntry>{};
   bool _loaded = false;
 
   @override
@@ -413,6 +417,7 @@ class _ChatScreenState extends State<ChatScreen> {
     if (!mounted) return failed;
     setState(() {
       _add(answer);
+      if (!failed && WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) _typing.add(answer);
       _status = null;
       if (_chat.offerDue) {
         _add(ChatEntry.offer());
@@ -557,6 +562,7 @@ class _ChatScreenState extends State<ChatScreen> {
     setState(() {
       _entries.clear();
       _fresh.clear();
+      _typing.clear();
       if (_chat.learning && _chat.questionsLeft != 0) {
         _entries
           ..add(ChatEntry.learning(on: true, at: DateTime.now()))
@@ -652,6 +658,7 @@ class _ChatScreenState extends State<ChatScreen> {
             ..clear()
             ..addAll(entries);
           _fresh.clear();
+      _typing.clear();
         });
         _scrollToEnd();
       });
@@ -846,6 +853,7 @@ class _ChatScreenState extends State<ChatScreen> {
       key: _bubbleKey(i),
       entry: entry,
       popIn: _fresh.contains(entry),
+      typeIn: _typing.contains(entry),
       highlight: _searching ? _query : '',
       current: _searching && _hits.isNotEmpty && _hits[_hit] == i,
       card: colors.surface,

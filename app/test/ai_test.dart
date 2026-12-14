@@ -8,7 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:mymanual/src/ai.dart';
 import 'package:mymanual/src/auth.dart';
-import 'package:mymanual/src/screens/chat_screen.dart' show splitTutorQuestion;
+import 'package:mymanual/src/screens/chat_screen.dart' show splitTutorQuestion, typedSoFar;
 import 'package:mymanual/src/store.dart';
 
 import 'store_test.dart' show fixtureServer, testSession;
@@ -509,6 +509,17 @@ void main() {
     await expectLater(offline.ask('halo'), throwsA(isA<AiException>()));
     expect(calls, AiChat.retries);
     store.dispose();
+  });
+
+  test('an answer being written shows whole words and no half-made markup', () {
+    const text = 'Penyebab umum:\n\n1. **Filter tersumbat**: aliran turun [2].\n2. Seal bocor';
+    expect(typedSoFar(text, 0), '');
+    expect(typedSoFar(text, 5), 'Penyebab umum:');
+    expect(typedSoFar(text, 18), 'Penyebab umum:');
+    expect(typedSoFar(text, 30), 'Penyebab umum:\n\n1. **Filter**');
+    expect(typedSoFar(text, 55), 'Penyebab umum:\n\n1. **Filter tersumbat**: aliran turun');
+    expect(typedSoFar(text, 60), 'Penyebab umum:\n\n1. **Filter tersumbat**: aliran turun [2].');
+    expect(typedSoFar(text, text.length), text);
   });
 
   test('stars in an answer become bold runs', () {
