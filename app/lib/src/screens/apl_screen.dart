@@ -4,17 +4,20 @@ import 'package:flutter/material.dart';
 
 import '../apl.dart';
 import '../cetok.dart' show unitModelCode;
+import '../store.dart';
 import '../theme.dart';
 import '../widgets/app_icons.dart';
 import '../widgets/common.dart';
 import '../widgets/excavator_loader.dart';
 import '../widgets/tool_icons.dart';
 import 'search_screen.dart';
+import 'shell.dart' show StoreScope;
 
 Future<void> openApl(BuildContext context) =>
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AplListScreen()));
 
-/// The APL files, grouped by unit model.
+/// The APL files, grouped by unit model: the server's list (downloaded in
+/// the background), or the bundled sample while the server has none.
 class AplListScreen extends StatefulWidget {
   const AplListScreen({super.key, this.bundle});
 
@@ -26,73 +29,82 @@ class AplListScreen extends StatefulWidget {
 }
 
 class _AplListScreenState extends State<AplListScreen> {
-  late final Future<List<AplEntry>> _index = loadAplIndex(widget.bundle);
+  late final Future<List<AplEntry>> _bundled = loadAplIndex(widget.bundle);
+  late final AplReader _bundleRead = bundleReader(widget.bundle);
 
   @override
   Widget build(BuildContext context) {
+    final store = StoreScope.of(context);
+    final server = store.catalog.apl;
     return Scaffold(
       appBar: AppBar(title: const Text('APL')),
-      body: FutureBuilder<List<AplEntry>>(
-        future: _index,
-        builder: (context, snap) {
-          if (snap.hasError) return const _Empty('APL belum tersedia');
-          final list = snap.data;
-          if (list == null) return const Center(child: ExcavatorLoader());
-          if (list.isEmpty) return const _Empty('APL belum tersedia');
-          final units = <String, List<AplEntry>>{};
-          for (final e in list) {
-            units.putIfAbsent(e.unit.isEmpty ? 'LAINNYA' : e.unit, () => []).add(e);
-          }
-          return ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-            children: [
-              for (final MapEntry(key: unit, value: files) in units.entries) ...[
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(4, 12, 4, 8),
-                  child: Text(
-                    unit,
-                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 0.6, color: AppColors.muted),
-                  ),
+      body: server.isNotEmpty
+          ? _list(server, store.readApl)
+          : FutureBuilder<List<AplEntry>>(
+              future: _bundled,
+              builder: (context, snap) {
+                if (snap.hasError) return const _Empty('APL belum tersedia');
+                final list = snap.data;
+                if (list == null) return const Center(child: ExcavatorLoader());
+                return _list(list, _bundleRead);
+              },
+            ),
+    );
+  }
+
+  Widget _list(List<AplEntry> list, AplReader read) {
+    if (list.isEmpty) return const _Empty('APL belum tersedia');
+    final groups = <String, List<AplEntry>>{};
+    for (final e in list) {
+      groups.putIfAbsent(e.group.isEmpty ? 'LAINNYA' : e.group, () => []).add(e);
+    }
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+      children: [
+        for (final MapEntry(key: group, value: files) in groups.entries) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 12, 4, 8),
+            child: Text(
+              group,
+              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 0.6, color: AppColors.muted),
+            ),
+          ),
+          for (final e in files)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: AppCard(
+                key: Key('apl-${e.id}'),
+                padding: const EdgeInsets.all(14),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => AplDocScreen(entry: e, read: read)),
                 ),
-                for (final e in files)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: AppCard(
-                      key: Key('apl-${e.id}'),
-                      padding: const EdgeInsets.all(14),
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute(builder: (_) => AplDocScreen(entry: e, bundle: widget.bundle)),
-                      ),
-                      child: Row(
+                child: Row(
+                  children: [
+                    AplPreview(entry: e, read: read),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          AplPreview(entry: e, bundle: widget.bundle),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  tidyAplTitle(e.title),
-                                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: AppColors.ink, height: 1.35),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  [if (e.code.isNotEmpty) e.code, '${e.parts} part number'].join(' · '),
-                                  style: TextStyle(fontSize: 12, color: AppColors.muted),
-                                ),
-                              ],
-                            ),
+                          Text(
+                            tidyAplTitle(e.title),
+                            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: AppColors.ink, height: 1.35),
                           ),
-                          Icon(Icons.chevron_right, color: AppColors.muted),
+                          const SizedBox(height: 2),
+                          Text(
+                            [if (e.code.isNotEmpty) e.code, '${e.parts} part number'].join(' · '),
+                            style: TextStyle(fontSize: 12, color: AppColors.muted),
+                          ),
                         ],
                       ),
                     ),
-                  ),
-              ],
-            ],
-          );
-        },
-      ),
+                    Icon(Icons.chevron_right, color: AppColors.muted),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ],
     );
   }
 }
@@ -119,17 +131,17 @@ class _Empty extends StatelessWidget {
 /// zoom. A tapped part number cell gets a search button beside it; the
 /// magnifier in the app bar finds text in the sheet.
 class AplDocScreen extends StatefulWidget {
-  const AplDocScreen({super.key, required this.entry, this.bundle});
+  const AplDocScreen({super.key, required this.entry, required this.read});
 
   final AplEntry entry;
-  final AssetBundle? bundle;
+  final AplReader read;
 
   @override
   State<AplDocScreen> createState() => _AplDocScreenState();
 }
 
 class _AplDocScreenState extends State<AplDocScreen> {
-  late final Future<AplDoc> _doc = loadAplCached(widget.entry, widget.bundle).then((d) {
+  late final Future<AplDoc> _doc = loadAplCached(widget.entry, widget.read).then((d) {
     _sheet = d.start;
     return d;
   });
@@ -203,7 +215,9 @@ class _AplDocScreenState extends State<AplDocScreen> {
       body: FutureBuilder<AplDoc>(
         future: _doc,
         builder: (context, snap) {
-          if (snap.hasError) return const _Empty('File APL tidak bisa dibuka');
+          if (snap.hasError) {
+            return _Empty(widget.entry.json == null ? 'File APL tidak bisa dibuka' : 'APL belum diunduh. Perlu koneksi internet');
+          }
           final doc = snap.data;
           if (doc == null) return const Center(child: ExcavatorLoader());
           if (doc.sheets.isEmpty) return const _Empty('File APL kosong');
@@ -261,8 +275,8 @@ Future<void> openPartSearch(BuildContext context, String partNumber, {String? mo
 /// The unit model an APL belongs to (PC210-10M0 -> PC210), which limits Cari
 /// to that model's manuals; null when the APL names no unit.
 String? aplModel(AplEntry entry) {
-  if (entry.unit.trim().isEmpty) return null;
-  return unitModelCode(entry.unit);
+  if (entry.group.trim().isEmpty) return null;
+  return unitModelCode(entry.group);
 }
 
 /// Excel's name box and formula bar: which cell is picked and its text.
@@ -826,10 +840,10 @@ class _RowsPainter extends CustomPainter {
 /// A small picture of the sheet for the APL list, like the first-page
 /// previews of the manuals: the table from its header row, top left.
 class AplPreview extends StatefulWidget {
-  const AplPreview({super.key, required this.entry, this.bundle});
+  const AplPreview({super.key, required this.entry, required this.read});
 
   final AplEntry entry;
-  final AssetBundle? bundle;
+  final AplReader read;
 
   static const double size = 56;
 
@@ -838,7 +852,7 @@ class AplPreview extends StatefulWidget {
 }
 
 class _AplPreviewState extends State<AplPreview> {
-  late final Future<AplDoc> _doc = loadAplCached(widget.entry, widget.bundle);
+  late final Future<AplDoc> _doc = loadAplCached(widget.entry, widget.read);
 
   @override
   Widget build(BuildContext context) {

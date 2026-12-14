@@ -1,15 +1,18 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:mymanual/main.dart';
 import 'package:mymanual/src/apl.dart';
 import 'package:mymanual/src/screens/apl_screen.dart';
 import 'package:mymanual/src/screens/search_screen.dart';
 import 'package:mymanual/src/store.dart';
 
-import 'store_test.dart' show fixtureServer;
+import 'store_test.dart' show fixtureCatalog, fixtureServer;
 
 AplDoc sampleDoc() {
   final index = jsonDecode(File('assets/apl/index.json').readAsStringSync()) as List;
@@ -120,5 +123,77 @@ void main() {
     await tester.tap(find.byKey(const Key('search-back')));
     await settle(tester);
     expect(find.byType(AplDocScreen), findsOneWidget);
+  });
+
+  group('APL from the server', () {
+    const id = 'e5138-apl-pc210-10m0-ovh-uc-part-ii-plan-januari-2027';
+    final bytes = File('assets/apl/$id.json').readAsBytesSync();
+    final server = <String, List<int>>{'apl/PC210/$id.json': bytes};
+    var requests = 0;
+
+    MockClient client() => MockClient((request) async {
+          final path = request.url.path.replaceFirst(RegExp(r'^/'), '');
+          if (path == 'catalog.json') {
+            return http.Response(
+                jsonEncode({
+                  ...fixtureCatalog(),
+                  'apl': [
+                    {
+                      'id': id,
+                      'file': 'E5138 APL PC210-10M0 - OVH UC PART II PLAN JANUARI 2027.xlsx',
+                      'code': 'E5138',
+                      'unit': 'PC210-10M0',
+                      'model': 'PC210',
+                      'title': 'SERVER COPY',
+                      'parts': 149,
+                      'json': {'path': 'apl/PC210/$id.json', 'size': bytes.length, 'sha256': sha256.convert(bytes).toString()},
+                    },
+                  ],
+                }),
+                200);
+          }
+          final body = server[path];
+          if (body == null) return http.Response('not found', 404);
+          requests++;
+          return http.Response.bytes(body, 200);
+        });
+
+    test('is downloaded in the background after a refresh and read offline', () async {
+      final root = Directory.systemTemp.createTempSync('apl-server');
+      final store = await AppStore.open(root: root, client: client());
+      await store.setServerUrl('https://example.test');
+      final entry = store.catalog.apl.single;
+      expect(entry.model, 'PC210');
+      expect(aplModel(entry), 'PC210');
+      expect(store.aplReady(entry), isFalse);
+      await store.fetchApls();
+      expect(store.aplReady(entry), isTrue);
+      final before = requests;
+      final doc = parseApl(entry, jsonDecode(await store.readApl(entry)) as Map<String, dynamic>);
+      expect(doc.sheets.single.name, 'OVH UC 12000');
+      expect(requests, before, reason: 'the phone copy is read, not the server');
+      store.dispose();
+    });
+
+    testWidgets('the list shows the server files grouped by model', (tester) async {
+      late AppStore store;
+      final root = Directory.systemTemp.createTempSync('apl-list');
+      await tester.runAsync(() async {
+        store = await AppStore.open(root: root, client: client());
+        await store.setServerUrl('https://example.test');
+        await store.fetchApls();
+      });
+      await tester.pumpWidget(MyManualApp(store: store));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('tool-apl')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('tool-apl')));
+      await settle(tester);
+      expect(find.text('PC210'), findsOneWidget);
+      expect(find.text('Server Copy'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('apl-$id')));
+      await settle(tester);
+      expect(find.byKey(const Key('apl-grid')), findsOneWidget);
+    });
   });
 }

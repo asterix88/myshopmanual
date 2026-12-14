@@ -3,37 +3,17 @@ import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 
+import 'models.dart';
+
+export 'models.dart' show AplEntry;
+
 /// APL (Excel part lists for overhauls), drawn like the Excel file.
 ///
 /// tools/apl_json.py turns each .xlsx into JSON: per sheet the column
 /// widths and row heights in pixels at 100 %, cell styles, and the cells
-/// with their text already formatted the way Excel shows it. For the first
-/// trial the files ship inside the app (assets/apl/); later they come from
-/// the server like the manuals.
-class AplEntry {
-  const AplEntry({required this.id, required this.code, required this.unit, required this.title, required this.parts});
-
-  factory AplEntry.fromJson(Map<String, dynamic> j) => AplEntry(
-        id: j['id'] as String,
-        code: (j['code'] as String?) ?? '',
-        unit: (j['unit'] as String?) ?? '',
-        title: (j['title'] as String?) ?? '',
-        parts: (j['parts'] as num?)?.toInt() ?? 0,
-      );
-
-  final String id;
-
-  /// The unit's code number (E5138).
-  final String code;
-
-  /// The model (PC210-10M0).
-  final String unit;
-  final String title;
-
-  /// How many part number cells the file has.
-  final int parts;
-}
-
+/// with their text already formatted the way Excel shows it. They come
+/// from the server (catalog.json "apl", downloaded in the background); the
+/// sample in assets/apl/ is shown while the server has none.
 class AplStyle {
   const AplStyle({this.align = TextAlign.left, this.bold = false, this.italic = false, this.fill, this.color});
 
@@ -214,14 +194,16 @@ class AplDoc {
 
 const _dir = 'assets/apl';
 
+/// Reads one APL's JSON text: from the app's assets or the phone's copy.
+typedef AplReader = Future<String> Function(AplEntry entry);
+
+/// The bundled sample files.
+AplReader bundleReader([AssetBundle? bundle]) =>
+    (entry) => (bundle ?? rootBundle).loadString('$_dir/${entry.id}.json');
+
 Future<List<AplEntry>> loadAplIndex([AssetBundle? bundle]) async {
   final text = await (bundle ?? rootBundle).loadString('$_dir/index.json');
   return [for (final e in jsonDecode(text) as List) AplEntry.fromJson(e as Map<String, dynamic>)];
-}
-
-Future<AplDoc> loadApl(AplEntry entry, [AssetBundle? bundle]) async {
-  final text = await (bundle ?? rootBundle).loadString('$_dir/${entry.id}.json');
-  return parseApl(entry, jsonDecode(text) as Map<String, dynamic>);
 }
 
 AplDoc parseApl(AplEntry entry, Map<String, dynamic> j) {
@@ -232,7 +214,16 @@ AplDoc parseApl(AplEntry entry, Map<String, dynamic> j) {
 
 final _cache = <String, Future<AplDoc>>{};
 
-/// [loadApl], read once per file while the app runs (the list's previews
-/// and the opened sheet share it).
-Future<AplDoc> loadAplCached(AplEntry entry, [AssetBundle? bundle]) =>
-    _cache.putIfAbsent('${identityHashCode(bundle)}/${entry.id}', () => loadApl(entry, bundle));
+/// One APL, read once per version while the app runs (the list's preview
+/// and the opened sheet share it). A failed read is not kept.
+Future<AplDoc> loadAplCached(AplEntry entry, AplReader read) {
+  final key = entry.json?.sha256 ?? 'asset/${entry.id}';
+  return _cache.putIfAbsent(key, () async {
+    try {
+      return parseApl(entry, jsonDecode(await read(entry)) as Map<String, dynamic>);
+    } catch (_) {
+      _cache.remove(key)?.ignore();
+      rethrow;
+    }
+  });
+}

@@ -14,6 +14,7 @@ Two layouts are read, and may be mixed while folders are being moved:
       SECTION SEMUA/              shown to every NRP (Panduan MLU, Basic Electric)
         UMUM/
           PANDUAN MLU/
+      APL/PC210/E5138 APL ....xlsx  APL part lists per model (apl_build.py)
       PC500LC-10/                 the old layout: a unit straight in source/,
                                   section TRACK, kelompok guessed by the app
 
@@ -29,6 +30,8 @@ SECTION_PREFIX = "SECTION "
 DEFAULT_SECTION = "TRACK"
 # Units every NRP sees.
 SHARED_SECTION = "SEMUA"
+# source/APL/<MODEL>/*.xlsx are part lists, not a unit (apl_build.py).
+APL_FOLDER = "APL"
 
 
 def section_name(folder: Path) -> str | None:
@@ -50,7 +53,7 @@ def find_units(source: Path) -> tuple[list[tuple[Path, str, str]], list[str]]:
         section = section_name(top)
         if section is None:
             # Folders starting with "." or "_" (dist caches, notes) are not units.
-            if not top.name.startswith((".", "_")):
+            if not top.name.startswith((".", "_")) and top.name.upper() != APL_FOLDER:
                 units.append((top, DEFAULT_SECTION, ""))
             continue
         if any(top.glob("*.pdf")):
