@@ -528,8 +528,7 @@ String formatSize(int bytes) {
   return '$bytes B';
 }
 
-/// One APL (Excel part list for an overhaul), as listed in catalog.json or
-/// in the app's bundled assets/apl/index.json.
+/// One APL (Excel part list for an overhaul), as listed in catalog.json.
 class AplEntry {
   const AplEntry({
     required this.id,
@@ -538,6 +537,7 @@ class AplEntry {
     required this.title,
     required this.parts,
     this.model = '',
+    this.section = '',
     this.json,
   });
 
@@ -548,6 +548,7 @@ class AplEntry {
         title: (j['title'] as String?) ?? '',
         parts: (j['parts'] as num?)?.toInt() ?? 0,
         model: (j['model'] as String?) ?? '',
+        section: (j['section'] as String?) ?? '',
         json: j['json'] is Map ? RemoteFile.fromJson(j['json'] as Map<String, dynamic>) : null,
       );
 
@@ -563,10 +564,13 @@ class AplEntry {
   /// How many part number cells the file has.
   final int parts;
 
-  /// The model folder on the server (PC210); empty for bundled files.
+  /// The model folder (PC210).
   final String model;
 
-  /// The sheet data on the server; null for bundled files.
+  /// The section folder it came from (TRACK).
+  final String section;
+
+  /// The sheet data on the server.
   final RemoteFile? json;
 
   /// The model used to group the list and limit Cari (PC210).

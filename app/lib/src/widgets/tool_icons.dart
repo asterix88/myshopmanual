@@ -10,7 +10,7 @@ class ToolIcon extends StatelessWidget {
   const ToolIcon.box({super.key, this.size = 48}) : _painter = const _BoxPainter();
   const ToolIcon.clipboard({super.key, this.size = 48}) : _painter = const _ClipboardPainter();
   const ToolIcon.checklist({super.key, this.size = 48}) : _painter = const _ChecklistPainter();
-  const ToolIcon.sheet({super.key, this.size = 48}) : _painter = const _SheetPainter();
+  const ToolIcon.sheet({super.key, this.size = 48}) : _painter = const _SheetPainter(Colors.white);
 
   final double size;
   final CustomPainter _painter;
@@ -149,13 +149,27 @@ class _ChecklistPainter extends CustomPainter {
 }
 
 /// APL: a spreadsheet, header row and part-number column, two orange rows.
+/// The APL sheet drawn as a line icon in [color] (no navy tile), for
+/// empty states on a light background.
+class SheetGlyph extends StatelessWidget {
+  const SheetGlyph({super.key, this.size = 30, required this.color});
+
+  final double size;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(size: Size.square(size), painter: _SheetPainter(color));
+}
+
 class _SheetPainter extends CustomPainter {
-  const _SheetPainter();
+  const _SheetPainter(this.color);
+
+  final Color color;
 
   @override
   void paint(Canvas canvas, Size size) {
     final u = size.width / 24;
-    final line = _stroke(u, 1.8, Colors.white)..strokeJoin = StrokeJoin.round;
+    final line = _stroke(u, 1.8, color)..strokeJoin = StrokeJoin.round;
     canvas.drawRRect(RRect.fromLTRBR(4 * u, 3.5 * u, 20 * u, 20.5 * u, Radius.circular(2 * u)), line);
     canvas.drawLine(Offset(4 * u, 8.5 * u), Offset(20 * u, 8.5 * u), line);
     canvas.drawLine(Offset(9.5 * u, 8.5 * u), Offset(9.5 * u, 20.5 * u), line);
@@ -164,5 +178,5 @@ class _SheetPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_SheetPainter oldDelegate) => false;
+  bool shouldRepaint(_SheetPainter oldDelegate) => oldDelegate.color != color;
 }

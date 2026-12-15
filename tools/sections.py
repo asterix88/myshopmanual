@@ -14,7 +14,8 @@ Two layouts are read, and may be mixed while folders are being moved:
       SECTION SEMUA/              shown to every NRP (Panduan MLU, Basic Electric)
         UMUM/
           PANDUAN MLU/
-      APL/PC210/E5138 APL ....xlsx  APL part lists per model (apl_build.py)
+        APL/                      APL part lists (apl_build.py), not a kelompok:
+          PC210/  ...xlsx         one folder per model
       PC500LC-10/                 the old layout: a unit straight in source/,
                                   section TRACK, kelompok guessed by the app
 
@@ -30,7 +31,8 @@ SECTION_PREFIX = "SECTION "
 DEFAULT_SECTION = "TRACK"
 # Units every NRP sees.
 SHARED_SECTION = "SEMUA"
-# source/APL/<MODEL>/*.xlsx are part lists, not a unit (apl_build.py).
+# source/SECTION <NAME>/APL/<MODEL>/*.xlsx are part lists, not units
+# (apl_build.py); source/APL/ (no section) counts as TRACK.
 APL_FOLDER = "APL"
 
 
@@ -59,7 +61,7 @@ def find_units(source: Path) -> tuple[list[tuple[Path, str, str]], list[str]]:
         if any(top.glob("*.pdf")):
             problems.append(f"{top.name}: PDF langsung di folder section diabaikan, "
                             f"taruh di {top.name}\\<KELOMPOK>\\<UNIT>\\")
-        for kelompok in sorted(d for d in top.iterdir() if d.is_dir()):
+        for kelompok in sorted(d for d in top.iterdir() if d.is_dir() and d.name.upper() != APL_FOLDER):
             if any(kelompok.glob("*.pdf")):
                 problems.append(f"{top.name}\\{kelompok.name}: PDF langsung di folder kelompok diabaikan, "
                                 f"taruh di folder unit di dalamnya")

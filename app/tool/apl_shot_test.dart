@@ -9,7 +9,7 @@ import 'package:mymanual/main.dart';
 import 'package:mymanual/src/store.dart';
 
 import '../test/apl_test.dart' show sampleDoc, settle;
-import '../test/store_test.dart' show fixtureServer;
+import '../test/store_test.dart' show fixtureCatalog, fixtureServer;
 import 'screenshot_test.dart' show loadFonts;
 
 Future<void> loadCellFont() async {
@@ -33,6 +33,8 @@ void main() {
         await loadFonts();
         await loadCellFont();
         store = await AppStore.open(root: Directory.systemTemp.createTempSync('apl'), client: fixtureServer());
+        await store.setServerUrl('https://example.test');
+        await store.fetchApls();
       });
       await tester.pumpWidget(MyManualApp(store: store));
       await settle(tester);
@@ -76,4 +78,24 @@ void main() {
       }
     });
   }
+
+  testWidgets('apl empty', (tester) async {
+    tester.view.devicePixelRatio = 2.75;
+    tester.view.physicalSize = const Size(1080, 2340);
+    late AppStore store;
+    await tester.runAsync(() async {
+      await loadFonts();
+      store = await AppStore.open(
+        root: Directory.systemTemp.createTempSync('apl-empty'),
+        client: fixtureServer(catalog: {...fixtureCatalog()}..remove('apl')),
+      );
+      await store.setServerUrl('https://example.test');
+    });
+    await tester.pumpWidget(MyManualApp(store: store));
+    await settle(tester);
+    await tester.ensureVisible(find.byKey(const Key('tool-apl')));
+    await tester.tap(find.byKey(const Key('tool-apl')));
+    await settle(tester);
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('screenshots/apl_7_empty.png'));
+  });
 }

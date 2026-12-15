@@ -14,10 +14,18 @@ import 'package:mymanual/src/store.dart';
 
 import 'store_test.dart' show fixtureCatalog, fixtureServer;
 
+/// test/fixtures served like the R2 bucket (fixtureServer, for clients
+/// that wrap it).
+Future<http.Response> serveFixture(http.Request r) async {
+  final path = r.url.path.replaceFirst(RegExp(r'^/'), '');
+  if (path == 'catalog.json') return http.Response(jsonEncode(fixtureCatalog()), 200);
+  final file = File('test/fixtures/$path');
+  return file.existsSync() ? http.Response.bytes(file.readAsBytesSync(), 200) : http.Response('not found', 404);
+}
+
 AplDoc sampleDoc() {
-  final index = jsonDecode(File('assets/apl/index.json').readAsStringSync()) as List;
-  final entry = AplEntry.fromJson(index.first as Map<String, dynamic>);
-  final json = jsonDecode(File('assets/apl/${entry.id}.json').readAsStringSync()) as Map<String, dynamic>;
+  final entry = AplEntry.fromJson((fixtureCatalog()['apl'] as List).single as Map<String, dynamic>);
+  final json = jsonDecode(File('test/fixtures/${entry.json!.path}').readAsStringSync()) as Map<String, dynamic>;
   return parseApl(entry, json);
 }
 
@@ -29,6 +37,9 @@ Future<void> settle(WidgetTester tester) async {
 }
 
 void main() {
+  // Give up on the first dropped connection.
+  setUp(() => AppStore.retryDelays = const []);
+
   test('the APL sheet keeps Excel\'s cells, merges and part numbers', () {
     final doc = sampleDoc();
     expect(doc.entry.code, 'E5138');
@@ -63,6 +74,8 @@ void main() {
     final root = Directory.systemTemp.createTempSync('apl');
     await tester.runAsync(() async {
       store = await AppStore.open(root: root, client: fixtureServer());
+      await store.setServerUrl('https://example.test');
+      await store.fetchApls();
     });
     await tester.pumpWidget(MyManualApp(store: store));
     await tester.pumpAndSettle();
@@ -126,74 +139,66 @@ void main() {
   });
 
   group('APL from the server', () {
-    const id = 'e5138-apl-pc210-10m0-ovh-uc-part-ii-plan-januari-2027';
-    final bytes = File('assets/apl/$id.json').readAsBytesSync();
-    final server = <String, List<int>>{'apl/PC210/$id.json': bytes};
-    var requests = 0;
-
-    MockClient client() => MockClient((request) async {
-          final path = request.url.path.replaceFirst(RegExp(r'^/'), '');
-          if (path == 'catalog.json') {
-            return http.Response(
-                jsonEncode({
-                  ...fixtureCatalog(),
-                  'apl': [
-                    {
-                      'id': id,
-                      'file': 'E5138 APL PC210-10M0 - OVH UC PART II PLAN JANUARI 2027.xlsx',
-                      'code': 'E5138',
-                      'unit': 'PC210-10M0',
-                      'model': 'PC210',
-                      'title': 'SERVER COPY',
-                      'parts': 149,
-                      'json': {'path': 'apl/PC210/$id.json', 'size': bytes.length, 'sha256': sha256.convert(bytes).toString()},
-                    },
-                  ],
-                }),
-                200);
-          }
-          final body = server[path];
-          if (body == null) return http.Response('not found', 404);
-          requests++;
-          return http.Response.bytes(body, 200);
-        });
-
     test('is downloaded in the background after a refresh and read offline', () async {
+      var requests = 0;
+      final counting = MockClient((r) async {
+        if (r.url.path.startsWith('/apl/')) requests++;
+        return serveFixture(r);
+      });
       final root = Directory.systemTemp.createTempSync('apl-server');
-      final store = await AppStore.open(root: root, client: client());
+      final store = await AppStore.open(root: root, client: counting);
       await store.setServerUrl('https://example.test');
       final entry = store.catalog.apl.single;
-      expect(entry.model, 'PC210');
+      expect((entry.section, entry.model), ('TRACK', 'PC210'));
       expect(aplModel(entry), 'PC210');
       expect(store.aplReady(entry), isFalse);
       await store.fetchApls();
       expect(store.aplReady(entry), isTrue);
-      final before = requests;
+      expect(requests, 1);
       final doc = parseApl(entry, jsonDecode(await store.readApl(entry)) as Map<String, dynamic>);
       expect(doc.sheets.single.name, 'OVH UC 12000');
-      expect(requests, before, reason: 'the phone copy is read, not the server');
+      expect(requests, 1, reason: 'the phone copy is read, not the server');
       store.dispose();
     });
 
-    testWidgets('the list shows the server files grouped by model', (tester) async {
+    Future<AppStore> openList(WidgetTester tester, http.Client client) async {
       late AppStore store;
-      final root = Directory.systemTemp.createTempSync('apl-list');
       await tester.runAsync(() async {
-        store = await AppStore.open(root: root, client: client());
+        store = await AppStore.open(root: Directory.systemTemp.createTempSync('apl-list'), client: client);
         await store.setServerUrl('https://example.test');
         await store.fetchApls();
       });
       await tester.pumpWidget(MyManualApp(store: store));
-      await tester.pumpAndSettle();
+      await settle(tester);
       await tester.ensureVisible(find.byKey(const Key('tool-apl')));
-      await tester.pumpAndSettle();
+      await settle(tester);
       await tester.tap(find.byKey(const Key('tool-apl')));
       await settle(tester);
-      expect(find.text('PC210'), findsOneWidget);
-      expect(find.text('Server Copy'), findsOneWidget);
-      await tester.tap(find.byKey(const Key('apl-$id')));
+      return store;
+    }
+
+    testWidgets('no APL for the section yet', (tester) async {
+      await openList(tester, fixtureServer(catalog: {...fixtureCatalog()}..remove('apl')));
+      expect(find.byKey(const Key('apl-empty')), findsOneWidget);
+      expect(find.text('Belum ada APL'), findsOneWidget);
+      expect(find.text('APL section TRACK akan tampil di sini'), findsOneWidget);
+    });
+
+    testWidgets('never online: retry fetches the list', (tester) async {
+      var online = false;
+      final store = await openList(
+        tester,
+        MockClient((r) async => online ? serveFixture(r) : throw const SocketException('offline')),
+      );
+      expect(find.byKey(const Key('apl-offline')), findsOneWidget);
+      expect(find.text('Perlu koneksi internet'), findsOneWidget);
+      online = true;
+      await tester.tap(find.byKey(const Key('apl-retry')));
       await settle(tester);
-      expect(find.byKey(const Key('apl-grid')), findsOneWidget);
+      await tester.runAsync(store.fetchApls);
+      await settle(tester);
+      expect(find.text('PC210'), findsOneWidget);
+      expect(find.text('OVH UC Part II Plan Januari 2027'), findsOneWidget);
     });
   });
 }

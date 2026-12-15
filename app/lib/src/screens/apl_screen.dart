@@ -16,44 +16,53 @@ import 'shell.dart' show StoreScope;
 Future<void> openApl(BuildContext context) =>
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AplListScreen()));
 
-/// The APL files, grouped by unit model: the server's list (downloaded in
-/// the background), or the bundled sample while the server has none.
+/// The APL files of the phone's sections, grouped by unit model; they are
+/// downloaded in the background after the catalog is refreshed.
 class AplListScreen extends StatefulWidget {
-  const AplListScreen({super.key, this.bundle});
-
-  /// Tests pass their own files.
-  final AssetBundle? bundle;
+  const AplListScreen({super.key});
 
   @override
   State<AplListScreen> createState() => _AplListScreenState();
 }
 
 class _AplListScreenState extends State<AplListScreen> {
-  late final Future<List<AplEntry>> _bundled = loadAplIndex(widget.bundle);
-  late final AplReader _bundleRead = bundleReader(widget.bundle);
+  bool _retrying = false;
+
+  Future<void> _retry(AppStore store) async {
+    setState(() => _retrying = true);
+    await store.refresh();
+    if (mounted) setState(() => _retrying = false);
+  }
 
   @override
   Widget build(BuildContext context) {
     final store = StoreScope.of(context);
-    final server = store.catalog.apl;
-    return Scaffold(
-      appBar: AppBar(title: const Text('APL')),
-      body: server.isNotEmpty
-          ? _list(server, store.readApl)
-          : FutureBuilder<List<AplEntry>>(
-              future: _bundled,
-              builder: (context, snap) {
-                if (snap.hasError) return const _Empty('APL belum tersedia');
-                final list = snap.data;
-                if (list == null) return const Center(child: ExcavatorLoader());
-                return _list(list, _bundleRead);
-              },
-            ),
-    );
+    final list = store.catalog.apl;
+    final Widget body;
+    if (list.isNotEmpty) {
+      body = _list(list, store.readApl);
+    } else if (_retrying) {
+      body = const Center(child: ExcavatorLoader());
+    } else if (store.catalog.generatedAt == null || store.online == false) {
+      body = _AplEmpty(
+        key: const Key('apl-offline'),
+        cloud: true,
+        title: 'APL belum diunduh',
+        message: 'Perlu koneksi internet',
+        onRetry: () => _retry(store),
+      );
+    } else {
+      final sections = store.sections;
+      body = _AplEmpty(
+        key: const Key('apl-empty'),
+        title: 'Belum ada APL',
+        message: sections.length == 1 ? 'APL section ${sections.single} akan tampil di sini' : 'APL akan tampil di sini',
+      );
+    }
+    return Scaffold(appBar: AppBar(title: const Text('APL')), body: body);
   }
 
   Widget _list(List<AplEntry> list, AplReader read) {
-    if (list.isEmpty) return const _Empty('APL belum tersedia');
     final groups = <String, List<AplEntry>>{};
     for (final e in list) {
       groups.putIfAbsent(e.group.isEmpty ? 'LAINNYA' : e.group, () => []).add(e);
@@ -115,6 +124,56 @@ String tidyAplTitle(String title) => title
     .split(RegExp(r'\s+'))
     .map((w) => w.length <= 3 || RegExp(r'\d').hasMatch(w) ? w : w[0].toUpperCase() + w.substring(1).toLowerCase())
     .join(' ');
+
+/// The APL list with nothing to show: a sheet (or cloud) in a white tile,
+/// a title and one muted line, as in mockup v5.
+class _AplEmpty extends StatelessWidget {
+  const _AplEmpty({super.key, required this.title, required this.message, this.cloud = false, this.onRetry});
+
+  final String title;
+  final String message;
+  final bool cloud;
+  final VoidCallback? onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(40, 0, 40, 80),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 64,
+              height: 64,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: const [BoxShadow(color: Color(0x14101828), blurRadius: 4, offset: Offset(0, 1))],
+              ),
+              child: cloud
+                  ? Icon(Icons.cloud_download_outlined, size: 30, color: AppColors.navy)
+                  : SheetGlyph(color: AppColors.navy),
+            ),
+            const SizedBox(height: 16),
+            Text(title, textAlign: TextAlign.center, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: AppColors.ink)),
+            const SizedBox(height: 4),
+            Text(message, textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: AppColors.muted, height: 1.5)),
+            if (onRetry != null) ...[
+              const SizedBox(height: 8),
+              TextButton(
+                key: const Key('apl-retry'),
+                onPressed: onRetry,
+                child: const Text('Coba lagi', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
 
 class _Empty extends StatelessWidget {
   const _Empty(this.text);
