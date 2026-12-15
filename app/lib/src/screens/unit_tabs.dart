@@ -3,6 +3,7 @@ import 'package:pdfrx/pdfrx.dart';
 
 import '../models.dart';
 import '../page_image.dart';
+import '../platform/runtime.dart';
 import '../store.dart';
 import '../theme.dart';
 import '../widgets/app_icons.dart';
@@ -452,8 +453,8 @@ class _SpecViewerScreenState extends State<SpecViewerScreen> {
           ],
         ),
       ),
-      body: PdfViewer.file(
-        widget.path,
+      body: PdfViewer(
+        localPdf(widget.path),
         controller: _controller,
         initialPageNumber: widget.page,
         params: PdfViewerParams(

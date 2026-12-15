@@ -1,8 +1,9 @@
 import 'dart:convert';
-import 'dart:io';
 import 'dart:ui' show Size;
 
-import 'package:sqlite3/sqlite3.dart';
+
+import 'platform/io.dart';
+import 'platform/runtime.dart';
 
 /// Page sizes of a manual, known before PDFium has measured its pages.
 ///
@@ -58,7 +59,7 @@ class PageSizes {
   /// The sizes in [indexPath]'s meta table; null for an older index.
   static PageSizes? fromIndex(String indexPath) {
     try {
-      final db = sqlite3.open(indexPath, mode: OpenMode.readOnly);
+      final db = openIndex(indexPath);
       try {
         final rows = db.select("SELECT value FROM meta WHERE key = 'page_sizes'");
         return rows.isEmpty ? null : fromRuns(jsonDecode(rows.first['value'] as String));

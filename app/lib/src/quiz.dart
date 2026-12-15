@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 import 'dart:math' show Random;
 
 import 'package:flutter/foundation.dart';
@@ -9,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'ai.dart' show aiUrl;
 import 'auth.dart';
 import 'page_image.dart' show QuizPage, quizPictureTarget;
+import 'platform/io.dart';
 import 'quiz_edit.dart';
 import 'quiz_reminders.dart';
 import 'store.dart';

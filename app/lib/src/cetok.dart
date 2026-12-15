@@ -1,9 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+
+import 'platform/io.dart';
 
 /// One row of Cetok Online's stock: one part number of one unit model at one
 /// location with one status (RFU / NOT RFU, or none once it ran out).

@@ -456,7 +456,7 @@ class _CountPicker extends StatelessWidget {
 /// (a closure inside the State drags the widget tree along, which an isolate
 /// refuses).
 Future<({String text, String? section})?> _pageText(String path, int page) =>
-    Isolate.run(() => pageTextSync(path, page));
+    runInBackground(() => pageTextSync(path, page), files: [path]);
 
 /// A failed try, at the top of the Buat soal sheet.
 class _SheetError extends StatelessWidget {

@@ -346,7 +346,7 @@ class _PhotoThumb extends StatelessWidget {
               borderRadius: BorderRadius.circular(12),
               child: GestureDetector(
                 onTap: onOpen,
-                child: Image.file(photo, fit: BoxFit.cover, cacheWidth: 216),
+                child: imageFile(photo, fit: BoxFit.cover, cacheWidth: 216),
               ),
             ),
           ),
@@ -407,7 +407,7 @@ class _PhotoViewer extends StatelessWidget {
         onPageChanged: (i) => page.value = i,
         children: [
           for (final photo in photos)
-            InteractiveViewer(maxScale: 5, child: Center(child: Image.file(photo))),
+            InteractiveViewer(maxScale: 5, child: Center(child: imageFile(photo))),
         ],
       ),
     );

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../models.dart';
@@ -202,7 +203,8 @@ class _UpdateCard extends StatelessWidget {
     Widget? action;
     if (progress != null) {
       action = LinearProgressIndicator(value: progress.fraction, minHeight: 6, borderRadius: BorderRadius.circular(3));
-    } else if (update.kind == UpdateKind.withdrawn) {
+    } else if (update.kind == UpdateKind.withdrawn || kIsWeb) {
+      // The web version reads manuals online only.
       action = null;
     } else if (upToDate) {
       action = Align(

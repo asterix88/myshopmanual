@@ -1,7 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
-import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
@@ -10,6 +8,8 @@ import 'auth.dart';
 import 'diagnostics.dart';
 import 'models.dart';
 import 'page_image.dart';
+import 'platform/io.dart';
+import 'platform/runtime.dart';
 import 'search.dart';
 import 'store.dart';
 
@@ -648,7 +648,11 @@ class AiChat {
   /// purpose: a closure made inside an instance method also carries `this`
   /// (the chat and its HTTP client), which can't be sent to an isolate.
   static Future<List<PageText>> _searchInBackground(Map<String, String> indexes, String query) =>
-      Isolate.run(() => searchPageTextsSync(indexes, query, limit: 4));
+      runOverIndexes(
+        indexes,
+        (group) => searchPageTextsSync(group, query, limit: 4),
+        (parts) => ([for (final r in parts) ...r]..sort((a, b) => a.rank.compareTo(b.rank))).take(4).toList(),
+      );
 
   /// Looks up the page the AI asked to see and draws it; the picture goes
   /// into [pictures], and the returned text tells the AI its source id.
@@ -757,7 +761,7 @@ class AiChat {
   }
 
   static Future<({String text, String? section})?> _pageTextInBackground(String path, int page) =>
-      Isolate.run(() => pageTextSync(path, page));
+      runInBackground(() => pageTextSync(path, page), files: [path]);
 
   /// Tells the AI which pages of [file] are large drawing sheets, so after
   /// one look it can go straight to the drawing.

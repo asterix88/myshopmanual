@@ -1,8 +1,8 @@
-import 'dart:io';
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:path_provider/path_provider.dart';
+
+import 'platform/io.dart';
+import 'platform/runtime.dart';
 
 /// The commit this app was built from (set by the APK workflow), so a
 /// report says which test build it came from.
@@ -41,7 +41,7 @@ class Diagnostics {
 
   /// Starts the log and catches errors the app did not handle.
   static Future<void> start({Directory? dir}) async {
-    dir ??= await getApplicationSupportDirectory();
+    dir ??= await appDataDirectory();
     final file = File('${dir.path}/diagnostics.log');
     try {
       // Keep the newest half when the log grows too big.

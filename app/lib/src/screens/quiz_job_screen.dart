@@ -1,9 +1,9 @@
-import 'dart:isolate';
 
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
 import '../models.dart';
+import '../platform/runtime.dart';
 import '../quiz.dart';
 import '../search.dart';
 import '../store.dart';
@@ -719,10 +719,10 @@ class _TopicSheetState extends State<_TopicSheet> {
 }
 
 /// Title lines of every page, read on another isolate (top-level, see below).
-Future<List<({int page, String title})>> _headings(String path) => Isolate.run(() => pageHeadingsSync(path));
+Future<List<({int page, String title})>> _headings(String path) => runInBackground(() => pageHeadingsSync(path), files: [path]);
 
 /// Text of several pages, read on another isolate. Top-level on purpose: a
 /// closure made inside a State carries the widget tree, which an isolate
 /// refuses.
 Future<Map<int, String>> _pageTexts(String path, List<int> pages) =>
-    Isolate.run(() => {for (final p in pages) p: pageTextSync(path, p)?.text ?? ''});
+    runInBackground(() => {for (final p in pages) p: pageTextSync(path, p)?.text ?? ''}, files: [path]);

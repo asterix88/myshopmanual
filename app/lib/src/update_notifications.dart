@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:io';
 import 'dart:ui';
 
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -9,6 +8,7 @@ import 'package:workmanager/workmanager.dart';
 
 import 'diagnostics.dart';
 import 'models.dart';
+import 'platform/io.dart';
 import 'quiz_reminders.dart' show quizPayload;
 import 'store.dart';
 

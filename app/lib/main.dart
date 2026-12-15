@@ -1,13 +1,14 @@
 import 'dart:async';
-import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' hide KeepAlive;
-import 'package:path_provider/path_provider.dart';
 import 'package:pdfrx/pdfrx.dart';
 
 import 'src/diagnostics.dart';
 import 'src/error_reports.dart';
 import 'src/keep_alive.dart';
+import 'src/platform/io.dart';
+import 'src/platform/runtime.dart';
 import 'src/quiz_reminders.dart';
 import 'src/screens/intro_screen.dart';
 import 'src/screens/login_screen.dart';
@@ -22,6 +23,8 @@ import 'src/widgets/system_nav_guard.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // The web version: browser storage and SQLite first (lib/src/platform/).
+  await initPlatform();
   await pdfrxFlutterInitialize();
   await Diagnostics.start();
   await _clearOldPdfCache();
@@ -36,7 +39,18 @@ Future<void> main() async {
   // The opening animation waits until the notification permission question
   // (Android 13+, first start) is answered, so the dialog does not cover it.
   final permission = Completer<void>();
-  runApp(MyManualApp(store: store, requireLogin: true, splash: splash, intro: true, splashReady: permission.future));
+  if (kIsWeb) permission.complete();
+  runApp(MyManualApp(store: store, requireLogin: true, splash: splash, intro: !kIsWeb, splashReady: permission.future));
+  if (kIsWeb) {
+    // No notifications, background work or download service in a browser.
+    var loggedIn = store.loggedIn;
+    store.addListener(() {
+      if (!loggedIn && store.loggedIn) unawaited(ErrorReports.send());
+      loggedIn = store.loggedIn;
+    });
+    unawaited(store.refresh());
+    return;
+  }
   // Quiz reminders are planned on the phone; logging out takes them off.
   QuizReminders.active = true;
   var wasLoggedIn = store.loggedIn;
@@ -81,8 +95,9 @@ void _openChat(AppStore store) {
 /// (blank pages). The cache is only a copy of the server, so it is emptied
 /// once.
 Future<void> _clearOldPdfCache() async {
+  if (kIsWeb) return;
   try {
-    final marker = File('${(await getApplicationSupportDirectory()).path}/pdf-cache-cleared-1');
+    final marker = File('${(await appDataDirectory()).path}/pdf-cache-cleared-1');
     if (marker.existsSync()) return;
     final cache = Directory('${Pdfrx.cacheDirectoryPath}/pdfrx.cache');
     if (cache.existsSync()) await cache.delete(recursive: true);

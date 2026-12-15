@@ -9,7 +9,6 @@
 library;
 
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' hide KeepAlive;
@@ -22,6 +21,8 @@ import '../diagnostics.dart';
 import '../keep_alive.dart';
 import '../models.dart';
 import '../page_image.dart';
+import '../platform/io.dart';
+import '../platform/runtime.dart';
 import '../store.dart';
 import '../theme.dart';
 import '../update_notifications.dart' show showAiAnswerReady;
@@ -286,7 +287,9 @@ class _ChatScreenState extends State<ChatScreen> {
     await Directory(dir).create(recursive: true);
     final saved = <File>[];
     for (final (i, f) in picked.take(left).indexed) {
-      saved.add(await File(f.path).copy('$dir/${DateTime.now().millisecondsSinceEpoch}-$i.jpg'));
+      // Bytes, not a file copy: on the web a picked photo is not a file.
+      final target = File('$dir/${DateTime.now().millisecondsSinceEpoch}-$i.jpg');
+      saved.add(await target.writeAsBytes(await f.readAsBytes()));
     }
     return saved;
   }

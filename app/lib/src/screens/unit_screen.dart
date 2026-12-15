@@ -1,10 +1,12 @@
 import 'dart:async';
-import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../models.dart';
+import '../platform/io.dart';
+import '../platform/runtime.dart';
 import '../public_downloads.dart';
 import '../store.dart';
 import '../theme.dart';
@@ -228,7 +230,8 @@ class _UnitScreenState extends State<UnitScreen> {
   Widget _downloadAllButton(Unit unit, List<ManualFile> inFolder) {
     final store = StoreScope.of(context);
     final missing = inFolder.where((f) => !store.isDownloaded(f.key)).toList();
-    if (missing.isEmpty) return const SizedBox.shrink();
+    // The web version reads manuals online only.
+    if (missing.isEmpty || kIsWeb) return const SizedBox.shrink();
     final running = missing.any((f) => store.downloadQueue.contains(f.key) || store.downloads.containsKey(f.key));
     // Icon above a small label: narrow, so the unit's name stays whole.
     final color = running ? AppColors.muted : AppColors.navy;
@@ -343,7 +346,7 @@ class _DocPreview extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: AppColors.border),
       ),
-      child: Image.file(
+      child: imageFile(
         File(path),
         fit: BoxFit.cover,
         cacheWidth: 192,
@@ -423,7 +426,7 @@ class _FileCard extends StatelessWidget {
           final Widget? action;
           if (progress != null) {
             action = _ProgressButton(fraction: progress.fraction, onPressed: () => store.pauseDownload(file.key));
-          } else if (!downloaded || hasNewVersion) {
+          } else if ((!downloaded || hasNewVersion) && !kIsWeb) {
             action = _RoundButton(
               tooltip: hasNewVersion ? 'Perbarui' : partial > 0 ? 'Lanjutkan unduhan' : 'Unduh',
               onPressed: () => _download(context, store),

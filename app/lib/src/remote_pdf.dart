@@ -1,11 +1,11 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:path/path.dart' as p;
 
 import 'diagnostics.dart';
+import 'platform/io.dart';
 
 /// Reads a manual on the server for the PDF viewer, in small pieces.
 ///

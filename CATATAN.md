@@ -72,6 +72,7 @@ Google Sheet Daily Inspection ◀── Apps Script "robot" ◀── Worker ◀
 - Workflow GitHub Actions (`.github/workflows/`):
   - `android.yml`: build APK tiap push ke main (+ GitHub Release `v<versi>`), bisa dijalankan manual untuk APK uji dari branch lain. Pakai `app-arm64-v8a-release.apk`.
   - `ai-worker.yml`: deploy server tiap perubahan `ai-worker/` di main (juga menerapkan migrasi D1 dan mengunggah secret).
+  - `web.yml`: versi web di `app.mymanual.my.id` (folder `web-host/`), dibangun dan dipasang tiap perubahan `app/` di main. Khusus online, login web otomatis keluar 24 jam setelah masuk.
   - `checks.yml` (tes), `emulator.yml` (tes UI di emulator Android 13 tiap PR, sekitar 6 menit), `ai-eval.yml` (uji jawaban Nyel AI pada PR AI, soal di `app/tool/ai_eval.json`).
   - `backup.yml` (Minggu 22.00 WIB + manual) dan `restore.yml` (pulihkan; ketik PULIHKAN). Lihat `BACKUP.md`.
   - `inspection-check.yml` (cek secret inspeksi tanpa menampilkan isinya), `signing-key.yml`.

@@ -1,6 +1,7 @@
-import 'dart:isolate';
 
-import 'package:sqlite3/sqlite3.dart';
+import 'package:sqlite3/common.dart';
+
+import 'platform/runtime.dart';
 
 /// A group on the Spek tab and the bookmark titles that belong to it.
 /// Komatsu and CAT manuals name these pages consistently, so their own
@@ -40,13 +41,15 @@ typedef SpecPage = ({String fileKey, String title, int page});
 /// match each of [specSections], in manual order; same title and page are
 /// listed once. Runs on a background isolate.
 Future<List<List<SpecPage>>> findSpecPages(Map<String, String> indexes) =>
-    Isolate.run(() => findSpecPagesSync(indexes));
+    runOverIndexes(indexes, findSpecPagesSync, (parts) => [
+          for (var i = 0; i < specSections.length; i++) [for (final r in parts) ...r[i]],
+        ]);
 
 List<List<SpecPage>> findSpecPagesSync(Map<String, String> indexes) {
   final result = [for (final _ in specSections) <SpecPage>[]];
   for (final entry in indexes.entries) {
     try {
-      final db = sqlite3.open(entry.value, mode: OpenMode.readOnly);
+      final db = openIndex(entry.value);
       try {
         final seen = <String>{};
         for (final row in db.select('SELECT title, page FROM toc ORDER BY seq')) {
@@ -241,11 +244,14 @@ int? installStart(String? Function(int page) textOf, int first, int last) {
 
 /// [partPages] of the given manuals ({fileKey: path to .sqlite index}), on
 /// a background isolate.
-Future<List<PartPage>> findPartPages(Map<String, String> indexes) => Isolate.run(() {
+Future<List<PartPage>> findPartPages(Map<String, String> indexes) =>
+    runOverIndexes(indexes, _findPartPagesSync, (parts) => [for (final r in parts) ...r]);
+
+List<PartPage> _findPartPagesSync(Map<String, String> indexes) {
       final found = <PartPage>[];
       for (final entry in indexes.entries) {
         try {
-          final db = sqlite3.open(entry.value, mode: OpenMode.readOnly);
+          final db = openIndex(entry.value);
           try {
             final toc = [
               for (final row in db.select('SELECT level, title, page FROM toc ORDER BY seq'))
@@ -264,5 +270,5 @@ Future<List<PartPage>> findPartPages(Map<String, String> indexes) => Isolate.run
           // An unreadable index just adds nothing.
         }
       }
-      return found;
-    });
+  return found;
+}
