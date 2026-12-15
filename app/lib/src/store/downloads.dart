@@ -208,8 +208,7 @@ extension AppStoreDownloads on AppStore {
     }
 
     final path = part.path;
-    final digest = await runInBackground(() => sha256.bind(File(path).openRead()).first);
-    if (digest.toString() != remote.sha256) {
+    if (await fileSha256(path) != remote.sha256) {
       await _deleteIfExists(part);
       await _deleteIfExists(tag);
       throw const FileSystemException('File rusak saat diunduh, coba lagi');

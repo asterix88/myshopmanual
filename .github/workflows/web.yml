@@ -28,7 +28,8 @@ jobs:
       - run: flutter pub get
 
       # Same version number scheme as the APK (pubspec major.minor + run).
-      # --no-web-resources-cdn: the drawing engine comes from our own
+      # --wasm: faster drawing (WebAssembly) in Chrome/Edge; other browsers
+      # get the JavaScript build. --no-web-resources-cdn: the drawing engine comes from our own
       # address, not Google's (some networks block it).
       - name: Build
         env:
@@ -37,7 +38,7 @@ jobs:
         run: |
           BASE=$(sed -n 's/^version: *\([0-9]*\.[0-9]*\).*/\1/p' pubspec.yaml)
           VERSION="$BASE.$BUILD_NUMBER"
-          flutter build web --release --no-web-resources-cdn \
+          flutter build web --release --wasm --no-web-resources-cdn \
             --dart-define=CATALOG_URL=${{ vars.CATALOG_URL }} \
             --dart-define=AI_TOKEN=${{ secrets.AI_TOKEN }} \
             --dart-define=BUILD_ID=web@${HEAD_SHA::7} \

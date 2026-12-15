@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:isolate';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/widgets.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:pdfrx/pdfrx.dart';
@@ -57,3 +58,7 @@ PdfDocumentRef localPdf(String path) => PdfDocumentRefFile(path);
 
 /// Opens a PDF saved in the app's files.
 Future<PdfDocument> openLocalPdf(String path) => PdfDocument.openFile(path);
+
+/// The sha256 of a file, as hex, worked out on another isolate.
+Future<String> fileSha256(String path) =>
+    Isolate.run(() async => (await sha256.bind(File(path).openRead()).first).toString());
