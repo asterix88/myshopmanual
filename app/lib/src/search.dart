@@ -1,7 +1,8 @@
-import 'dart:isolate';
 import 'dart:math' as math;
 
-import 'package:sqlite3/sqlite3.dart';
+import 'package:sqlite3/common.dart';
+
+import 'platform/runtime.dart';
 
 /// One page that matched a search, read from a manual's .sqlite index
 /// (built by tools/build_packages.py: tables meta, toc, pages FTS5).
@@ -74,14 +75,21 @@ Future<SearchResult> searchIndexes(
   if (query.isEmpty || indexes.isEmpty) {
     return Future.value(const SearchResult(hits: [], pageCounts: {}));
   }
-  return Isolate.run(() => searchIndexesSync(indexes, query, limitPerFile: limitPerFile));
+  return runOverIndexes(
+    indexes,
+    (group) => searchIndexesSync(group, query, limitPerFile: limitPerFile),
+    (parts) => SearchResult(
+      hits: [for (final r in parts) ...r.hits]..sort((a, b) => a.rank.compareTo(b.rank)),
+      pageCounts: {for (final r in parts) ...r.pageCounts},
+    ),
+  );
 }
 
 SearchResult searchIndexesSync(Map<String, String> indexes, String ftsQuery, {int limitPerFile = 30}) {
   final hits = <SearchHit>[];
   final counts = <String, int>{};
   for (final entry in indexes.entries) {
-    final db = sqlite3.open(entry.value, mode: OpenMode.readOnly);
+    final db = openIndex(entry.value);
     try {
       for (final row in db.select(_searchSql, [ftsQuery, limitPerFile])) {
         hits.add(SearchHit(
@@ -111,7 +119,7 @@ typedef TocEntry = ({int level, String title, int page});
 /// name the section of a page without parsing the PDF again.
 List<TocEntry> loadToc(String indexPath) {
   try {
-    final db = sqlite3.open(indexPath, mode: OpenMode.readOnly);
+    final db = openIndex(indexPath);
     try {
       return [
         for (final row in db.select('SELECT level, title, page FROM toc ORDER BY seq'))
@@ -127,7 +135,7 @@ List<TocEntry> loadToc(String indexPath) {
 
 /// [loadToc] on another isolate. Top-level on purpose: a closure made in a
 /// widget's method can carry the widget along, and that can't be sent.
-Future<List<TocEntry>> loadTocInBackground(String indexPath) => Isolate.run(() => loadToc(indexPath));
+Future<List<TocEntry>> loadTocInBackground(String indexPath) => runInBackground(() => loadToc(indexPath), files: [indexPath]);
 
 /// One page handed to the AI as a source, with its full text.
 typedef PageText = ({String fileKey, int page, double rank, String? section, String text});
@@ -160,7 +168,7 @@ List<PageText> searchPageTextsSync(Map<String, String> indexes, String keywords,
   final pages = <PageText>[];
   for (final entry in indexes.entries) {
     try {
-      final db = sqlite3.open(entry.value, mode: OpenMode.readOnly);
+      final db = openIndex(entry.value);
       try {
         for (final row in db.select(_pageTextSql, [query, limit])) {
           pages.add((
@@ -186,7 +194,7 @@ List<PageText> searchPageTextsSync(Map<String, String> indexes, String keywords,
 /// from the manual's index; null when the index has no text for it.
 ({String text, String? section})? pageTextSync(String indexPath, int page) {
   try {
-    final db = sqlite3.open(indexPath, mode: OpenMode.readOnly);
+    final db = openIndex(indexPath);
     try {
       final rows = db.select('''
 SELECT text,
@@ -211,7 +219,7 @@ FROM pages WHERE page = ?
 List<({int page, String title})> pageHeadingsSync(String indexPath) {
   final out = <({int page, String title})>[];
   try {
-    final db = sqlite3.open(indexPath, mode: OpenMode.readOnly);
+    final db = openIndex(indexPath);
     try {
       String? last;
       for (final row in db.select('SELECT page, text FROM pages ORDER BY page')) {
@@ -266,12 +274,12 @@ typedef PageMatch = ({int page, int count});
 Future<List<PageMatch>> searchPagesInIndex(String indexPath, String text) {
   final query = toFtsQuery(text);
   if (query.isEmpty) return Future.value(const []);
-  return Isolate.run(() => searchPagesInIndexSync(indexPath, query, text));
+  return runInBackground(() => searchPagesInIndexSync(indexPath, query, text), files: [indexPath]);
 }
 
 List<PageMatch> searchPagesInIndexSync(String indexPath, String ftsQuery, String text) {
   final pattern = queryPattern(text);
-  final db = sqlite3.open(indexPath, mode: OpenMode.readOnly);
+  final db = openIndex(indexPath);
   try {
     final rows = db.select('SELECT page, text FROM pages WHERE pages MATCH ?', [ftsQuery]);
     final pages = [

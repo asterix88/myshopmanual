@@ -1,0 +1,14 @@
+# The web version of MyManual (app/ built with `flutter build web`) on
+# app.mymanual.my.id. Only static files: the login, manuals and Nyel AI come
+# from the same servers the Android app uses (ai-worker/, which allows this
+# address in WEB_ORIGIN). Deployed by .github/workflows/web.yml.
+name = "mymanual-web"
+compatibility_date = "2026-10-01"
+
+routes = [
+  { pattern = "app.mymanual.my.id", custom_domain = true },
+]
+
+[assets]
+directory = "../app/build/web"
+not_found_handling = "single-page-application"

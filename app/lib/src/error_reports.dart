@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -8,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'ai.dart' show aiUrl;
 import 'auth.dart';
 import 'diagnostics.dart';
+import 'platform/io.dart';
 
 /// Automatic error reports. Problems are written to a small list on the
 /// phone (errors-pending.json) and sent to our own server

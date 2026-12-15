@@ -16,14 +16,11 @@ library;
 
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
-import 'dart:isolate';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 
 import 'ai.dart' show aiUrl;
 import 'auth.dart';
@@ -32,6 +29,8 @@ import 'diagnostics.dart';
 import 'inspection.dart';
 import 'keep_alive.dart';
 import 'models.dart';
+import 'platform/io.dart';
+import 'platform/runtime.dart';
 import 'usage.dart';
 
 part 'store/ai_index.dart';
@@ -104,9 +103,12 @@ class AppStore extends ChangeNotifier {
   }
 
   static Future<AppStore> open({Directory? root, http.Client? client}) async {
-    root ??= await getApplicationSupportDirectory();
+    root ??= await appDataDirectory();
     final store = AppStore._(root, client ?? http.Client());
     await store._load();
+    // The web version logs out by itself 24 hours after logging in (the
+    // session's end, set by the server), even with the page left open.
+    if (kIsWeb) Timer.periodic(const Duration(minutes: 1), (_) => unawaited(store.checkSessionExpiry()));
     return store;
   }
 
@@ -399,7 +401,9 @@ class AppStore extends ChangeNotifier {
     } on FileSystemException catch (e) {
       debugPrint('logout cleanup failed: $e');
     }
-    if (revoked) {
+    // A browser is often a shared PC: the next person must not find this
+    // one's manuals (their section's) or search indexes.
+    if (revoked || kIsWeb) {
       Diagnostics.log('access revoked, removing manuals');
       for (final key in downloads.keys.toList()) {
         cancelDownload(key);
@@ -415,6 +419,10 @@ class AppStore extends ChangeNotifier {
       local = {};
       bookmarks = {};
       lastRead = null;
+      if (kIsWeb) {
+        catalog = Catalog.empty;
+        await _deleteIfExists(_catalogFile);
+      }
       await _save();
     }
     notifyListeners();

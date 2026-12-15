@@ -1,11 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
 import 'ai.dart' show aiUrl;
 import 'auth.dart';
+import 'platform/io.dart';
 import 'store.dart';
 
 /// "Statistik pemakaian" for admins: what the server counted from the

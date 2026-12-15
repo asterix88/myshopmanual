@@ -1,0 +1,65 @@
+name: Web version
+
+# Builds the app for browsers and publishes it on app.mymanual.my.id
+# (web-host/) whenever the app changes on main. Online only: manuals are read
+# from the server, nothing is downloaded. Uses the same Cloudflare secrets as
+# the AI server deploy.
+on:
+  push:
+    branches: [main]
+    paths: ['app/**', 'web-host/**', '.github/workflows/web.yml']
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.47.6"
+          channel: stable
+          cache: true
+
+      - run: flutter pub get
+
+      # Same version number scheme as the APK (pubspec major.minor + run).
+      # --no-web-resources-cdn: the drawing engine comes from our own
+      # address, not Google's (some networks block it).
+      - name: Build
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          BASE=$(sed -n 's/^version: *\([0-9]*\.[0-9]*\).*/\1/p' pubspec.yaml)
+          VERSION="$BASE.$BUILD_NUMBER"
+          flutter build web --release --no-web-resources-cdn \
+            --dart-define=CATALOG_URL=${{ vars.CATALOG_URL }} \
+            --dart-define=AI_TOKEN=${{ secrets.AI_TOKEN }} \
+            --dart-define=BUILD_ID=web@${HEAD_SHA::7} \
+            --dart-define=APP_VERSION=$VERSION --dart-define=BUILD_NUMBER=$BUILD_NUMBER
+
+      - name: Check secrets
+        id: check
+        env:
+          TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "::warning::CLOUDFLARE_API_TOKEN is not set; skipping the web deploy."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: cloudflare/wrangler-action@v3
+        if: steps.check.outputs.ready == 'true'
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: web-host
+          wranglerVersion: '4.147.0'
+          command: deploy

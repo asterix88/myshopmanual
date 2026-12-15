@@ -11,7 +11,6 @@
 library;
 
 import 'dart:async';
-import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -23,6 +22,7 @@ import '../diagnostics.dart';
 import '../models.dart';
 import '../page_image.dart';
 import '../page_sizes.dart';
+import '../platform/io.dart';
 import '../remote_pdf.dart';
 import '../search.dart';
 import '../specs.dart';
@@ -165,7 +165,8 @@ class _ViewerScreenState extends State<ViewerScreen> {
     _file = manual?.file ?? store.catalog.file(widget.fileKey);
     if (_file != null) store.usage.opened(_file!);
     _online = manual == null;
-    if (_online) {
+    // The browser reads the manual itself (PdfViewer.uri).
+    if (_online && !kIsWeb) {
       final dir = Directory(store.pdfBlockDir(_file!));
       _remote = RemotePdf(
         size: _file!.pdf.size,
@@ -433,7 +434,16 @@ class _ViewerScreenState extends State<ViewerScreen> {
         body: Stack(
           children: [
             Positioned.fill(
-              child: _online
+              child: _online && kIsWeb
+                  ? PdfViewer.uri(
+                      store.pdfUri(file),
+                      headers: store.sessionHeaders,
+                      preferRangeAccess: true,
+                      controller: _controller,
+                      initialPageNumber: widget.initialPage ?? 1,
+                      params: _viewerParams,
+                    )
+                  : _online
                   ? PdfViewer.custom(
                       // Fetch only the parts of the PDF being viewed, in small
                       // pieces, so a 350 MB manual opens in seconds.

@@ -20,6 +20,9 @@ export interface AuthEnv {
 
 /// How long a phone works without internet after its last token swap.
 export const SESSION_DAYS = 30;
+/// The web version (app.mymanual.my.id) logs out 24 hours after logging in,
+/// whatever its swaps (Anas, 15 Dec 2026): a workshop PC is shared.
+export const WEB_SESSION_SECONDS = 24 * 3600;
 /// How old a token may be when it is sent to the server.
 const FRESH_SECONDS = 24 * 3600;
 /// The token for choosing a PIN after logging in with the starting PIN.
@@ -27,8 +30,9 @@ const SETUP_SECONDS = 15 * 60;
 export const AI_DAILY_LIMIT = 10;
 
 // s: the employee's sections (sections.ts); missing in tokens from before
-// sections, which are TRACK.
-export type Session = { n: string; nm: string; a: boolean; s?: string[]; iat: number; exp: number; t?: "setup" };
+// sections, which are TRACK. w: logged in from the web version, so exp is
+// fixed at 24 hours after that login.
+export type Session = { n: string; nm: string; a: boolean; s?: string[]; iat: number; exp: number; t?: "setup"; w?: 1 };
 
 /// The sections whose manuals [s] may see; null = all (admins).
 export function allowedOf(s: Session): Allowed {
@@ -216,15 +220,23 @@ async function save(env: AuthEnv, e: Employee): Promise<void> {
   await env.AUTH.put(`emp:${e.nrp}`, JSON.stringify(e), { metadata: rowOf(e) });
 }
 
-async function issue(env: AuthEnv, e: Employee): Promise<Response> {
+/// A new session token. [webUntil]: a web login's end (its exp never
+/// moves); 0 for the phone app.
+async function issue(env: AuthEnv, e: Employee, webUntil = 0): Promise<Response> {
   const iat = now();
   const sections = sectionsOf(e);
-  const token = await sign(env, { n: e.nrp, nm: e.name, a: e.admin, s: sections, iat, exp: iat + SESSION_DAYS * 86400 });
+  const exp = webUntil || iat + SESSION_DAYS * 86400;
+  const token = await sign(env, {
+    n: e.nrp, nm: e.name, a: e.admin, s: sections, iat, exp, ...(webUntil ? { w: 1 as const } : {}),
+  });
   return json({
     status: "ok", token, nrp: e.nrp, name: e.name, admin: e.admin, quiz_admin: isQuizAdmin(e), sections,
-    ...(e.department ? { department: e.department } : {}), iat, exp: iat + SESSION_DAYS * 86400,
+    ...(e.department ? { department: e.department } : {}), iat, exp, ...(webUntil ? { web: true } : {}),
   });
 }
+
+/// The end of a new login's session when it comes from the web version.
+const webLogin = (b: Record<string, unknown>) => (b.web === true ? now() + WEB_SESSION_SECONDS : 0);
 
 /// Remembers the phone and when it was last online; written at most once a
 /// day per phone to stay inside KV's free write allowance.
@@ -314,7 +326,7 @@ async function login(request: Request, env: AuthEnv): Promise<Response> {
     return json({ status: "set_pin", setup, name: e.name });
   }
   if (touch(e, b.device) || changed) await save(env, e);
-  return issue(env, e);
+  return issue(env, e, webLogin(b));
 }
 
 /// "Lupa PIN": puts the NRP on the admins' list of reset requests. It
@@ -350,7 +362,7 @@ async function setPin(request: Request, env: AuthEnv): Promise<Response> {
   e.must_change = false;
   touch(e, b.device);
   await save(env, e);
-  return issue(env, e);
+  return issue(env, e, webLogin(b));
 }
 
 async function refresh(request: Request, env: AuthEnv): Promise<Response> {
@@ -361,7 +373,8 @@ async function refresh(request: Request, env: AuthEnv): Promise<Response> {
   if (!e) return notFound();
   if (!e.active) return inactive();
   if (touch(e, b.device)) await save(env, e);
-  return issue(env, e);
+  // A web session keeps its end: swapping does not lengthen it.
+  return issue(env, e, s.w ? s.exp : 0);
 }
 
 /// Settings an admin changes in the app that every phone follows without an

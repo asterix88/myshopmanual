@@ -1,10 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+
+import 'platform/io.dart';
 
 /// The sections that have a Daily Inspection tab in the admin's sheet.
 const inspectionSections = ['TRACK', 'WHEEL', 'SUPPORT'];

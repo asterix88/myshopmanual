@@ -69,6 +69,9 @@ VISION_MODEL = "deepseek:deepseek-v4-flash,qwen/qwen3.8-27b"
 # before the NRP login). Set by Anas on 29 Oct 2026 with sections, since a
 # section's manuals must only reach its NRPs.
 REQUIRE_LOGIN = "1"
+# The web version (web-host/): browsers on this address may call the server
+# (login, Nyel AI, manuals). Comma-separated if there are more.
+WEB_ORIGIN = "https://app.mymanual.my.id"
 # Daily Inspection Monitoring (src/inspection.ts): the admin's sheet "MASTER
 # DATA MONITORING DAILY INSPECTION" and the name of its findings tabs. In
 # 2027 the tabs get a new year: change INSPECTION_TAB with them.
