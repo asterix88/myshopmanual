@@ -1,11 +1,12 @@
 /// The Cetok Online screen: navy header with the Stok / Ambil / Transfer /
-/// Input switch. Each tab lives in its own file under `cetok/`:
+/// Input / Riwayat switch. Each tab lives in its own file under `cetok/`:
 ///
 /// - `stock_tab.dart`    Stok: search, unit chips, location filter, list
 /// - `part_sheet.dart`   a part's details with Ambil / Transfer / Partsbook
 /// - `take_form.dart`    Ambil
 /// - `move_form.dart`    Transfer
 /// - `add_form.dart`     Input
+/// - `history_tab.dart`  Riwayat (read only)
 /// - `form_widgets.dart` pieces the three forms share
 /// - `widgets.dart`      pieces every tab shares (chip, search box, PartCard)
 /// - `style.dart`        motion, colours, text-field look, small helpers
@@ -17,6 +18,7 @@ import 'package:flutter/services.dart';
 import '../cetok.dart';
 import '../theme.dart';
 import 'cetok/add_form.dart';
+import 'cetok/history_tab.dart';
 import 'cetok/move_form.dart';
 import 'cetok/part_sheet.dart';
 import 'cetok/stock_tab.dart';
@@ -40,7 +42,7 @@ Future<void> openCetok(BuildContext context, {bool search = false}) {
 }
 
 /// Cetok Online inside MyManual: Stok (look up and open a part), Ambil,
-/// Transfer and Input, using the same database functions as the website.
+/// Transfer, Input and Riwayat, using the same database functions as the website.
 class CetokScreen extends StatefulWidget {
   const CetokScreen({super.key, this.focusSearch = false});
 
@@ -58,6 +60,9 @@ class _CetokScreenState extends State<CetokScreen> {
   final _takePart = ValueNotifier<CetokPart?>(null);
   final _movePart = ValueNotifier<CetokPart?>(null);
 
+  /// The unit models chosen in Stok and Riwayat (none = every unit).
+  final _units = ValueNotifier<Set<String>>(const {});
+
   @override
   void initState() {
     super.initState();
@@ -70,6 +75,7 @@ class _CetokScreenState extends State<CetokScreen> {
   void dispose() {
     _takePart.dispose();
     _movePart.dispose();
+    _units.dispose();
     super.dispose();
   }
 
@@ -121,11 +127,12 @@ class _CetokScreenState extends State<CetokScreen> {
                   children: [
                     _TabEntrance(
                       active: _tab == 0,
-                      child: StockTab(cetok: cetok, focusSearch: widget.focusSearch, onOpen: _openPart),
+                      child: StockTab(cetok: cetok, focusSearch: widget.focusSearch, onOpen: _openPart, units: _units),
                     ),
                     _TabEntrance(active: _tab == 1, child: TakeForm(cetok: cetok, choice: _takePart)),
                     _TabEntrance(active: _tab == 2, child: MoveForm(cetok: cetok, choice: _movePart)),
                     _TabEntrance(active: _tab == 3, child: AddForm(cetok: cetok)),
+                    _TabEntrance(active: _tab == 4, child: HistoryTab(cetok: cetok, units: _units, active: _tab == 4)),
                   ],
                 ),
               ),
@@ -210,7 +217,7 @@ class _Header extends StatelessWidget {
   }
 }
 
-/// Stok / Ambil / Transfer / Input, with a white pill that slides to the
+/// Stok / Ambil / Transfer / Input / Riwayat, with a white pill that slides to the
 /// chosen one.
 class _Segments extends StatelessWidget {
   const _Segments({required this.index, required this.onTap});
@@ -223,6 +230,7 @@ class _Segments extends StatelessWidget {
     (Icons.outbox_outlined, 'Ambil'),
     (Icons.swap_horiz, 'Transfer'),
     (Icons.add_box_outlined, 'Input'),
+    (Icons.history, 'Riwayat'),
   ];
   static const _gap = 4.0;
 
@@ -235,7 +243,7 @@ class _Segments extends StatelessWidget {
         builder: (context, box) {
           final w = (box.maxWidth - _gap * (_items.length - 1)) / _items.length;
           return SizedBox(
-            height: 44,
+            height: 50,
             child: Stack(
               children: [
                 AnimatedPositioned(
@@ -303,12 +311,12 @@ class _Segment extends StatelessWidget {
               fit: BoxFit.scaleDown,
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: Row(
+                child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(icon, size: 18, color: color),
-                    const SizedBox(width: 5),
-                    Text(label, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: color)),
+                    Icon(icon, size: 19, color: color),
+                    const SizedBox(height: 2),
+                    Text(label, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: color)),
                   ],
                 ),
               ),

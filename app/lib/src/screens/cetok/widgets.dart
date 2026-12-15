@@ -74,12 +74,22 @@ class CetokSearchBox extends StatelessWidget {
 
 /// A round chip: navy when chosen.
 class CetokChip extends StatelessWidget {
-  const CetokChip({super.key, required this.label, required this.selected, required this.onTap, this.small = false});
+  const CetokChip({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.small = false,
+    this.check = false,
+  });
 
   final String label;
   final bool selected;
   final VoidCallback onTap;
   final bool small;
+
+  /// Shows a tick while chosen (one of several that can be chosen).
+  final bool check;
 
   @override
   Widget build(BuildContext context) {
@@ -105,13 +115,22 @@ class CetokChip extends StatelessWidget {
               padding: EdgeInsets.symmetric(horizontal: small ? 10 : 14),
               child: Center(
                 widthFactor: 1,
-                child: Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: small ? 12 : 13,
-                    fontWeight: FontWeight.w500,
-                    color: selected ? Colors.white : (small ? AppColors.navy : AppColors.ink),
-                  ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (check && selected) ...[
+                      const Icon(Icons.check, size: 15, color: Colors.white),
+                      const SizedBox(width: 4),
+                    ],
+                    Text(
+                      label,
+                      style: TextStyle(
+                        fontSize: small ? 12 : 13,
+                        fontWeight: FontWeight.w500,
+                        color: selected ? Colors.white : (small ? AppColors.navy : AppColors.ink),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -271,3 +290,56 @@ TextSpan _marked(String text, String query) {
   if (at < text.length) spans.add(TextSpan(text: text.substring(at)));
   return TextSpan(children: spans);
 }
+
+/// Unit chips where several units can be chosen: "Semua" clears the choice,
+/// chosen units carry a tick and come first. Stok and Riwayat share [picked].
+class UnitChips extends StatelessWidget {
+  const UnitChips({super.key, required this.units, required this.picked});
+
+  final List<String> units;
+  final ValueNotifier<Set<String>> picked;
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder(
+      valueListenable: picked,
+      builder: (context, chosen, _) {
+        final order = [
+          ...chosen.where((u) => !units.contains(u)),
+          for (final u in units) if (chosen.contains(u)) u,
+          for (final u in units) if (!chosen.contains(u)) u,
+        ];
+        return SizedBox(
+          height: 34,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            children: [
+              Padding(
+                key: const ValueKey('unit-all'),
+                padding: const EdgeInsets.only(right: 8),
+                child: CetokChip(label: 'Semua', selected: chosen.isEmpty, onTap: () => picked.value = const {}),
+              ),
+              for (final unit in order)
+                Padding(
+                  key: ValueKey('unit-$unit'),
+                  padding: const EdgeInsets.only(right: 8),
+                  child: CetokChip(
+                    label: unit,
+                    selected: chosen.contains(unit),
+                    check: true,
+                    onTap: () => picked.value =
+                        chosen.contains(unit) ? ({...chosen}..remove(unit)) : {...chosen, unit},
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// "114 part · 2 unit": the count, plus how many units are chosen.
+String countWithUnits(int n, String noun, Set<String> units) =>
+    units.isEmpty ? '$n $noun' : '$n $noun · ${units.length} unit';

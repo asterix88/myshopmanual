@@ -17,6 +17,37 @@ const _parts = [
   {'id': 2, 'unit': 'D375A-6R', 'pn': '195-27-33110', 'desc': 'BOLT', 'loc': 'LAYDOWN', 'qty': 0, 'status': null, 'remarks': 'BEKAS'},
 ];
 
+final _history = [
+  for (var i = 0; i < 30; i++)
+    {
+      'id': i,
+      // Every 10 minutes going back; even ids PC210, odd ids D375.
+      'ts': DateTime(2026, 12, 15, 12).subtract(Duration(minutes: 10 * i)).millisecondsSinceEpoch,
+      'type': i % 3 == 0 ? 'masuk' : 'keluar',
+      'unit': i.isEven ? 'PC210-10MO' : 'D375A-6R',
+      'pn': 'PN-$i',
+      'desc': 'PART $i',
+      'qty': 1,
+      'note': i % 3 == 2 ? 'TRANSFER KE LAYDOWN (NOT RFU) - RAK PENUH' : 'SERVIS',
+      'nama': 'BUDI',
+      'status': 'RFU',
+      'loc': 'LOGISTIK',
+      'wo': i == 0 ? '4410023' : null,
+      'nrp': '12345',
+    },
+];
+
+/// get_riwayat_page over [_history]: one unit (or every unit), newest first.
+Map<String, Object?> historyPage(Map<String, dynamic> args) {
+  final rows = [
+    for (final r in _history)
+      if (args['p_unit'] == null || r['unit'] == args['p_unit']) r,
+  ];
+  final size = args['p_page_size'] as int;
+  final from = ((args['p_page'] as int) - 1) * size;
+  return {'rows': rows.skip(from).take(size).toList(), 'total': rows.length};
+}
+
 /// A stand-in for Cetok Online's database: answers its RPCs and records them.
 class FakeCetok {
   final calls = <(String, Map<String, dynamic>)>[];
@@ -33,6 +64,7 @@ class FakeCetok {
     if (function == 'get_all_data') {
       return http.Response(jsonEncode({'parts': parts, 'transactions': []}), 200);
     }
+    if (function == 'get_riwayat_page') return http.Response(jsonEncode(historyPage(args)), 200);
     return http.Response('null', 200);
   }
 }
@@ -128,10 +160,41 @@ void main() {
     );
   });
 
+  test('history lines read like the website: input, take, transfer', () {
+    final rows = [for (final r in _history.take(3)) CetokEntry.fromJson(r)];
+    expect(rows.map((e) => e.kind), [CetokKind.input, CetokKind.take, CetokKind.move]);
+    expect(rows[0].wo, '4410023');
+    expect(rows[1].note, 'SERVIS');
+    expect(rows[2].dest, 'LAYDOWN');
+    expect(rows[2].note, 'RAK PENUH');
+    expect(rows[2].time, DateTime(2026, 12, 15, 11, 40));
+  });
+
+  test('history of several units is read one unit each and merged newest first', () async {
+    final history = CetokHistory(cetok(), units: ['D375A-6R', 'PC210-10MO']);
+    await history.more();
+    expect(history.total, 30);
+    expect([for (final e in history.entries) e.id], [for (var i = 0; i < 20; i++) '$i']);
+    await history.more();
+    expect(history.entries.length, 30);
+    expect(history.done, isTrue);
+    final units = {for (final c in server.calls) c.$2['p_unit']};
+    expect(units, {'D375A-6R', 'PC210-10MO'});
+
+    final one = CetokHistory(cetok(), units: ['D375A-6R'], kind: CetokKind.move, search: ' pn ');
+    await one.more();
+    expect(one.entries.every((e) => e.unit == 'D375A-6R'), isTrue);
+    expect(server.calls.last.$2, containsPair('p_jenis', 'transfer'));
+    expect(server.calls.last.$2, containsPair('p_search', 'pn'));
+  });
+
   testWidgets('the Cetok Online tile on Home opens Cetok Online; a part opens its details', (tester) async {
     late AppStore store;
     final manuals = fixtureServer();
     final client = MockClient((request) async {
+      if (request.url.path.endsWith('/get_riwayat_page')) {
+        return http.Response(jsonEncode(historyPage(jsonDecode(request.body) as Map<String, dynamic>)), 200);
+      }
       if (request.url.path.startsWith('/rest/v1/rpc/')) {
         return http.Response(jsonEncode({'parts': _parts}), 200);
       }
@@ -157,7 +220,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(CetokScreen), findsOneWidget);
-    for (final tab in ['Stok', 'Ambil', 'Transfer', 'Input']) {
+    for (final tab in ['Stok', 'Ambil', 'Transfer', 'Input', 'Riwayat']) {
       expect(find.text(tab), findsOneWidget);
     }
     expect(find.text('CARTRIDGE'), findsOneWidget);
@@ -165,6 +228,44 @@ void main() {
     // An empty row shows 0, not "Habis".
     expect(find.text('0'), findsOneWidget);
     expect(find.text('Habis'), findsNothing);
+
+    // Several units at once; Semua clears the choice.
+    Finder chip(String unit, {bool history = false}) {
+      final all = find.byKey(ValueKey('unit-$unit'));
+      return history ? all.last : all.first;
+    }
+
+    await tester.tap(chip('PC210-10MO'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 part · 1 unit'), findsOneWidget);
+    expect(find.text('BOLT'), findsNothing);
+    await tester.tap(chip('D375A-6R'));
+    await tester.pumpAndSettle();
+    expect(find.text('2 part · 2 unit'), findsOneWidget);
+    await tester.tap(chip('all'));
+    await tester.pumpAndSettle();
+    expect(find.text('2 part'), findsOneWidget);
+
+    // Riwayat: newest first, grouped by day; the unit choice carries over.
+    await tester.tap(chip('D375A-6R'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('cetok-tab-4')));
+    for (var i = 0; i < 20 && find.text('PART 1').evaluate().isEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+    expect(find.text('15 riwayat · 1 unit'), findsOneWidget);
+    expect(find.text('PART 1'), findsOneWidget);
+    expect(find.text('PART 0'), findsNothing);
+    await tester.scrollUntilVisible(find.text('PART 5'), 200, scrollable: find.byType(Scrollable).last);
+    expect(find.textContaining('LOGISTIK', findRichText: true), findsWidgets);
+    expect(find.byIcon(Icons.arrow_forward), findsWidgets);
+    expect(find.text('RAK PENUH'), findsWidgets);
+    await tester.tap(chip('all', history: true));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('cetok-tab-0')));
+    await tester.pumpAndSettle();
 
     // Location filter: a sheet with each location and its count.
     await tester.tap(find.byKey(const Key('cetok-location')));

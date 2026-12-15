@@ -12,9 +12,12 @@ import 'widgets.dart';
 
 /// The stock list: search, unit chips and a location filter.
 class StockTab extends StatefulWidget {
-  const StockTab({super.key, required this.cetok, required this.focusSearch, required this.onOpen});
+  const StockTab({super.key, required this.cetok, required this.focusSearch, required this.onOpen, required this.units});
 
   final Cetok cetok;
+
+  /// The chosen unit models (none = every unit), shared with Riwayat.
+  final ValueNotifier<Set<String>> units;
   final bool focusSearch;
   final ValueChanged<CetokPart> onOpen;
 
@@ -24,16 +27,24 @@ class StockTab extends StatefulWidget {
 
 class _StockTabState extends State<StockTab> {
   final _query = TextEditingController();
-  String? _unit;
   String? _location;
 
   @override
+  void initState() {
+    super.initState();
+    widget.units.addListener(_changed);
+  }
+
+  void _changed() => setState(() {});
+
+  @override
   void dispose() {
+    widget.units.removeListener(_changed);
     _query.dispose();
     super.dispose();
   }
 
-  bool _inUnit(CetokPart p) => _unit == null || p.unit == _unit;
+  bool _inUnit(CetokPart p) => widget.units.value.isEmpty || widget.units.value.contains(p.unit);
 
   List<CetokPart> get _rows => [
         for (final p in widget.cetok.parts)
@@ -84,29 +95,12 @@ class _StockTabState extends State<StockTab> {
             onChanged: () => setState(() {}),
           ),
         ),
-        SizedBox(
-          height: 34,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            children: [
-              for (final unit in [null, ...cetok.units])
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: CetokChip(
-                    label: unit ?? 'Semua',
-                    selected: _unit == unit,
-                    onTap: () => setState(() => _unit = unit),
-                  ),
-                ),
-            ],
-          ),
-        ),
+        UnitChips(units: cetok.units, picked: widget.units),
         Padding(
           padding: const EdgeInsets.fromLTRB(18, 10, 16, 8),
           child: Row(
             children: [
-              Expanded(child: Text('${rows.length} part', style: TextStyle(fontSize: 12, color: AppColors.muted))),
+              Expanded(child: Text(countWithUnits(rows.length, 'part', widget.units.value), style: TextStyle(fontSize: 12, color: AppColors.muted))),
               Flexible(
                 flex: 3,
                 child: _LocationButton(
@@ -150,7 +144,7 @@ class _StockTabState extends State<StockTab> {
                         const ExcavatorLoader(label: 'Memuat stok…')
                       else
                         Rise(
-                          key: ValueKey('empty|$_unit|$_location|$query'),
+                          key: ValueKey('empty|${widget.units.value.join(',')}|$_location|$query'),
                           child: Column(
                             children: [
                               Text(
@@ -174,7 +168,7 @@ class _StockTabState extends State<StockTab> {
                   )
                 : ListView.separated(
                     // A new filter starts at the top; the cards show at once.
-                    key: ValueKey('$_unit|$_location'),
+                    key: ValueKey('${widget.units.value.join(',')}|$_location'),
                     padding: const EdgeInsets.fromLTRB(16, 2, 16, 24),
                     itemCount: rows.length,
                     separatorBuilder: (_, _) => const SizedBox(height: 10),
