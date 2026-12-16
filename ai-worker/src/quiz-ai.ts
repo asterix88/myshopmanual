@@ -102,7 +102,7 @@ Reply with JSON only: {"questions": [{"type": "pg", "prompt": "...", "choices": 
 
 export type Wanted = { pg: number; bs: number; gambar: number; kartu?: number };
 /// Earlier drafts the admins published (good) or rejected (bad).
-export type Examples = { good: { type: string; prompt: string; choices: string[]; answer: number; explain: string }[]; bad: string[] };
+export type Examples = { good: { type: string; prompt: string; choices: string[]; answer: number; explain: string }[]; bad: string[]; easy?: string[] };
 
 /// The examples block put before the page; "" when there are none.
 export function exampleLines(examples: Examples = { good: [], bad: [] }): string {
@@ -110,10 +110,11 @@ export function exampleLines(examples: Examples = { good: [], bad: [] }): string
     `- [${q.type}] ${q.prompt.slice(0, 300)}${q.type === "pg" ? ` | jawaban: ${String(q.choices[q.answer] ?? "").slice(0, 120)}` : ""}`,
   );
   const bad = examples.bad.slice(0, 3).map((p) => `- ${p.slice(0, 300)}`);
-  if (!good.length && !bad.length) return "";
+  const easy = (examples.easy ?? []).slice(0, 3).map((p) => `- ${p.slice(0, 300)}`);
+  if (!good.length && !bad.length && !easy.length) return "";
   return `Examples${good.length ? `\nGood (published by the admins):\n${good.join("\n")}` : ""}${
     bad.length ? `\nBad (rejected by the admins):\n${bad.join("\n")}` : ""
-  }\n\n`;
+  }${easy.length ? `\nToo easy (almost every mechanic answers right; make yours harder: closer wrong choices, a condition to notice, a case):\n${easy.join("\n")}` : ""}\n\n`;
 }
 
 /// Where a page sits in the manual, sent with it to the writer and the
