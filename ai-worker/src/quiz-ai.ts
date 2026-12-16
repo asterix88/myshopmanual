@@ -93,12 +93,29 @@ Rules:
 - The question must be answerable without seeing the page (except "gambar"); name the unit and the component.
 - Types "pg" and "bs" are shown WITHOUT any picture. In them never write callout numbers such as "(35)" or "nomor 3", and never refer to a drawing ("gambar", "ilustrasi", "illustration"); name each part by its name only. A fact that needs the drawing belongs in a "gambar" question or nowhere.
 - explain: one or two short sentences giving the fact itself, as the page says it. Start with the fact; never start with "Halaman menyatakan", "Menurut manual" or similar.
+- Troubleshooting pages (failure codes, symptoms with causes and remedies, "if ... then check ..."): write "pg" questions as a case the mechanic meets on the job, not as recall: "Pada <unit>, <symptom or code as the page describes it>. Penyebab yang paling mungkin adalah?" (or "Pemeriksaan pertama yang dilakukan adalah?"). The right choice is the cause or check the page gives for that symptom; the wrong choices are causes or checks the page gives for OTHER symptoms, so only knowing the page tells them apart. A "kartu" there asks for the order of checks for one symptom.
 - Different questions must check different facts.
+- "Examples" (when given) are questions the admins published (good) and rejected (bad) before. Write like the good ones; never like the bad ones. Never copy an example.
 
 - "Section" is the manual's bookmark the page sits under, and "Previous page" the end of the page before it: use them only to understand the page (which system, which machine condition, what a table belongs to). Never ask about the previous page. When a value holds only under a condition (engine speed, mode, oil temperature, attachment), name that condition in the question.
 Reply with JSON only: {"questions": [{"type": "pg", "prompt": "...", "choices": ["...", "...", "...", "..."], "answer": 0, "explain": "...", "callout": null}]} where answer is the index of the right choice (0 = first).`;
 
 export type Wanted = { pg: number; bs: number; gambar: number; kartu?: number };
+/// Earlier drafts the admins published (good) or rejected (bad).
+export type Examples = { good: { type: string; prompt: string; choices: string[]; answer: number; explain: string }[]; bad: string[] };
+
+/// The examples block put before the page; "" when there are none.
+export function exampleLines(examples: Examples = { good: [], bad: [] }): string {
+  const good = examples.good.slice(0, 3).map((q) =>
+    `- [${q.type}] ${q.prompt.slice(0, 300)}${q.type === "pg" ? ` | jawaban: ${String(q.choices[q.answer] ?? "").slice(0, 120)}` : ""}`,
+  );
+  const bad = examples.bad.slice(0, 3).map((p) => `- ${p.slice(0, 300)}`);
+  if (!good.length && !bad.length) return "";
+  return `Examples${good.length ? `\nGood (published by the admins):\n${good.join("\n")}` : ""}${
+    bad.length ? `\nBad (rejected by the admins):\n${bad.join("\n")}` : ""
+  }\n\n`;
+}
+
 /// Where a page sits in the manual, sent with it to the writer and the
 /// curator: its bookmark title and the end of the page before it.
 export type PageContext = { chapter?: string | null; before?: string | null };
@@ -146,6 +163,7 @@ export async function writeQuestions(
   wanted: Wanted,
   avoid: string[] = [],
   context: PageContext = {},
+  examples: Examples = { good: [], bad: [] },
 ): Promise<{ drafts: Draft[]; skipped: string[] } | null> {
   const kartu = wanted.kartu ?? 0;
   const total = wanted.pg + wanted.bs + wanted.gambar + kartu;
@@ -161,7 +179,7 @@ export async function writeQuestions(
       avoid.length
         ? `\n\nAlready made from this page (do NOT ask the same fact again, not even in other words; ask about other facts on the page, or write fewer):\n${avoid.slice(0, 30).map((q) => `- ${q.slice(0, 200)}`).join("\n")}`
         : ""
-    }\n\n${contextLines(context)}Manual page ${base.page}:\n${text.slice(0, MAX_PAGE_TEXT)}`,
+    }\n\n${exampleLines(examples)}${contextLines(context)}Manual page ${base.page}:\n${text.slice(0, MAX_PAGE_TEXT)}`,
     3000,
     true,
   );
@@ -253,6 +271,7 @@ For each question give a score from 1 to 10:
 - Type "gambar" on a labelled photo: the mechanic sees the picture with every label replaced by a letter, and [X] in the question becomes the asked label's letter. Judge it by the labels on the page; the right answer is the asked label itself.
 - Types "pg" and "bs" are shown without the drawing: one that mentions callout numbers like "(35)" or refers to a picture must be "perbaiki" (rewrite without them) or "buang" when it cannot be answered without the drawing.
 - "Section" and "Previous page", when given, only say where the page sits. A question whose answer depends on a condition (engine speed, mode, temperature) that it does not name scores 4-6 at most: fix it by naming the condition.
+- A troubleshooting case ("gejala ..., penyebab paling mungkin?") must name the symptom as the page does, and its right choice must be the one the page gives for that symptom; wrong choices from other symptoms on the page are good.
 - Type "kartu" is a flash card: an open question, no choices; "explain" holds its key points, one per line. Judge whether the page really explains the answer and whether every key point is on the page. A kartu asking for one value or name should be "buang".
 
 verdict: "lolos" (score 7+), "perbaiki" (you can fix it: give the whole fixed question in "fixed", same JSON shape, and score the fixed version), or "buang".

@@ -872,3 +872,32 @@ export async function madeFrom(db: Db, manualId: string): Promise<{ page: number
     return { page: Number(r.page), prompt: String(r.prompt), answer: String(choices[Number(r.answer)] ?? "") };
   });
 }
+
+/// What admins decided about earlier AI drafts, shown to the writer as
+/// examples: questions they published (good) and ones they rejected (bad),
+/// of the same topic first, newest first. Kartu and gambar questions are
+/// left out (they need their picture or page to make sense).
+export async function draftExamples(
+  db: Db,
+  topic: string,
+  limit = 3,
+): Promise<{ good: { type: string; prompt: string; choices: string[]; answer: number; explain: string }[]; bad: string[] }> {
+  const pick = (status: string) =>
+    db.all(
+      `SELECT type, prompt, choices, answer, explain FROM question
+       WHERE source = 'ai' AND status = ? AND type IN ('pg', 'bs')
+       ORDER BY (topic = ?) DESC, updated_at DESC LIMIT ?`,
+      status, topic, limit,
+    );
+  const good = (await pick("terbit")).map((r) => {
+    let choices: string[] = [];
+    try {
+      choices = JSON.parse(String(r.choices));
+    } catch {
+      // no choices
+    }
+    return { type: String(r.type), prompt: String(r.prompt), choices, answer: Number(r.answer), explain: String(r.explain) };
+  });
+  const bad = (await pick("ditolak")).map((r) => String(r.prompt));
+  return { good, bad };
+}

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import * as quiz from "../src/quiz-db.ts";
-import { cleanExplain, contextLines, curate, isRepeat, stripCallouts, planPages, selfCheck, shuffleChoices, wantedFor, writeQuestions } from "../src/quiz-ai.ts";
+import { cleanExplain, contextLines, exampleLines, curate, isRepeat, stripCallouts, planPages, selfCheck, shuffleChoices, wantedFor, writeQuestions } from "../src/quiz-ai.ts";
 import { cancelJob, createJob, listJobs, mixFrom, runJobs, targets, wantedForPage } from "../src/quiz-jobs.ts";
 
 function fresh() {
@@ -418,4 +418,28 @@ test("the writer and the curator think and see where the page sits; the planner 
 test("pages without context are sent as before", async () => {
   assert.equal(contextLines({}), "");
   assert.equal(contextLines({ chapter: "  ", before: null }), "");
+});
+
+test("the writer is shown questions the admins published and rejected, of the same topic first", async () => {
+  const db = fresh();
+  const NOW = Date.UTC(2026, 11, 16, 3);
+  const base = { section: "TRACK", unit: "PC210", manual_id: "PC210/sm", page: 1, image: null };
+  const add = (topic, prompt, status, type = "pg") =>
+    quiz.addQuestion(db, { ...base, topic, type, prompt, choices: type === "bs" ? ["Benar", "Salah"] : ["A1", "B1", "C1", "D1"], answer: 0, explain: "Fakta." }, { status: "draf", source: "ai", by: "ADM" }, NOW)
+      .then((id) => db.run("UPDATE question SET status = ? WHERE id = ?", status, id));
+  await add("standar", "Berapa main relief pressure PC210 saat high idle mode P?", "terbit");
+  await add("torsi", "Torsi baut sprocket D85?", "terbit");
+  await add("standar", "Apa yang dimaksud halaman ini?", "ditolak");
+  await add("standar", "Kartu tidak dipakai sebagai contoh", "terbit", "kartu");
+  const ex = await quiz.draftExamples(db, "standar");
+  assert.equal(ex.good[0].prompt, "Berapa main relief pressure PC210 saat high idle mode P?");
+  assert.equal(ex.good.length, 2);
+  assert.deepEqual(ex.bad, ["Apa yang dimaksud halaman ini?"]);
+
+  const seen = [];
+  const inner = fakeAsk();
+  await writeQuestions(async (s, u, m, t) => (seen.push(u), inner(s, u, m, t)), { ...base, topic: "standar", page: 402 }, TABLE, { pg: 1, bs: 0, gambar: 0 }, [], {}, ex);
+  assert.match(seen[0], /Good \(published by the admins\):\n- \[pg\] Berapa main relief pressure PC210 saat high idle mode P\? \| jawaban: A1/);
+  assert.match(seen[0], /Bad \(rejected by the admins\):\n- Apa yang dimaksud halaman ini\?/);
+  assert.equal(exampleLines(), "");
 });
