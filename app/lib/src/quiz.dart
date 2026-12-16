@@ -34,7 +34,12 @@ class QuizApi {
 
   File get _pending => File('${store.root.path}/quiz_pending.json');
 
-  Future<Map<String, dynamic>> _call(String path, [Map<String, dynamic>? body, bool renewed = false]) async {
+  Future<Map<String, dynamic>> _call(
+    String path, [
+    Map<String, dynamic>? body,
+    bool renewed = false,
+    Duration timeout = const Duration(seconds: 25),
+  ]) async {
     final session = store.session;
     if (session == null) throw AuthException('login', 'Sesi berakhir. Silakan login kembali');
     final http.Response response;
@@ -44,7 +49,7 @@ class QuizApi {
       response = await (body == null
               ? client.get(url, headers: headers)
               : client.post(url, headers: headers, body: jsonEncode(body)))
-          .timeout(const Duration(seconds: 25));
+          .timeout(timeout);
     } on TimeoutException {
       throw AuthException('network', 'Koneksi terputus');
     } on Exception {
@@ -58,7 +63,7 @@ class QuizApi {
     }
     // The server takes a session for a day; swap it and ask again.
     if (response.statusCode == 401 && !renewed && await store.renewSession() != null) {
-      return _call(path, body, true);
+      return _call(path, body, true, timeout);
     }
     if (response.statusCode != 200 || data == null) {
       throw AuthException(
@@ -166,17 +171,28 @@ class QuizApi {
     required String text,
     required int count,
     String kind = 'campur',
+    String? chapter,
+    String? before,
   }) async {
-    final data = await _call('/admin/quiz/generate', {
-      'section': section,
-      'unit': unit,
-      'topic': topic,
-      'manual_id': manualId,
-      'page': page,
-      'text': text,
-      'count': count,
-      'kind': kind,
-    });
+    final data = await _call(
+      '/admin/quiz/generate',
+      {
+        'section': section,
+        'unit': unit,
+        'topic': topic,
+        'manual_id': manualId,
+        'page': page,
+        'text': text,
+        'count': count,
+        'kind': kind,
+        // Where the page sits: its bookmark and the end of the page before.
+        'chapter': ?chapter,
+        'before': ?before,
+      },
+      false,
+      // The writer and the curator think before they answer.
+      const Duration(minutes: 3),
+    );
     return GenerateResult(data);
   }
 
@@ -807,4 +823,11 @@ String cleanExplain(String text) {
         '',
       );
   return out.isEmpty ? out : out[0].toUpperCase() + out.substring(1);
+}
+
+/// The end of the page before a quiz page (800 characters), sent with it so
+/// Nyel AI knows what the page continues.
+String quizContextBefore(String text) {
+  final t = text.trim();
+  return t.length <= 800 ? t : t.substring(t.length - 800);
 }
