@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import * as quiz from "../src/quiz-db.ts";
-import { cleanExplain, contextLines, curate, isRepeat, stripCallouts, planPages, selfCheck, shuffleChoices, wantedFor, writeQuestions } from "../src/quiz-ai.ts";
+import { cleanExplain, contextLines, exampleLines, curate, isRepeat, stripCallouts, planPages, selfCheck, shuffleChoices, wantedFor, writeQuestions } from "../src/quiz-ai.ts";
 import { cancelJob, createJob, listJobs, mixFrom, runJobs, targets, wantedForPage } from "../src/quiz-jobs.ts";
 
 function fresh() {
@@ -418,4 +418,62 @@ test("the writer and the curator think and see where the page sits; the planner 
 test("pages without context are sent as before", async () => {
   assert.equal(contextLines({}), "");
   assert.equal(contextLines({ chapter: "  ", before: null }), "");
+});
+
+test("the writer is shown questions the admins published and rejected, of the same topic first", async () => {
+  const db = fresh();
+  const NOW = Date.UTC(2026, 11, 16, 3);
+  const base = { section: "TRACK", unit: "PC210", manual_id: "PC210/sm", page: 1, image: null };
+  const add = (topic, prompt, status, type = "pg") =>
+    quiz.addQuestion(db, { ...base, topic, type, prompt, choices: type === "bs" ? ["Benar", "Salah"] : ["A1", "B1", "C1", "D1"], answer: 0, explain: "Fakta." }, { status: "draf", source: "ai", by: "ADM" }, NOW)
+      .then((id) => db.run("UPDATE question SET status = ? WHERE id = ?", status, id));
+  await add("standar", "Berapa main relief pressure PC210 saat high idle mode P?", "terbit");
+  await add("torsi", "Torsi baut sprocket D85?", "terbit");
+  await add("standar", "Apa yang dimaksud halaman ini?", "ditolak");
+  await add("standar", "Kartu tidak dipakai sebagai contoh", "terbit", "kartu");
+  const ex = await quiz.draftExamples(db, "standar");
+  assert.equal(ex.good[0].prompt, "Berapa main relief pressure PC210 saat high idle mode P?");
+  assert.equal(ex.good.length, 2);
+  assert.deepEqual(ex.bad, ["Apa yang dimaksud halaman ini?"]);
+
+  const seen = [];
+  const inner = fakeAsk();
+  await writeQuestions(async (s, u, m, t) => (seen.push(u), inner(s, u, m, t)), { ...base, topic: "standar", page: 402 }, TABLE, { pg: 1, bs: 0, gambar: 0 }, [], {}, ex);
+  assert.match(seen[0], /Good \(published by the admins\):\n- \[pg\] Berapa main relief pressure PC210 saat high idle mode P\? \| jawaban: A1/);
+  assert.match(seen[0], /Bad \(rejected by the admins\):\n- Apa yang dimaksud halaman ini\?/);
+  assert.equal(exampleLines(), "");
+});
+
+test("answers that split between the key and one wrong choice send the question to the check list; too easy ones become examples", async () => {
+  const db = fresh();
+  const NOW = Date.UTC(2026, 11, 16, 4);
+  const base = { section: "TRACK", unit: "PC210", manual_id: "PC210/sm", page: 1, image: null, topic: "standar", type: "pg", explain: "Fakta.", answer: 0 };
+  const add = async (prompt) => {
+    const id = await quiz.addQuestion(db, { ...base, prompt, choices: ["37.3 MPa", "34.8 MPa", "28.9 MPa", "3.2 MPa"] }, { status: "terbit", source: "ai", by: "ADM" }, NOW);
+    return id;
+  };
+  const answers = async (id, picks) => {
+    for (const [i, chosen] of picks.entries()) {
+      await db.run(
+        "INSERT INTO review_log (id, session_id, nrp, question_id, chosen, correct, level_after, xp, ms, answered_at) VALUES (?, 's', 'X', ?, ?, ?, 0, 0, 3000, ?)",
+        `${id}-${i}`, id, chosen, chosen === 0 ? 1 : 0, NOW,
+      );
+    }
+  };
+  const split = await add("Main relief pressure PC210 saat power max?");
+  await answers(split, [...Array(10).fill(0), ...Array(9).fill(1), 2, 3]); // 48% right, 43% picked 34.8
+  const spread = await add("Swing relief pressure PC210?");
+  await answers(spread, [...Array(11).fill(0), ...Array(3).fill(1), ...Array(3).fill(2), ...Array(3).fill(3)]); // wrong answers spread out
+  const easy = await add("Satuan tekanan main relief?");
+  await answers(easy, Array(30).fill(0));
+
+  assert.equal(await quiz.flagSplitQuestions(db, NOW), 1);
+  const q = await db.first("SELECT status, check_note FROM question WHERE id = ?", split);
+  assert.equal(q.status, "perlu_cek");
+  assert.equal(q.check_note, 'Jawaban terbagi: 43% memilih "34.8 MPa". Cek apakah pilihan ini juga benar atau soal kurang kondisi.');
+  assert.equal((await db.first("SELECT status FROM question WHERE id = ?", spread)).status, "terbit");
+
+  const ex = await quiz.draftExamples(db, "standar");
+  assert.deepEqual(ex.easy, ["Satuan tekanan main relief?"]);
+  assert.match(exampleLines(ex), /Too easy \(almost every mechanic answers right; make yours harder[^)]*\):\n- Satuan tekanan main relief\?/);
 });

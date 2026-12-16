@@ -72,7 +72,7 @@ async function generate(env: QuizEnv, b: Record<string, unknown>, by: string): P
   const avoid = made.filter((m) => m.page === base.page).map((m) => m.prompt);
   // Where the page sits in the manual (newer apps send it).
   const context = { chapter: b.chapter == null ? null : String(b.chapter), before: b.before == null ? null : String(b.before) };
-  const out = await writeQuestions(ask, where, text, wantedFor(kind, count), avoid, context);
+  const out = await writeQuestions(ask, where, text, wantedFor(kind, count), avoid, context, await quiz.draftExamples(db, base.topic));
   if (!out) return json({ error: "upstream", message: "Nyel AI belum bisa membuat soal sekarang. Coba lagi nanti." }, 502);
   const fresh = out.drafts.filter((q) => {
     if (isRepeat(q, made)) return false;

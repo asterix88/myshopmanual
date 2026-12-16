@@ -842,6 +842,45 @@ export async function flagHardQuestions(db: Db, now = Date.now()): Promise<numbe
   );
 }
 
+/// Multiple-choice questions whose answers split between the key and one
+/// wrong choice (20 answers or more, under 60% right, one wrong choice taken
+/// by 30% or more) go to the check list too: that choice may also be right,
+/// or the question may miss a condition. Returns how many were flagged.
+export async function flagSplitQuestions(db: Db, now = Date.now()): Promise<number> {
+  const rows = await db.all(
+    `SELECT q.id, q.choices, q.answer, r.chosen, COUNT(*) AS n,
+            (SELECT COUNT(*) FROM review_log a WHERE a.question_id = q.id) AS total,
+            (SELECT AVG(a.correct) FROM review_log a WHERE a.question_id = q.id) AS rate
+     FROM question q JOIN review_log r ON r.question_id = q.id
+     WHERE q.status = 'terbit' AND q.type IN ('pg', 'gambar') AND r.correct = 0
+     GROUP BY q.id, r.chosen`,
+  );
+  const worst = new Map<string, Row>();
+  for (const r of rows) {
+    if (Number(r.total) < 20 || Number(r.rate) >= 0.6 || Number(r.n) / Number(r.total) < 0.3) continue;
+    const id = String(r.id);
+    if (!worst.has(id) || Number(r.n) > Number(worst.get(id)!.n)) worst.set(id, r);
+  }
+  let flagged = 0;
+  for (const [id, r] of worst) {
+    let choices: string[] = [];
+    try {
+      choices = JSON.parse(String(r.choices));
+    } catch {
+      // no choices
+    }
+    const share = Math.round((100 * Number(r.n)) / Number(r.total));
+    const picked = String(choices[Number(r.chosen)] ?? "").slice(0, 80);
+    flagged += await db.run(
+      "UPDATE question SET status = 'perlu_cek', check_note = ?, updated_at = ? WHERE id = ? AND status = 'terbit'",
+      `Jawaban terbagi: ${share}% memilih "${picked}". Cek apakah pilihan ini juga benar atau soal kurang kondisi.`,
+      now,
+      id,
+    );
+  }
+  return flagged;
+}
+
 /// Answers older than 6 months are removed (daily_stats keeps the totals),
 /// boards older than 13 months too, and sets never finished after 7 days.
 export async function tidy(db: Db, now = Date.now()): Promise<{ log: number; boards: number; sessions: number }> {
@@ -871,4 +910,43 @@ export async function madeFrom(db: Db, manualId: string): Promise<{ page: number
     }
     return { page: Number(r.page), prompt: String(r.prompt), answer: String(choices[Number(r.answer)] ?? "") };
   });
+}
+
+/// What admins decided about earlier AI drafts, shown to the writer as
+/// examples: questions they published (good) and ones they rejected (bad),
+/// of the same topic first, newest first. Kartu and gambar questions are
+/// left out (they need their picture or page to make sense).
+export async function draftExamples(
+  db: Db,
+  topic: string,
+  limit = 3,
+): Promise<{ good: { type: string; prompt: string; choices: string[]; answer: number; explain: string }[]; bad: string[]; easy: string[] }> {
+  const pick = (status: string) =>
+    db.all(
+      `SELECT type, prompt, choices, answer, explain FROM question
+       WHERE source = 'ai' AND status = ? AND type IN ('pg', 'bs')
+       ORDER BY (topic = ?) DESC, updated_at DESC LIMIT ?`,
+      status, topic, limit,
+    );
+  const good = (await pick("terbit")).map((r) => {
+    let choices: string[] = [];
+    try {
+      choices = JSON.parse(String(r.choices));
+    } catch {
+      // no choices
+    }
+    return { type: String(r.type), prompt: String(r.prompt), choices, answer: Number(r.answer), explain: String(r.explain) };
+  });
+  const bad = (await pick("ditolak")).map((r) => String(r.prompt));
+  // Published questions nearly every mechanic gets right (30 answers or more).
+  const easy = (
+    await db.all(
+      `SELECT q.prompt FROM question q JOIN review_log r ON r.question_id = q.id
+       WHERE q.source = 'ai' AND q.status = 'terbit' AND q.type IN ('pg', 'bs')
+       GROUP BY q.id HAVING COUNT(*) >= 30 AND AVG(r.correct) >= 0.97
+       ORDER BY (q.topic = ?) DESC, COUNT(*) DESC LIMIT ?`,
+      topic, limit,
+    )
+  ).map((r) => String(r.prompt));
+  return { good, bad, easy };
 }
