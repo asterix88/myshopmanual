@@ -12,7 +12,7 @@
 // 4. The admin approves in Kelola soal quiz > Draf.
 
 import { curate, isRepeat, MAX_BEFORE, MAX_PAGE_TEXT, selfCheck, shuffleChoices, writeQuestions, type Ask, type Wanted } from "./quiz-ai.ts";
-import { addQuestion, DEFAULT_SITE, madeFrom, type Db } from "./quiz-db.ts";
+import { addQuestion, DEFAULT_SITE, draftExamples, madeFrom, type Db } from "./quiz-db.ts";
 import { TOPICS } from "./quiz-rules.ts";
 
 export const MAX_JOB_QUESTIONS = 50;
@@ -219,7 +219,7 @@ async function runOne(db: Db, ask: Ask, job: Record<string, unknown>, deadline: 
       // pages so far): the AI is told this page's, and repeats are dropped.
       const made = await madeFrom(db, String(job.manual_id));
       const avoid = made.filter((m) => m.page === p.page).map((m) => m.prompt);
-      const out = await writeQuestions(ask, base, p.text, wanted, avoid, p.context);
+      const out = await writeQuestions(ask, base, p.text, wanted, avoid, p.context, await draftExamples(db, p.topic));
       if (!out) {
         failures++;
       } else {
