@@ -148,7 +148,7 @@ class _ChecklistPainter extends CustomPainter {
   bool shouldRepaint(_ChecklistPainter oldDelegate) => false;
 }
 
-/// APL: a spreadsheet, header row and part-number column, two orange rows.
+/// APL: a spreadsheet with a part-number column and an orange lens.
 /// The APL sheet drawn as a line icon in [color] (no navy tile), for
 /// empty states on a light background.
 class SheetGlyph extends StatelessWidget {
@@ -170,11 +170,22 @@ class _SheetPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final u = size.width / 24;
     final line = _stroke(u, 1.8, color)..strokeJoin = StrokeJoin.round;
-    canvas.drawRRect(RRect.fromLTRBR(4 * u, 3.5 * u, 20 * u, 20.5 * u, Radius.circular(2 * u)), line);
+    // Sheet outline, open at the bottom right where the orange lens sits.
+    final sheet = Path()
+      ..moveTo(12 * u, 20.5 * u)
+      ..lineTo(6 * u, 20.5 * u)
+      ..arcToPoint(Offset(4 * u, 18.5 * u), radius: Radius.circular(2 * u))
+      ..lineTo(4 * u, 5.5 * u)
+      ..arcToPoint(Offset(6 * u, 3.5 * u), radius: Radius.circular(2 * u))
+      ..lineTo(18 * u, 3.5 * u)
+      ..arcToPoint(Offset(20 * u, 5.5 * u), radius: Radius.circular(2 * u))
+      ..lineTo(20 * u, 10.5 * u);
+    canvas.drawPath(sheet, line);
     canvas.drawLine(Offset(4 * u, 8.5 * u), Offset(20 * u, 8.5 * u), line);
     canvas.drawLine(Offset(9.5 * u, 8.5 * u), Offset(9.5 * u, 20.5 * u), line);
-    canvas.drawLine(Offset(12.5 * u, 12.5 * u), Offset(17 * u, 12.5 * u), _stroke(u, 1.8, _orange));
-    canvas.drawLine(Offset(12.5 * u, 16.5 * u), Offset(17 * u, 16.5 * u), _stroke(u, 1.8, _orange));
+    final lens = _stroke(u, 1.8, _orange);
+    canvas.drawCircle(Offset(16.5 * u, 16 * u), 3 * u, lens);
+    canvas.drawLine(Offset(18.7 * u, 18.2 * u), Offset(21 * u, 20.5 * u), lens);
   }
 
   @override
