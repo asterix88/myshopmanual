@@ -70,14 +70,16 @@ async function generate(env: QuizEnv, b: Record<string, unknown>, by: string): P
   // Not again what was made from this manual before.
   const made = await quiz.madeFrom(db, base.manual_id);
   const avoid = made.filter((m) => m.page === base.page).map((m) => m.prompt);
-  const out = await writeQuestions(ask, where, text, wantedFor(kind, count), avoid);
+  // Where the page sits in the manual (newer apps send it).
+  const context = { chapter: b.chapter == null ? null : String(b.chapter), before: b.before == null ? null : String(b.before) };
+  const out = await writeQuestions(ask, where, text, wantedFor(kind, count), avoid, context);
   if (!out) return json({ error: "upstream", message: "Nyel AI belum bisa membuat soal sekarang. Coba lagi nanti." }, 502);
   const fresh = out.drafts.filter((q) => {
     if (isRepeat(q, made)) return false;
     made.push({ page: base.page, prompt: q.prompt, answer: q.choices[q.answer] ?? "" });
     return true;
   });
-  const reviewed = await curate(ask, fresh, text);
+  const reviewed = await curate(ask, fresh, text, context);
 
   const saved: { id: string; type: string; callout: string | null }[] = [];
   for (const q of reviewed.kept) {
@@ -155,6 +157,8 @@ async function startJob(env: QuizEnv, b: Record<string, unknown>, by: string): P
     kind: p.kind === "gambar" ? "gambar" : "teks",
     topic: String(p.topic ?? "struktur"),
     text: String(p.text ?? ""),
+    chapter: p.chapter == null ? null : String(p.chapter),
+    before: p.before == null ? null : String(p.before),
   }));
   const usable = pages.filter((p) => p.page >= 1 && p.text.trim().length >= 80);
   if (!section || !manualId) return json({ error: "bad_request", message: "Data file tidak lengkap." }, 400);

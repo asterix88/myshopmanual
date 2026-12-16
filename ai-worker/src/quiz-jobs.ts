@@ -11,7 +11,7 @@
 //    when enough questions are kept or the pages run out.
 // 4. The admin approves in Kelola soal quiz > Draf.
 
-import { curate, isRepeat, MAX_PAGE_TEXT, selfCheck, shuffleChoices, writeQuestions, type Ask, type Wanted } from "./quiz-ai.ts";
+import { curate, isRepeat, MAX_BEFORE, MAX_PAGE_TEXT, selfCheck, shuffleChoices, writeQuestions, type Ask, type Wanted } from "./quiz-ai.ts";
 import { addQuestion, DEFAULT_SITE, madeFrom, type Db } from "./quiz-db.ts";
 import { TOPICS } from "./quiz-rules.ts";
 
@@ -73,7 +73,7 @@ export async function cancelJob(db: Db, id: string, now = Date.now()): Promise<b
   )) > 0;
 }
 
-export type JobPage = { page: number; kind: "teks" | "gambar"; topic: string; text: string };
+export type JobPage = { page: number; kind: "teks" | "gambar"; topic: string; text: string; chapter?: string | null; before?: string | null };
 
 export async function createJob(
   db: Db,
@@ -95,8 +95,9 @@ export async function createJob(
     if (seen.has(p.page) || p.text.trim().length < 80) continue;
     seen.add(p.page);
     statements.push([
-      "INSERT INTO quiz_job_page (job_id, page, kind, topic, text) VALUES (?, ?, ?, ?, ?)",
+      "INSERT INTO quiz_job_page (job_id, page, kind, topic, text, chapter, before_text) VALUES (?, ?, ?, ?, ?, ?, ?)",
       id, p.page, p.kind === "gambar" ? "gambar" : "teks", TOPICS.includes(p.topic) ? p.topic : "struktur", p.text.slice(0, MAX_PAGE_TEXT),
+      p.chapter?.trim().slice(0, 300) || null, p.before?.trim().slice(-MAX_BEFORE) || null,
     ]);
   }
   await db.batch(statements);
@@ -169,11 +170,14 @@ async function runOne(db: Db, ask: Ask, job: Record<string, unknown>, deadline: 
   } catch {
     // keep the default
   }
-  const pages = (await db.all("SELECT page, kind, topic, text FROM quiz_job_page WHERE job_id = ? AND done = 0 ORDER BY page", id)).map((r) => ({
+  const pages = (
+    await db.all("SELECT page, kind, topic, text, chapter, before_text FROM quiz_job_page WHERE job_id = ? AND done = 0 ORDER BY page", id)
+  ).map((r) => ({
     page: Number(r.page),
     kind: String(r.kind) === "gambar" ? ("gambar" as const) : ("teks" as const),
     topic: String(r.topic),
     text: String(r.text),
+    context: { chapter: r.chapter == null ? null : String(r.chapter), before: r.before_text == null ? null : String(r.before_text) },
   }));
   const anyDrawings = !!(await db.first("SELECT 1 FROM quiz_job_page WHERE job_id = ? AND kind = 'gambar' LIMIT 1", id));
   const goal = targets(count, mix, anyDrawings);
@@ -215,7 +219,7 @@ async function runOne(db: Db, ask: Ask, job: Record<string, unknown>, deadline: 
       // pages so far): the AI is told this page's, and repeats are dropped.
       const made = await madeFrom(db, String(job.manual_id));
       const avoid = made.filter((m) => m.page === p.page).map((m) => m.prompt);
-      const out = await writeQuestions(ask, base, p.text, wanted, avoid);
+      const out = await writeQuestions(ask, base, p.text, wanted, avoid, p.context);
       if (!out) {
         failures++;
       } else {
@@ -230,7 +234,7 @@ async function runOne(db: Db, ask: Ask, job: Record<string, unknown>, deadline: 
           fresh.push(q);
           made.push({ page: p.page, prompt: q.prompt, answer: q.choices[q.answer] ?? "" });
         }
-        const reviewed = await curate(ask, fresh, p.text);
+        const reviewed = await curate(ask, fresh, p.text, p.context);
         dropped += reviewed.dropped;
         for (const q of reviewed.kept) {
           const check = selfCheck(q, p.text);

@@ -5,12 +5,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import * as quiz from "../src/quiz-db.ts";
-import { cleanExplain, curate, isRepeat, stripCallouts, planPages, selfCheck, shuffleChoices, wantedFor, writeQuestions } from "../src/quiz-ai.ts";
+import { cleanExplain, contextLines, curate, isRepeat, stripCallouts, planPages, selfCheck, shuffleChoices, wantedFor, writeQuestions } from "../src/quiz-ai.ts";
 import { cancelJob, createJob, listJobs, mixFrom, runJobs, targets, wantedForPage } from "../src/quiz-jobs.ts";
 
 function fresh() {
   const d = new DatabaseSync(":memory:");
-  for (const file of ["0001_quiz.sql", "0002_quiz_jobs.sql", "0003_quiz_image_edit.sql"]) {
+  for (const file of ["0001_quiz.sql", "0002_quiz_jobs.sql", "0003_quiz_image_edit.sql", "0004_quiz_page_context.sql"]) {
     d.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), "utf8"));
   }
   const run = (sql, b) => d.prepare(sql).run(...b.map((v) => (v === undefined ? null : v)));
@@ -379,4 +379,43 @@ test("Acak opsi gives a draft a new order and keeps its right answer", async () 
   assert.equal(await quiz.shuffleQuestion(db, bs), false);
   const live = await quiz.addQuestion(db, { ...base, type: "pg", prompt: "Swing relief?", choices: ["28.4 MPa", "37.3 MPa"], answer: 0 }, { status: "terbit", source: "admin", by: "ADM" });
   assert.equal(await quiz.shuffleQuestion(db, live), false);
+});
+
+test("the writer and the curator think and see where the page sits; the planner does not think", async () => {
+  const db = fresh();
+  const NOW = Date.UTC(2026, 11, 16, 2);
+  await createJob(
+    db,
+    {
+      section: "TRACK", unit: "PC210", manual_id: "PC210/sm", title: "Shop Manual", topic: "semua", count: 2,
+      mix: { pg: 100, bs: 0, gambar: 0 },
+      pages: [{ page: 402, kind: "teks", topic: "standar", text: TABLE, chapter: "Standard value table for engine", before: "x".repeat(2000) + "Measured at high idle" }],
+    },
+    "ADM",
+    NOW,
+  );
+  const seen = [];
+  const inner = fakeAsk();
+  const ask = async (system, user, maxTokens, think) => {
+    seen.push({ who: system.slice(0, 20), user, think: !!think });
+    return inner(system, user, maxTokens, think);
+  };
+  await runJobs(db, ask, NOW + 60_000, () => NOW);
+  const writer = seen.find((c) => c.who.startsWith("You write quiz"));
+  const curator = seen.find((c) => c.who.startsWith("You are a senior"));
+  for (const call of [writer, curator]) {
+    assert.equal(call.think, true);
+    assert.match(call.user, /Section: Standard value table for engine/);
+    assert.match(call.user, /Previous page \(end, context only\):\nx+Measured at high idle/);
+    // Only the end of the previous page goes along.
+    assert.ok(call.user.indexOf("Manual page 402") - call.user.indexOf("Previous page") < 1000);
+  }
+  const plan = [];
+  await planPages(async (system, user, maxTokens, think) => (plan.push(!!think), fakeAsk()(system, user)), "402\tTable", 500, 2, [], 0);
+  assert.deepEqual(plan, [false]);
+});
+
+test("pages without context are sent as before", async () => {
+  assert.equal(contextLines({}), "");
+  assert.equal(contextLines({ chapter: "  ", before: null }), "");
 });
