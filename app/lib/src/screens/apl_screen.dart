@@ -1,8 +1,12 @@
+import 'dart:async';
 import 'dart:math' as math;
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
 import '../apl.dart';
+import '../apl_widget.dart';
 import '../cetok.dart' show unitModelCode;
 import '../store.dart';
 import '../theme.dart';
@@ -19,7 +23,10 @@ Future<void> openApl(BuildContext context) =>
 /// The APL files of the phone's sections, grouped by unit model; they are
 /// downloaded in the background after the catalog is refreshed.
 class AplListScreen extends StatefulWidget {
-  const AplListScreen({super.key});
+  const AplListScreen({super.key, this.pickFor});
+
+  /// The home-screen widget the user picks an APL for (none: the APL menu).
+  final int? pickFor;
 
   @override
   State<AplListScreen> createState() => _AplListScreenState();
@@ -40,7 +47,7 @@ class _AplListScreenState extends State<AplListScreen> {
     final list = store.catalog.apl;
     final Widget body;
     if (list.isNotEmpty) {
-      body = _list(list, store.readApl);
+      body = _list(list, store);
     } else if (_retrying) {
       body = const Center(child: ExcavatorLoader());
     } else if (store.catalog.generatedAt == null || store.online == false) {
@@ -59,10 +66,23 @@ class _AplListScreenState extends State<AplListScreen> {
         message: sections.length == 1 ? 'APL section ${sections.single} akan tampil di sini' : 'APL akan tampil di sini',
       );
     }
-    return Scaffold(appBar: AppBar(title: const Text('APL')), body: body);
+    return Scaffold(appBar: AppBar(title: Text(widget.pickFor == null ? 'APL' : 'Pilih APL')), body: body);
   }
 
-  Widget _list(List<AplEntry> list, AplReader read) {
+  Future<void> _pick(AppStore store, AplEntry e) async {
+    final navigator = Navigator.of(context);
+    try {
+      await AplWidgets.bind(store, widget.pickFor!, e);
+    } catch (err) {
+      if (mounted) showError(context, err);
+      return;
+    }
+    navigator.pop();
+    await AplWidgets.toBack();
+  }
+
+  Widget _list(List<AplEntry> list, AppStore store) {
+    final read = store.readApl;
     final groups = <String, List<AplEntry>>{};
     for (final e in list) {
       groups.putIfAbsent(e.group.isEmpty ? 'LAINNYA' : e.group, () => []).add(e);
@@ -84,9 +104,11 @@ class _AplListScreenState extends State<AplListScreen> {
               child: AppCard(
                 key: Key('apl-${e.id}'),
                 padding: const EdgeInsets.all(14),
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => AplDocScreen(entry: e, read: read)),
-                ),
+                onTap: widget.pickFor != null
+                    ? () => _pick(store, e)
+                    : () => Navigator.of(context).push(
+                          MaterialPageRoute(builder: (_) => AplDocScreen(entry: e, read: read)),
+                        ),
                 child: Row(
                   children: [
                     AplPreview(entry: e, read: read),
@@ -190,10 +212,26 @@ class _Empty extends StatelessWidget {
 /// zoom. A tapped part number cell gets a search button beside it; the
 /// magnifier in the app bar finds text in the sheet.
 class AplDocScreen extends StatefulWidget {
-  const AplDocScreen({super.key, required this.entry, required this.read});
+  const AplDocScreen({
+    super.key,
+    required this.entry,
+    required this.read,
+    this.fromWidget = false,
+    this.startFind = false,
+    this.startCell,
+  });
 
   final AplEntry entry;
   final AplReader read;
+
+  /// Opened from the home-screen widget: back returns to the home screen.
+  final bool fromWidget;
+
+  /// Opens with Cari di sheet ready (the widget's search button).
+  final bool startFind;
+
+  /// Opens at this cell (A12), picked (a part number on the widget).
+  final String? startCell;
 
   @override
   State<AplDocScreen> createState() => _AplDocScreenState();
@@ -202,13 +240,18 @@ class AplDocScreen extends StatefulWidget {
 class _AplDocScreenState extends State<AplDocScreen> {
   late final Future<AplDoc> _doc = loadAplCached(widget.entry, widget.read).then((d) {
     _sheet = d.start;
+    final ref = widget.startCell;
+    if (ref != null && d.sheets.isNotEmpty) {
+      _selected = d.sheets[d.start].cells.where((c) => c.ref == ref).firstOrNull;
+      if (_selected != null) _revealSoon(_selected!, 3);
+    }
     return d;
   });
   int _sheet = 0;
   AplCell? _selected;
 
   // Finding text in the sheet.
-  bool _finding = false;
+  late bool _finding = widget.startFind;
   final _findText = TextEditingController();
   List<AplCell> _hits = const [];
   int _hit = 0;
@@ -218,6 +261,32 @@ class _AplDocScreenState extends State<AplDocScreen> {
   void dispose() {
     _findText.dispose();
     super.dispose();
+  }
+
+  /// Scrolls to [cell] once the grid is drawn.
+  void _revealSoon(AplCell cell, int tries) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final grid = _grid.currentState;
+      if (grid != null) {
+        grid.reveal(cell);
+      } else if (tries > 0 && mounted) {
+        _revealSoon(cell, tries - 1);
+      }
+    });
+  }
+
+  Future<void> _addWidget() async {
+    final store = StoreScope.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    if (!await AplWidgets.supported()) {
+      messenger.showSnackBar(const AppSnackBar(content: Text('Tambahkan widget MyManual dari daftar widget HP')));
+      return;
+    }
+    try {
+      await AplWidgets.pin(store, widget.entry);
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
   }
 
   void _find(AplSheet sheet, String text) {
@@ -249,7 +318,7 @@ class _AplDocScreenState extends State<AplDocScreen> {
   @override
   Widget build(BuildContext context) {
     final e = widget.entry;
-    return Scaffold(
+    final page = Scaffold(
       appBar: AppBar(
         titleSpacing: 0,
         title: Column(
@@ -263,6 +332,17 @@ class _AplDocScreenState extends State<AplDocScreen> {
           ],
         ),
         actions: [
+          IconButton(
+            key: const Key('apl-widget'),
+            tooltip: 'Tambah ke layar utama',
+            onPressed: _addWidget,
+            icon: Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(color: AppColors.navySoft, shape: BoxShape.circle),
+              child: Icon(Icons.add, size: 22, color: AppColors.navy),
+            ),
+          ),
           IconButton(
             key: const Key('apl-find'),
             tooltip: 'Cari di sheet',
@@ -320,6 +400,17 @@ class _AplDocScreenState extends State<AplDocScreen> {
           );
         },
       ),
+    );
+    if (!widget.fromWidget) return page;
+    // Opened from the widget: back goes to the home screen, as it came.
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        Navigator.of(context).pop();
+        unawaited(AplWidgets.toBack());
+      },
+      child: page,
     );
   }
 }
@@ -955,4 +1046,23 @@ class _PreviewPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_PreviewPainter old) => old.layout != layout;
+}
+
+/// The widget's preview of [doc]: the list preview drawn to a PNG, 168 px.
+Future<Uint8List?> aplThumbPng(AplDoc doc) async {
+  if (doc.sheets.isEmpty) return null;
+  const side = 168.0;
+  final recorder = ui.PictureRecorder();
+  final canvas = Canvas(recorder);
+  final box = RRect.fromRectAndRadius(const Rect.fromLTWH(0, 0, side, side), const Radius.circular(36));
+  canvas.clipRRect(box);
+  canvas.drawRect(const Rect.fromLTWH(0, 0, side, side), Paint()..color = Colors.white);
+  _PreviewPainter(_SheetLayout(doc.sheets[doc.start])).paint(canvas, const Size.square(side));
+  final image = await recorder.endRecording().toImage(side.toInt(), side.toInt());
+  try {
+    final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+    return bytes?.buffer.asUint8List();
+  } finally {
+    image.dispose();
+  }
 }

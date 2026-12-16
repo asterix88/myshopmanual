@@ -910,6 +910,9 @@ class AppStore extends ChangeNotifier {
   bool _fetchingThumbs = false;
   bool _fetchingApls = false;
 
+  /// Called after APL files were fetched (the home-screen widgets follow).
+  void Function()? onAplsChanged;
+
   /// Where the search index of a manual that is not downloaded is kept for
   /// Nyel AI; the version is in the name so an update fetches it afresh.
   /// Pieces of a manual read online, kept so its pages open again at once

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import 'models.dart';
@@ -202,6 +203,11 @@ AplDoc parseApl(AplEntry entry, Map<String, dynamic> j) {
 }
 
 final _cache = <String, Future<AplDoc>>{};
+
+/// Tests: each test runs in its own zone, where a future kept from an
+/// earlier test never completes.
+@visibleForTesting
+void clearAplCache() => _cache.clear();
 
 /// One APL, read once per version while the app runs (the list's preview
 /// and the opened sheet share it). A failed read is not kept.

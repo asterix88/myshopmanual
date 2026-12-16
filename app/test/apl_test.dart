@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -7,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:mymanual/main.dart';
 import 'package:mymanual/src/apl.dart';
+import 'package:mymanual/src/apl_widget.dart';
 import 'package:mymanual/src/screens/apl_screen.dart';
 import 'package:mymanual/src/screens/search_screen.dart';
 import 'package:mymanual/src/store.dart';
@@ -37,7 +39,10 @@ Future<void> settle(WidgetTester tester) async {
 
 void main() {
   // Give up on the first dropped connection.
-  setUp(() => AppStore.retryDelays = const []);
+  setUp(() {
+    AppStore.retryDelays = const [];
+    clearAplCache();
+  });
 
   test('the APL sheet keeps Excel\'s cells, merges and part numbers', () {
     final doc = sampleDoc();
@@ -135,6 +140,66 @@ void main() {
     await tester.tap(find.byKey(const Key('search-back')));
     await settle(tester);
     expect(find.byType(AplDocScreen), findsOneWidget);
+  });
+
+  test('the home-screen widget shows the first three part numbers', () {
+    final data = widgetData(sampleDoc());
+    expect(data['title'], 'OVH UC Part II Plan Januari 2027');
+    expect(data['meta'], 'PC210 · E5138 · 149 PN');
+    final rows = (data['rows'] as List).cast<Map<String, String>>();
+    expect(rows, hasLength(3));
+    expect([for (final r in rows) r['pn']], ['22U-32-07611', '20Y-27-77110', '20Y-30-00750']);
+    expect(rows.first['ref'], 'B5');
+    expect(rows.first['qty'], '1');
+    expect(rows.first['desc'], isNotEmpty);
+    expect([for (final r in rows) r['qty']], everyElement(isNotEmpty));
+    expect(AplWidgets.keyOf(sampleDoc().entry), 'TRACK/PC210/${sampleDoc().entry.id}');
+  });
+
+  testWidgets('the widget preview is drawn to a PNG', (tester) async {
+    final png = await tester.runAsync(() => aplThumbPng(sampleDoc()));
+    expect(png, isNotNull);
+    expect(png!.sublist(1, 4), 'PNG'.codeUnits);
+  });
+
+  testWidgets('a sheet opened from the widget starts at its part number; + explains where widgets are', (tester) async {
+    late AppStore store;
+    final root = Directory.systemTemp.createTempSync('apl');
+    await tester.runAsync(() async {
+      store = await AppStore.open(root: root, client: fixtureServer());
+      await store.setServerUrl('https://example.test');
+      await store.fetchApls();
+    });
+    await tester.pumpWidget(MyManualApp(store: store));
+    await tester.pumpAndSettle();
+    final entry = store.catalog.apl.single;
+    expect(AplWidgets.entryFor(store, AplWidgets.keyOf(entry)), entry);
+    expect(AplWidgets.entryFor(store, 'TRACK/PC210/gone'), isNull);
+
+    final navigator = Navigator.of(tester.element(find.byType(Scaffold).first));
+    unawaited(navigator.push(MaterialPageRoute<void>(
+      builder: (_) => AplDocScreen(entry: entry, read: store.readApl, fromWidget: true, startCell: 'B7'),
+    )));
+    await settle(tester);
+    expect(find.byType(AplDocScreen), findsOneWidget);
+    await settle(tester);
+    expect(tester.widget<Text>(find.byKey(const Key('apl-formula'))).data, '20Y-30-00750');
+    expect(find.byKey(const Key('apl-search')), findsOneWidget);
+
+    // Not a phone with a launcher here: the + button says where to look.
+    await tester.tap(find.byKey(const Key('apl-widget')));
+    await settle(tester);
+    expect(find.text('Tambahkan widget MyManual dari daftar widget HP'), findsOneWidget);
+
+    unawaited(navigator.push(MaterialPageRoute<void>(
+      builder: (_) => AplDocScreen(entry: entry, read: store.readApl, startFind: true),
+    )));
+    await settle(tester);
+    expect(find.byKey(const Key('apl-find-field')), findsOneWidget);
+
+    unawaited(navigator.push(MaterialPageRoute<void>(builder: (_) => const AplListScreen(pickFor: 7))));
+    await settle(tester);
+    expect(find.text('Pilih APL'), findsOneWidget);
   });
 
   group('APL from the server', () {

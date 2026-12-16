@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="apl_widget_description">Buka sheet APL langsung dari layar utama</string>
+    <color name="apl_widget_bg">#FFFFFF</color>
+    <color name="apl_widget_ink">#1F2328</color>
+    <color name="apl_widget_muted">#6B7178</color>
+    <color name="apl_widget_pn">#1E3A64</color>
+    <color name="apl_widget_line">#EEF0F2</color>
+    <color name="apl_widget_orange">#F08A1C</color>
+</resources>

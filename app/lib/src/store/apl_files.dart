@@ -49,6 +49,7 @@ extension AppStoreApl on AppStore {
       }
     } finally {
       _fetchingApls = false;
+      onAplsChanged?.call();
     }
   }
 }
