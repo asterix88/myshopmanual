@@ -141,8 +141,12 @@ class WebFs {
   }
 
   static void append(String path, List<int> bytes) {
-    final old = _data[_norm(path)] ?? Uint8List(0);
-    write(path, Uint8List.fromList([...old, ...bytes]));
+    final old = _data[_norm(path)];
+    if (old == null || old.isEmpty) {
+      write(path, bytes is Uint8List ? bytes : Uint8List.fromList(bytes));
+      return;
+    }
+    write(path, (BytesBuilder(copy: false)..add(old)..add(bytes)).takeBytes());
   }
 
   static void delete(String path) {

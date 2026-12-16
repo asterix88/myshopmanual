@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:js_interop';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:pdfrx/pdfrx.dart';
 import 'package:sqlite3/wasm.dart';
+import 'package:web/web.dart' as web;
 
 import 'io_web.dart';
 
@@ -181,3 +183,11 @@ PdfDocumentRef localPdf(String path) =>
 /// Opens a PDF saved in the browser's files.
 Future<PdfDocument> openLocalPdf(String path) async =>
     PdfDocument.openData(await WebFs.load(path), sourceName: path);
+
+/// The sha256 of a file, as hex, by the browser's own code (fast, and the
+/// page keeps drawing meanwhile).
+Future<String> fileSha256(String path) async {
+  final bytes = await WebFs.load(path);
+  final digest = await web.window.crypto.subtle.digest('SHA-256'.toJS, bytes.toJS).toDart;
+  return [for (final b in (digest as JSArrayBuffer).toDart.asUint8List()) b.toRadixString(16).padLeft(2, '0')].join();
+}
