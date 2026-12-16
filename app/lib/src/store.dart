@@ -896,6 +896,17 @@ class AppStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// What Nyel AI is working on now ('Memahami pertanyaan…'), or null.
+  /// Shared by the chat screens, so one opened while another is waiting
+  /// shows it too.
+  String? aiStatus;
+
+  void setAiStatus(String? status) {
+    if (status == aiStatus) return;
+    aiStatus = status;
+    notifyListeners();
+  }
+
   /// Goes up whenever the Nyel AI conversation is saved or cleared, so a
   /// chat screen showing an older copy reloads it.
   int chatRevision = 0;

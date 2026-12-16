@@ -110,6 +110,10 @@ class _ChatScreenState extends State<ChatScreen> {
   final _scroll = ScrollController();
   String? _status;
 
+  /// What Nyel AI is doing: here, or on the other chat screen (the tab, or
+  /// one opened from a manual page and closed while the AI was working).
+  String? get _shownStatus => _status ?? StoreScope.read(context).aiStatus;
+
   // Search in the conversation: the bubbles holding the words, and the one
   // shown now (counted from the newest, like a chat app).
   bool _searching = false;
@@ -170,7 +174,7 @@ class _ChatScreenState extends State<ChatScreen> {
   final _level = ValueNotifier(0.0);
 
   Future<void> _startVoice() async {
-    if (_listening || _status != null) return;
+    if (_listening || _shownStatus != null) return;
     FocusScope.of(context).unfocus();
     _heard.value = '';
     _level.value = 0;
@@ -229,7 +233,7 @@ class _ChatScreenState extends State<ChatScreen> {
     final question = (text ?? _input.text).trim();
     final photos = text == null ? List.of(_photos) : <File>[];
     final typed = _input.text;
-    if ((question.isEmpty && photos.isEmpty) || _status != null) return;
+    if ((question.isEmpty && photos.isEmpty) || _shownStatus != null) return;
     if (_chat.questionsLeft == 0) return;
     final store = StoreScope.read(context);
     final file = _file;
@@ -388,11 +392,16 @@ class _ChatScreenState extends State<ChatScreen> {
     Future<ChatEntry> Function(void Function(String) onStatus) request, {
     String? status,
   }) async {
-    if (_status != null) return false;
+    if (_shownStatus != null) return false;
     setState(() {
       if (shown != null) _add(shown);
       _status = status ?? 'Memahami pertanyaan…';
     });
+    final store = StoreScope.read(context);
+    store.setAiStatus(_status);
+    // The question is kept at once: closing this screen (back to the manual)
+    // while the AI works must not lose it. The answer follows.
+    await _save();
     var failed = false;
     _scrollToEnd();
     // Keeps the app and its connection alive while the mechanic switches to
@@ -401,6 +410,7 @@ class _ChatScreenState extends State<ChatScreen> {
     ChatEntry answer;
     try {
       answer = await request((s) {
+        store.setAiStatus(s);
         if (mounted) setState(() => _status = s);
       });
       if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
@@ -417,7 +427,18 @@ class _ChatScreenState extends State<ChatScreen> {
     } finally {
       unawaited(KeepAlive.release(KeepAliveReason.ai));
     }
-    if (!mounted) return failed;
+    if (!mounted) {
+      // Closed meanwhile: the answer is still saved, and an open chat
+      // screen shows it.
+      _entries.add(answer);
+      if (_chat.offerDue) {
+        _entries.add(ChatEntry.offer());
+        _chat.resetProgress();
+      }
+      await _save();
+      store.setAiStatus(null);
+      return failed;
+    }
     setState(() {
       _add(answer);
       if (!failed && WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) _typing.add(answer);
@@ -430,6 +451,7 @@ class _ChatScreenState extends State<ChatScreen> {
     if (_chat.questionsLeft == 0) _limitReached();
     _scrollToEnd();
     await _save();
+    store.setAiStatus(null);
     return failed;
   }
 
@@ -455,7 +477,7 @@ class _ChatScreenState extends State<ChatScreen> {
   /// opening question; with today's learning allowance used up it only
   /// shows the notice, and the input stays off.
   void _setLearning(bool on) {
-    if (_status != null || on == _chat.learning) return;
+    if (_shownStatus != null || on == _chat.learning) return;
     _chat.setLearning(on);
     final usedUp = on && _chat.questionsLeft == 0;
     setState(() {
@@ -704,7 +726,7 @@ class _ChatScreenState extends State<ChatScreen> {
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             for (final (i, entry) in _entries.indexed) _entry(i, entry, colors),
-                            if (_status != null) _Working(status: _status!),
+                            if (_shownStatus != null) _Working(status: _shownStatus!),
                           ],
                         ),
                       ),
@@ -715,7 +737,7 @@ class _ChatScreenState extends State<ChatScreen> {
                   file: _file!,
                   page: _page,
                   suggestions: _pageSuggestions,
-                  onSuggestion: offline || _status != null || usedUp ? null : _send,
+                  onSuggestion: offline || _shownStatus != null || usedUp ? null : _send,
                   onRemove: () => setState(() => _file = null),
                 ),
               if (hintFor)
@@ -724,13 +746,13 @@ class _ChatScreenState extends State<ChatScreen> {
                   padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
                   child: _HintButton(
                     used: last.kind == EntryKind.hint,
-                    onPressed: offline || _status != null ? null : _hint,
+                    onPressed: offline || _shownStatus != null ? null : _hint,
                   ),
                 ),
               _InputBar(
                 key: _barKey,
                 controller: _input,
-                enabled: !offline && _status == null && !usedUp,
+                enabled: !offline && _shownStatus == null && !usedUp,
                 // Used up: the field stays as it is, only dimmed; the notice
                 // said why.
                 dimmed: usedUp,
@@ -830,7 +852,7 @@ class _ChatScreenState extends State<ChatScreen> {
           ),
           IconButton(tooltip: 'Tutup pencarian', onPressed: _closeSearch, icon: const Icon(Icons.close)),
         ] else ...[
-          _LearningSwitch(value: learning, onChanged: _status == null ? _setLearning : null),
+          _LearningSwitch(value: learning, onChanged: _shownStatus == null ? _setLearning : null),
           // Search and Percakapan baru sit in a menu, so the subtitle has room.
           PopupMenuButton<String>(
             tooltip: 'Lainnya',
@@ -838,7 +860,7 @@ class _ChatScreenState extends State<ChatScreen> {
             icon: Icon(Icons.more_vert, color: colors.barIcon),
             onSelected: (value) => switch (value) {
               'search' => setState(() => _searching = true),
-              _ => _status == null ? _newChat() : null,
+              _ => _shownStatus == null ? _newChat() : null,
             },
             itemBuilder: (_) => const [
               PopupMenuItem(value: 'search', child: Text('Cari di obrolan')),
@@ -861,11 +883,11 @@ class _ChatScreenState extends State<ChatScreen> {
       current: _searching && _hits.isNotEmpty && _hits[_hit] == i,
       card: colors.surface,
       userBubble: colors.userBubble,
-      onRate: entry.fromUser || entry.failed || entry.kind != EntryKind.message || _status != null
+      onRate: entry.fromUser || entry.failed || entry.kind != EntryKind.message || _shownStatus != null
           ? null
           : (good) => _rate(i, good: good),
-      onExplain: entry.kind == EntryKind.offer && !entry.answered && _status == null ? () => _explain(entry) : null,
-      onTryAgain: entry.kind == EntryKind.offer && !entry.answered && _status == null ? () => _tryAgain(entry) : null,
+      onExplain: entry.kind == EntryKind.offer && !entry.answered && _shownStatus == null ? () => _explain(entry) : null,
+      onTryAgain: entry.kind == EntryKind.offer && !entry.answered && _shownStatus == null ? () => _tryAgain(entry) : null,
     );
   }
 }

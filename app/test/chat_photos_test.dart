@@ -31,8 +31,9 @@ void main() {
     expect(find.byTooltip('Kirim'), findsOneWidget);
     await tester.enterText(find.byType(TextField), 'Kode apa ini?');
     await tester.tap(find.byTooltip('Kirim'));
-    // The failed answer is saved to the phone before the photos come back.
-    for (var i = 0; i < 10; i++) {
+    // The question, then the failed answer, are saved to the phone before
+    // the photos come back.
+    for (var i = 0; i < 20; i++) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
       await tester.pump();
     }
