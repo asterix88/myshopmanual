@@ -18,6 +18,12 @@ extension AppStoreDownloads on AppStore {
     throw HttpException('HTTP ${response.statusCode} untuk ${f.pdf.path}');
   }
 
+  /// Where [f]'s PDF is on the server; with [sessionHeaders] a browser
+  /// reads it piece by piece (the web version's viewer).
+  Uri pdfUri(ManualFile f) => _url(f.pdf.path).replace(queryParameters: {'v': f.pdf.sha256.substring(0, 12)});
+
+  Map<String, String> get sessionHeaders => {if (session case final s?) sessionHeader: s.token};
+
   int get usedBytes => local.values.fold(0, (sum, m) => sum + m.file.downloadSize);
 
   Future<void> download(ManualFile file, {required String unitName}) async {
@@ -202,8 +208,7 @@ extension AppStoreDownloads on AppStore {
     }
 
     final path = part.path;
-    final digest = await Isolate.run(() => sha256.bind(File(path).openRead()).first);
-    if (digest.toString() != remote.sha256) {
+    if (await fileSha256(path) != remote.sha256) {
       await _deleteIfExists(part);
       await _deleteIfExists(tag);
       throw const FileSystemException('File rusak saat diunduh, coba lagi');

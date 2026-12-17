@@ -54,6 +54,7 @@ class _QuizGenerateSheetState extends State<QuizGenerateSheet> {
       if (path == null) throw Exception('Indeks manual belum ada di HP. Coba lagi saat ada koneksi internet');
       final page = widget.page;
       final found = await _pageText(path, page);
+      final previous = page > 1 ? await _pageText(path, page - 1) : null;
       final text = found?.text.trim() ?? '';
       if (text.length < 80) {
         _noText = true;
@@ -70,6 +71,8 @@ class _QuizGenerateSheetState extends State<QuizGenerateSheet> {
         text: text,
         count: _count,
         kind: _kind,
+        chapter: found?.section,
+        before: previous == null ? null : quizContextBefore(previous.text),
       );
       if ((result.pictures.isNotEmpty || result.references.isNotEmpty) && mounted) {
         setState(() => _status = 'Membuat gambar soal…');
@@ -456,7 +459,7 @@ class _CountPicker extends StatelessWidget {
 /// (a closure inside the State drags the widget tree along, which an isolate
 /// refuses).
 Future<({String text, String? section})?> _pageText(String path, int page) =>
-    Isolate.run(() => pageTextSync(path, page));
+    runInBackground(() => pageTextSync(path, page), files: [path]);
 
 /// A failed try, at the top of the Buat soal sheet.
 class _SheetError extends StatelessWidget {

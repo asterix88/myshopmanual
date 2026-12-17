@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
@@ -16,8 +17,14 @@ import '../widgets/common.dart';
 /// ends it.
 const dailyCheckUrl = 'https://heavy-equipment-inspection.vercel.app/dashboard';
 
-Future<void> openDailyCheck(BuildContext context) =>
-    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const DailyCheckScreen()));
+Future<void> openDailyCheck(BuildContext context) async {
+  // The web version opens the site in a new browser tab.
+  if (kIsWeb) {
+    await launchUrl(Uri.parse(dailyCheckUrl), webOnlyWindowName: '_blank');
+    return;
+  }
+  await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const DailyCheckScreen()));
+}
 
 /// Whether [uri] stays inside the WebView: web pages do; phone, mail,
 /// WhatsApp, maps and app links go to the phone's own apps.

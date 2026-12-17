@@ -559,7 +559,7 @@ class _PagePictureState extends State<_PagePicture> {
                   }
                   final file = snapshot.data;
                   if (file == null) return const Center(child: CircularProgressIndicator(strokeWidth: 2));
-                  return Image.file(file, fit: BoxFit.contain, cacheHeight: 600);
+                  return imageFile(file, fit: BoxFit.contain, cacheHeight: 600);
                 },
               ),
             ),
@@ -608,7 +608,7 @@ class _PhotoGrid extends StatelessWidget {
               // bubble never shows as an empty navy block.
               child: ColoredBox(
                 color: AppColors.greySoft,
-                child: Image.file(
+                child: imageFile(
                   photos[i],
                   fit: BoxFit.cover,
                   cacheWidth: 780,

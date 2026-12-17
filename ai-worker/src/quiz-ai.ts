@@ -16,7 +16,9 @@ export interface AiEnv {
 
 /// Sends a system and a user message, returns the JSON object the model
 /// answered, or null when no model answered with JSON.
-export type Ask = (system: string, user: string, maxTokens?: number) => Promise<Record<string, unknown> | null>;
+/// [think]: DeepSeek's thinking mode, for writing and checking questions:
+/// slower, but it catches ambiguous questions and wrong keys far better.
+export type Ask = (system: string, user: string, maxTokens?: number, think?: boolean) => Promise<Record<string, unknown> | null>;
 
 const DEEPSEEK_URL = "https://api.deepseek.com/chat/completions";
 export const MAX_PAGE_TEXT = 12_000;
@@ -32,12 +34,13 @@ export const TOPIC_NAMES: Record<string, string> = {
 };
 
 export function askWith(env: AiEnv): Ask {
-  return async (system, user, maxTokens = 3000) => {
+  return async (system, user, maxTokens = 3000, think = false) => {
     for (const entry of env.MODEL.split(",").map((m) => m.trim()).filter(Boolean)) {
       const deepseek = entry.startsWith("deepseek:");
       const model = deepseek ? entry.slice("deepseek:".length) : entry;
       const key = deepseek ? env.DEEPSEEK_API_KEY : env.GROQ_API_KEY;
       if (!key) continue;
+      const thinking = deepseek && think;
       try {
         const response = await fetch(deepseek ? DEEPSEEK_URL : env.API_URL, {
           method: "POST",
@@ -48,13 +51,15 @@ export function askWith(env: AiEnv): Ask {
               { role: "system", content: system },
               { role: "user", content: user },
             ],
-            temperature: 0.4,
-            max_tokens: maxTokens,
-            response_format: { type: "json_object" },
-            ...(deepseek ? { thinking: { type: "disabled" } } : {}),
+            // Thinking ignores temperature, its reasoning counts against
+            // max_tokens, and the JSON comes from the prompt (parsed below).
+            ...(thinking
+              ? { max_tokens: maxTokens + 12_000 }
+              : { temperature: 0.4, max_tokens: maxTokens, response_format: { type: "json_object" } }),
+            ...(deepseek ? { thinking: { type: thinking ? "enabled" : "disabled" } } : {}),
             ...(model.startsWith("openai/gpt-oss") ? { reasoning_effort: "low" } : {}),
           }),
-          signal: AbortSignal.timeout(90_000),
+          signal: AbortSignal.timeout(thinking ? 180_000 : 90_000),
         });
         if (!response.ok) {
           console.log("quiz ai: model failed", entry, response.status);
@@ -88,11 +93,46 @@ Rules:
 - The question must be answerable without seeing the page (except "gambar"); name the unit and the component.
 - Types "pg" and "bs" are shown WITHOUT any picture. In them never write callout numbers such as "(35)" or "nomor 3", and never refer to a drawing ("gambar", "ilustrasi", "illustration"); name each part by its name only. A fact that needs the drawing belongs in a "gambar" question or nowhere.
 - explain: one or two short sentences giving the fact itself, as the page says it. Start with the fact; never start with "Halaman menyatakan", "Menurut manual" or similar.
+- Troubleshooting pages (failure codes, symptoms with causes and remedies, "if ... then check ..."): write "pg" questions as a case the mechanic meets on the job, not as recall: "Pada <unit>, <symptom or code as the page describes it>. Penyebab yang paling mungkin adalah?" (or "Pemeriksaan pertama yang dilakukan adalah?"). Never name the cause in the question: give only what the mechanic sees or measures. Best is the symptom plus one check result taken from the page ("..., control circuit basic pressure terukur 2.5 MPa (standar 3.2 ± 0.2 MPa). Penyebab yang paling mungkin adalah?"). The right choice is the cause the page gives for that symptom and result; the wrong choices are other causes on the page, so only understanding the page tells them apart. A "kartu" there asks for the order of checks for one symptom.
 - Different questions must check different facts.
+- "Examples" (when given) are questions the admins published (good) and rejected (bad) before. Write like the good ones; never like the bad ones. Never copy an example.
 
+- "Section" is the manual's bookmark the page sits under, and "Previous page" the end of the page before it: use them only to understand the page (which system, which machine condition, what a table belongs to). Never ask about the previous page. When a value holds only under a condition (engine speed, mode, oil temperature, attachment), name that condition in the question.
 Reply with JSON only: {"questions": [{"type": "pg", "prompt": "...", "choices": ["...", "...", "...", "..."], "answer": 0, "explain": "...", "callout": null}]} where answer is the index of the right choice (0 = first).`;
 
 export type Wanted = { pg: number; bs: number; gambar: number; kartu?: number };
+/// Earlier drafts the admins published (good) or rejected (bad).
+export type Examples = { good: { type: string; prompt: string; choices: string[]; answer: number; explain: string }[]; bad: string[]; easy?: string[] };
+
+/// The examples block put before the page; "" when there are none.
+export function exampleLines(examples: Examples = { good: [], bad: [] }): string {
+  const good = examples.good.slice(0, 3).map((q) =>
+    `- [${q.type}] ${q.prompt.slice(0, 300)}${q.type === "pg" ? ` | jawaban: ${String(q.choices[q.answer] ?? "").slice(0, 120)}` : ""}`,
+  );
+  const bad = examples.bad.slice(0, 3).map((p) => `- ${p.slice(0, 300)}`);
+  const easy = (examples.easy ?? []).slice(0, 3).map((p) => `- ${p.slice(0, 300)}`);
+  if (!good.length && !bad.length && !easy.length) return "";
+  return `Examples${good.length ? `\nGood (published by the admins):\n${good.join("\n")}` : ""}${
+    bad.length ? `\nBad (rejected by the admins):\n${bad.join("\n")}` : ""
+  }${easy.length ? `\nToo easy (almost every mechanic answers right; make yours harder: closer wrong choices, a condition to notice, a case):\n${easy.join("\n")}` : ""}\n\n`;
+}
+
+/// Where a page sits in the manual, sent with it to the writer and the
+/// curator: its bookmark title and the end of the page before it.
+export type PageContext = { chapter?: string | null; before?: string | null };
+
+/// The context lines put before a page's text; "" when there is none.
+export function contextLines(context: PageContext = {}): string {
+  const chapter = (context.chapter ?? "").trim().slice(0, 300);
+  const before = (context.before ?? "").trim();
+  return [
+    chapter ? `Section: ${chapter}` : "",
+    before ? `Previous page (end, context only):\n${before.slice(-MAX_BEFORE)}` : "",
+  ].filter(Boolean).map((l) => `${l}\n\n`).join("");
+}
+
+/// Characters of the previous page sent as context.
+export const MAX_BEFORE = 800;
 
 export type Draft = QuestionInput & { callout?: string | null };
 
@@ -123,6 +163,8 @@ export async function writeQuestions(
   text: string,
   wanted: Wanted,
   avoid: string[] = [],
+  context: PageContext = {},
+  examples: Examples = { good: [], bad: [] },
 ): Promise<{ drafts: Draft[]; skipped: string[] } | null> {
   const kartu = wanted.kartu ?? 0;
   const total = wanted.pg + wanted.bs + wanted.gambar + kartu;
@@ -138,7 +180,9 @@ export async function writeQuestions(
       avoid.length
         ? `\n\nAlready made from this page (do NOT ask the same fact again, not even in other words; ask about other facts on the page, or write fewer):\n${avoid.slice(0, 30).map((q) => `- ${q.slice(0, 200)}`).join("\n")}`
         : ""
-    }\n\nManual page ${base.page}:\n${text.slice(0, MAX_PAGE_TEXT)}`,
+    }\n\n${exampleLines(examples)}${contextLines(context)}Manual page ${base.page}:\n${text.slice(0, MAX_PAGE_TEXT)}`,
+    3000,
+    true,
   );
   if (!reply || !Array.isArray(reply.questions)) return null;
   const drafts: Draft[] = [];
@@ -227,6 +271,8 @@ For each question give a score from 1 to 10:
 - 1-3: the key is wrong or not on the page, or two choices could be right.
 - Type "gambar" on a labelled photo: the mechanic sees the picture with every label replaced by a letter, and [X] in the question becomes the asked label's letter. Judge it by the labels on the page; the right answer is the asked label itself.
 - Types "pg" and "bs" are shown without the drawing: one that mentions callout numbers like "(35)" or refers to a picture must be "perbaiki" (rewrite without them) or "buang" when it cannot be answered without the drawing.
+- "Section" and "Previous page", when given, only say where the page sits. A question whose answer depends on a condition (engine speed, mode, temperature) that it does not name scores 4-6 at most: fix it by naming the condition.
+- A troubleshooting case ("gejala ..., penyebab paling mungkin?") must name the symptom as the page does, and its right choice must be the one the page gives for that symptom and check result; wrong choices from other causes on the page are good. If the question already names the cause (so the answer is only its remedy), verdict "perbaiki": rewrite it to give the symptom and a check result and ask for the cause.
 - Type "kartu" is a flash card: an open question, no choices; "explain" holds its key points, one per line. Judge whether the page really explains the answer and whether every key point is on the page. A kartu asking for one value or name should be "buang".
 
 verdict: "lolos" (score 7+), "perbaiki" (you can fix it: give the whole fixed question in "fixed", same JSON shape, and score the fixed version), or "buang".
@@ -239,10 +285,15 @@ export type Reviewed = Draft & { score: number; note: string };
 /// The curator: one call for the questions of one page. Questions it throws
 /// away are left out; fixed ones replace the original. When the curator does
 /// not answer, the questions stay unscored (the admin checks them).
-export async function curate(ask: Ask, drafts: Draft[], text: string): Promise<{ kept: (Draft & { score: number | null; note: string | null })[]; dropped: number }> {
+export async function curate(ask: Ask, drafts: Draft[], text: string, context: PageContext = {}): Promise<{ kept: (Draft & { score: number | null; note: string | null })[]; dropped: number }> {
   if (!drafts.length) return { kept: [], dropped: 0 };
   const listed = drafts.map((d, i) => ({ i, type: d.type, prompt: d.prompt, choices: d.choices, answer: d.answer, explain: d.explain, callout: d.callout ?? null }));
-  const reply = await ask(CURATE_PROMPT, `Manual page ${drafts[0].page}:\n${text.slice(0, MAX_PAGE_TEXT)}\n\nQuestions:\n${JSON.stringify(listed)}`, 3000);
+  const reply = await ask(
+    CURATE_PROMPT,
+    `${contextLines(context)}Manual page ${drafts[0].page}:\n${text.slice(0, MAX_PAGE_TEXT)}\n\nQuestions:\n${JSON.stringify(listed)}`,
+    3000,
+    true,
+  );
   if (!reply || !Array.isArray(reply.reviews)) {
     return { kept: drafts.map((d) => ({ ...d, score: null, note: "Kurator belum memeriksa soal ini." })), dropped: 0 };
   }

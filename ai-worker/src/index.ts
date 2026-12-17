@@ -19,6 +19,8 @@ export interface Env extends StatsEnv, QuizEnv, InspectionEnv {
   // "1" once every phone has the login version: /chat then refuses phones
   // without a session (see wrangler.toml).
   REQUIRE_LOGIN?: string;
+  /// The web version's address(es), allowed to call this server.
+  WEB_ORIGIN?: string;
   // Key from app.tavily.com for web_search; without it Wikipedia is used.
   TAVILY_API_KEY?: string;
   MODEL: string;
@@ -295,13 +297,55 @@ type ChatMessage = {
   reasoning_content?: unknown;
 };
 
+/// The web version's address(es), comma-separated (wrangler.toml WEB_ORIGIN):
+/// browsers only let a page call another domain that allows it (CORS).
+function allowedOrigin(request: Request, env: Env): string | null {
+  const origin = request.headers.get("origin");
+  if (!origin) return null;
+  const allowed = (env.WEB_ORIGIN ?? "").split(",").map((o) => o.trim()).filter(Boolean);
+  return allowed.includes(origin) ? origin : null;
+}
+
+function withCors(response: Response, origin: string): Response {
+  const r = new Response(response.body, response);
+  r.headers.set("access-control-allow-origin", origin);
+  r.headers.append("vary", "origin");
+  r.headers.set(
+    "access-control-expose-headers",
+    "content-range, content-length, accept-ranges, etag, server-timing, content-type",
+  );
+  return r;
+}
+
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    const origin = allowedOrigin(request, env);
+    if (request.method === "OPTIONS") {
+      if (!origin) return new Response(null, { status: 403 });
+      return new Response(null, {
+        status: 204,
+        headers: {
+          "access-control-allow-origin": origin,
+          "access-control-allow-methods": "GET, HEAD, POST, OPTIONS",
+          "access-control-allow-headers": request.headers.get("access-control-request-headers") ?? "content-type",
+          "access-control-max-age": "86400",
+          vary: "origin",
+        },
+      });
+    }
     const counted: { undo?: () => Promise<void> } = {};
-    const response = await handle(request, env, ctx, counted);
+    let response: Response;
+    try {
+      response = await handle(request, env, ctx, counted);
+    } catch (e) {
+      // Still with CORS headers, so the web version sees the error.
+      if (!origin) throw e;
+      console.error(e);
+      response = json({ error: "server", message: "Server sedang bermasalah." }, 500);
+    }
     // A question that got no answer does not use up the allowance.
     if (counted.undo && response.status !== 200) await counted.undo();
-    return response;
+    return origin ? withCors(response, origin) : response;
   },
   // The Quiz's nightly job (src/quiz-cron.ts), at the time in wrangler.toml.
   async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {

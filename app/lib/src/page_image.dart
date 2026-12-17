@@ -1,13 +1,14 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:pdfrx/pdfrx.dart';
 
 import 'diagnostics.dart';
 import 'models.dart';
+import 'platform/io.dart';
 import 'store.dart';
 
 /// Parts of a page the AI can ask for. A quarter is a bit more than half of
@@ -715,6 +716,10 @@ Future<List<int>> findLargeSheets(AppStore store, ManualFile file) => _oneAtATim
 /// crash inside PDFium).
 Future<PdfDocument> _open(AppStore store, ManualFile file) {
   if (store.isDownloaded(file.key)) return PdfDocument.openFile(store.pdfPath(file));
+  // The browser fetches the pieces itself.
+  if (kIsWeb) {
+    return PdfDocument.openUri(store.pdfUri(file), headers: store.sessionHeaders, preferRangeAccess: true);
+  }
   final key = '${file.key}@${file.pdf.sha256}';
   if (_remoteKey != key) {
     _remoteKey = key;

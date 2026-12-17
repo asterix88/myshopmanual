@@ -86,8 +86,9 @@ class _PageBarState extends State<_PageBar> {
 
   @override
   Widget build(BuildContext context) {
+    // Navy like the app bar, so the pages sit between two navy bars.
     return Container(
-      color: AppColors.surface,
+      color: AppColors.header,
       child: SafeArea(
         top: false,
         child: Padding(
@@ -99,11 +100,11 @@ class _PageBarState extends State<_PageBar> {
                   widget.section ?? '',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 12, color: AppColors.muted),
+                  style: const TextStyle(fontSize: 12, color: AppColors.headerMuted),
                 ),
               ),
               const SizedBox(width: 10),
-              Text('Hlm', style: TextStyle(fontSize: 13, color: AppColors.muted)),
+              const Text('Hlm', style: TextStyle(fontSize: 13, color: AppColors.headerMuted)),
               const SizedBox(width: 6),
               SizedBox(
                 width: 64,
@@ -116,24 +117,28 @@ class _PageBarState extends State<_PageBar> {
                   textAlign: TextAlign.center,
                   inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                   onSubmitted: _go,
-                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: Colors.white),
+                  cursorColor: Colors.white,
                   decoration: InputDecoration(
                     isDense: true,
                     filled: true,
-                    fillColor: AppColors.field,
+                    fillColor: const Color(0x1FFFFFFF),
                     contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(8),
-                      borderSide: BorderSide(color: AppColors.border),
+                      borderSide: const BorderSide(color: Color(0x38FFFFFF)),
                     ),
                     enabledBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(8),
-                      borderSide: BorderSide(color: AppColors.border),
+                      borderSide: const BorderSide(color: Color(0x38FFFFFF)),
                     ),
                   ),
                 ),
               ),
-              Text(' / ${widget.pageCount}', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+              Text(
+                ' / ${widget.pageCount}',
+                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: Colors.white),
+              ),
             ],
           ),
         ),

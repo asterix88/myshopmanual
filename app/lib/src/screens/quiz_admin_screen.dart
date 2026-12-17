@@ -9,7 +9,6 @@
 library;
 
 import 'dart:async';
-import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -18,6 +17,7 @@ import 'package:pdfrx/pdfrx.dart' show PdfDocument;
 
 import '../models.dart';
 import '../page_image.dart';
+import '../platform/runtime.dart';
 import '../quiz.dart';
 import '../quiz_edit.dart';
 import '../search.dart';

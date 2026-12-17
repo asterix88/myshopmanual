@@ -11,7 +11,6 @@
 library;
 
 import 'dart:async';
-import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -23,6 +22,7 @@ import '../diagnostics.dart';
 import '../models.dart';
 import '../page_image.dart';
 import '../page_sizes.dart';
+import '../platform/io.dart';
 import '../remote_pdf.dart';
 import '../search.dart';
 import '../specs.dart';
@@ -165,7 +165,8 @@ class _ViewerScreenState extends State<ViewerScreen> {
     _file = manual?.file ?? store.catalog.file(widget.fileKey);
     if (_file != null) store.usage.opened(_file!);
     _online = manual == null;
-    if (_online) {
+    // The browser reads the manual itself (PdfViewer.uri).
+    if (_online && !kIsWeb) {
       final dir = Directory(store.pdfBlockDir(_file!));
       _remote = RemotePdf(
         size: _file!.pdf.size,
@@ -369,6 +370,18 @@ class _ViewerScreenState extends State<ViewerScreen> {
         appBar: full
             ? null
             : AppBar(
+                // Navy bars above and below the pages, so the navy match
+                // buttons and the orange Nyel AI button belong with them.
+                backgroundColor: AppColors.header,
+                foregroundColor: Colors.white,
+                systemOverlayStyle: SystemUiOverlayStyle.light.copyWith(statusBarColor: AppColors.header),
+                iconTheme: const IconThemeData(color: Colors.white),
+                titleTextStyle: const TextStyle(
+                  fontFamily: 'Poppins',
+                  fontSize: 17,
+                  fontWeight: FontWeight.w600,
+                  color: Colors.white,
+                ),
                 title: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -384,7 +397,7 @@ class _ViewerScreenState extends State<ViewerScreen> {
                         if (file.type != DocType.other) file.type.label,
                         if (_online) 'online',
                       ].join(' · '),
-                      style: TextStyle(fontSize: 11, color: AppColors.muted, fontWeight: FontWeight.w400),
+                      style: const TextStyle(fontSize: 11, color: AppColors.headerMuted, fontWeight: FontWeight.w400),
                     ),
                   ],
                 ),
@@ -399,21 +412,21 @@ class _ViewerScreenState extends State<ViewerScreen> {
                         showDragHandle: true,
                         builder: (_) => QuizGenerateSheet(file: file, page: _page),
                       ),
-                      icon: AppIcon(AppGlyph.quiz, color: AppColors.ink, size: 22),
+                      icon: const AppIcon(AppGlyph.quiz, color: Colors.white, size: 22),
                     ),
                   IconButton(
                     tooltip: 'Cari di file ini',
                     onPressed: _toggleSearch,
                     icon: _searching
-                        ? const Icon(Icons.search_off)
-                        : AppIcon(AppGlyph.search, color: AppColors.ink, size: 22),
+                        ? const Icon(Icons.search_off, color: Colors.white)
+                        : const AppIcon(AppGlyph.search, color: Colors.white, size: 22),
                   ),
                   IconButton(
                     tooltip: bookmarked ? 'Hapus tanda halaman ini' : 'Tandai halaman ini',
                     onPressed: () => store.toggleBookmark(file.key, _page),
                     icon: AppIcon(
                       bookmarked ? AppGlyph.bookmarkOn : AppGlyph.bookmark,
-                      color: AppColors.ink,
+                      color: Colors.white,
                       accent: AppColors.orange,
                       size: 22,
                     ),
@@ -421,7 +434,7 @@ class _ViewerScreenState extends State<ViewerScreen> {
                   IconButton(
                     tooltip: 'Penanda',
                     onPressed: () => _showBookmarks(file),
-                    icon: AppIcon(AppGlyph.contents, color: AppColors.ink, size: 22),
+                    icon: const AppIcon(AppGlyph.contents, color: Colors.white, size: 22),
                   ),
                 ],
                 bottom: _searching
@@ -433,7 +446,16 @@ class _ViewerScreenState extends State<ViewerScreen> {
         body: Stack(
           children: [
             Positioned.fill(
-              child: _online
+              child: _online && kIsWeb
+                  ? PdfViewer.uri(
+                      store.pdfUri(file),
+                      headers: store.sessionHeaders,
+                      preferRangeAccess: true,
+                      controller: _controller,
+                      initialPageNumber: widget.initialPage ?? 1,
+                      params: _viewerParams,
+                    )
+                  : _online
                   ? PdfViewer.custom(
                       // Fetch only the parts of the PDF being viewed, in small
                       // pieces, so a 350 MB manual opens in seconds.

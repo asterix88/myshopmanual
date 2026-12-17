@@ -1,14 +1,16 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 
 import 'ai.dart';
 import 'cetok.dart';
 import 'diagnostics.dart' show appVersionText;
+import 'platform/io.dart';
+import 'store.dart' show defaultServerUrl;
 
 /// Header that carries the session to the server (ai-worker/src/auth.ts).
 const sessionHeader = 'x-mymanual-session';
@@ -235,6 +237,7 @@ class DeviceInfo {
   static const _channel = MethodChannel('mymanual/diagnostics');
 
   static Future<String> phoneModel() async {
+    if (kIsWeb) return 'Browser';
     try {
       return await _channel.invokeMethod<String>('device') ?? 'HP';
     } on Object {
@@ -284,7 +287,13 @@ class AuthApi {
   }
 
   Future<LoginResult> login(String nrp, String pin, DeviceInfo device) async {
-    final data = await _post('/auth/login', {'nrp': nrp.trim(), 'pin': pin.trim(), 'device': device.toJson()});
+    final data = await _post('/auth/login', {
+      'nrp': nrp.trim(),
+      'pin': pin.trim(),
+      'device': device.toJson(),
+      // The server ends a web login after 24 hours.
+      if (kIsWeb) 'web': true,
+    });
     if (data['status'] == 'set_pin') {
       return ChoosePin(data['setup'] as String, data['name'] as String? ?? nrp);
     }
@@ -292,7 +301,12 @@ class AuthApi {
   }
 
   Future<Session> choosePin(String setupToken, String pin, DeviceInfo device) async =>
-      Session.fromJson(await _post('/auth/pin', {'setup': setupToken, 'pin': pin, 'device': device.toJson()}));
+      Session.fromJson(await _post('/auth/pin', {
+        'setup': setupToken,
+        'pin': pin,
+        'device': device.toJson(),
+        if (kIsWeb) 'web': true,
+      }));
 
   /// A new session for [session]; throws an [AuthException] that is
   /// [AuthException.revoked] when the NRP is no longer allowed in.
@@ -340,7 +354,13 @@ class SessionClient extends http.BaseClient {
   /// Swaps the session; null when that was not possible.
   final Future<Session?> Function() renew;
 
-  static bool ours(Uri url) => url.host == 'mymanual.my.id' || url.host.endsWith('.mymanual.my.id');
+  /// The app's servers, plus the ones a test build points at (AI_URL and
+  /// CATALOG_URL, fixed when the app is built).
+  static bool ours(Uri url) =>
+      url.host == 'mymanual.my.id' ||
+      url.host.endsWith('.mymanual.my.id') ||
+      url.host == Uri.parse(aiUrl).host ||
+      url.host == Uri.parse(defaultServerUrl).host;
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {

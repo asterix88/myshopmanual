@@ -1,9 +1,9 @@
-import 'dart:isolate';
 
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
 import '../models.dart';
+import '../platform/runtime.dart';
 import '../quiz.dart';
 import '../search.dart';
 import '../store.dart';
@@ -144,11 +144,19 @@ class _QuizJobScreenState extends State<QuizJobScreen> {
 
       if (!mounted) return;
       setState(() => _status = 'Mengambil teks ${pages.length} halaman…');
-      final texts = await _pageTexts(path, [for (final p in pages) p.page]);
+      final texts = await _pageTexts(path, {for (final p in pages) ...[p.page, if (p.page > 1) p.page - 1]}.toList());
       final withText = [
         for (final p in pages)
-          if ((texts[p.page] ?? '').trim().length >= 80)
-            {'page': p.page, 'kind': p.kind, 'topic': p.topic, 'text': texts[p.page]},
+          if ((texts[p.page]?.text ?? '').trim().length >= 80)
+            {
+              'page': p.page,
+              'kind': p.kind,
+              'topic': p.topic,
+              'text': texts[p.page]!.text,
+              // Where the page sits: its bookmark and the end of the page before.
+              'chapter': ?texts[p.page]!.section,
+              if ((texts[p.page - 1]?.text ?? '').isNotEmpty) 'before': quizContextBefore(texts[p.page - 1]!.text),
+            },
       ];
       if (withText.isEmpty) throw Exception('Halaman yang dipilih tidak punya teks (mungkin hasil scan)');
 
@@ -719,10 +727,12 @@ class _TopicSheetState extends State<_TopicSheet> {
 }
 
 /// Title lines of every page, read on another isolate (top-level, see below).
-Future<List<({int page, String title})>> _headings(String path) => Isolate.run(() => pageHeadingsSync(path));
+Future<List<({int page, String title})>> _headings(String path) => runInBackground(() => pageHeadingsSync(path), files: [path]);
 
 /// Text of several pages, read on another isolate. Top-level on purpose: a
 /// closure made inside a State carries the widget tree, which an isolate
 /// refuses.
-Future<Map<int, String>> _pageTexts(String path, List<int> pages) =>
-    Isolate.run(() => {for (final p in pages) p: pageTextSync(path, p)?.text ?? ''});
+Future<Map<int, ({String text, String? section})>> _pageTexts(String path, List<int> pages) => runInBackground(
+      () => {for (final p in pages) p: pageTextSync(path, p) ?? (text: '', section: null)},
+      files: [path],
+    );

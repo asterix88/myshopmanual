@@ -1,9 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+
+import 'platform/io.dart';
 
 /// One row of Cetok Online's stock: one part number of one unit model at one
 /// location with one status (RFU / NOT RFU, or none once it ran out).
@@ -63,6 +64,145 @@ class CetokPart {
     final q = query.trim().toLowerCase();
     return q.isEmpty || pn.toLowerCase().contains(q) || desc.toLowerCase().contains(q);
   }
+}
+
+/// What one line of Cetok Online's history records.
+enum CetokKind { input, take, move }
+
+/// One line of Cetok Online's history (riwayat), as its website shows it.
+/// A transfer is stored as a take whose note reads
+/// "TRANSFER KE `location` (`status`)" with " - `note`" when one was typed.
+class CetokEntry {
+  const CetokEntry({
+    required this.id,
+    required this.time,
+    required this.kind,
+    required this.unit,
+    required this.pn,
+    required this.desc,
+    required this.qty,
+    this.loc = '',
+    this.dest,
+    this.note,
+    this.name,
+    this.nrp,
+    this.status,
+    this.wo,
+    this.woTake,
+  });
+
+  factory CetokEntry.fromJson(Map<String, dynamic> json) {
+    final raw = (json['note'] as String? ?? '').trim();
+    final moved = json['type'] != 'masuk' ? _transfer.firstMatch(raw) : null;
+    final kind = json['type'] == 'masuk' ? CetokKind.input : (moved != null || raw.startsWith('TRANSFER KE ') ? CetokKind.move : CetokKind.take);
+    final ts = json['ts'];
+    return CetokEntry(
+      id: '${json['id']}',
+      time: ts is num ? DateTime.fromMillisecondsSinceEpoch(ts.round()) : DateTime.tryParse('$ts')?.toLocal() ?? DateTime(2000),
+      kind: kind,
+      unit: json['unit'] as String? ?? '',
+      pn: json['pn'] as String? ?? '',
+      desc: json['desc'] as String? ?? '',
+      qty: (json['qty'] as num?)?.toInt() ?? 0,
+      loc: (json['loc'] as String? ?? '').trim(),
+      dest: moved?[1],
+      note: CetokPart._blankToNull(moved == null ? raw : moved[3]),
+      name: CetokPart._blankToNull(json['nama'] as String?),
+      nrp: CetokPart._blankToNull('${json['nrp'] ?? ''}'),
+      status: CetokPart._blankToNull(json['status'] as String?)?.toUpperCase(),
+      wo: CetokPart._blankToNull(json['wo'] as String?),
+      woTake: CetokPart._blankToNull(json['wo_ambil'] as String?),
+    );
+  }
+
+  static final _transfer = RegExp(r'^TRANSFER KE (.+?) \((RFU|NOT RFU)\)(?: - (.*))?$');
+
+  final String id;
+  final DateTime time;
+  final CetokKind kind;
+  final String unit;
+  final String pn;
+  final String desc;
+  final int qty;
+  final String loc;
+
+  /// Where a transfer went.
+  final String? dest;
+  final String? note;
+  final String? name;
+  final String? nrp;
+  final String? status;
+  final String? wo;
+  final String? woTake;
+}
+
+/// The history list with its filters, read a page at a time. Several units
+/// are read one unit each (the database filters by one unit) and merged
+/// newest first.
+class CetokHistory {
+  CetokHistory(this._cetok, {required this.units, this.kind, this.search = ''})
+      : _sources = [for (final u in units.isEmpty ? const <String?>[null] : units) _Source(u)];
+
+  static const pageSize = 20;
+
+  final Cetok _cetok;
+  final List<String> units;
+  final CetokKind? kind;
+  final String search;
+  final List<_Source> _sources;
+
+  final List<CetokEntry> entries = [];
+
+  /// Lines matching the filters, all units together; null before the first page.
+  int? total;
+
+  bool get done => _sources.every((s) => s.rows.isEmpty && s.finished);
+
+  /// Reads up to [pageSize] more lines.
+  Future<void> more() async {
+    final target = entries.length + pageSize;
+    while (entries.length < target) {
+      await Future.wait([for (final s in _sources) if (s.rows.isEmpty && !s.finished) _fetch(s)]);
+      total = _sources.fold<int>(0, (n, s) => n + (s.total ?? 0));
+      _Source? next;
+      for (final s in _sources) {
+        if (s.rows.isEmpty) continue;
+        if (next == null || s.rows.first.time.isAfter(next.rows.first.time)) next = s;
+      }
+      if (next == null) return;
+      entries.add(next.rows.removeAt(0));
+    }
+  }
+
+  Future<void> _fetch(_Source s) async {
+    final data = await _cetok._rpc('get_riwayat_page', {
+      'p_page': s.page + 1,
+      'p_page_size': pageSize,
+      'p_jenis': switch (kind) {
+        CetokKind.input => 'masuk',
+        CetokKind.take => 'keluar',
+        CetokKind.move => 'transfer',
+        null => null,
+      },
+      'p_unit': s.unit,
+      'p_search': search.trim().isEmpty ? null : search.trim(),
+      'p_show_hidden': _cetok.showAll,
+    });
+    final rows = (data is Map ? data['rows'] : null) as List? ?? const [];
+    s.page++;
+    s.total = (data is Map ? data['total'] as num? : null)?.toInt() ?? 0;
+    s.rows.addAll([for (final r in rows) CetokEntry.fromJson((r as Map).cast<String, dynamic>())]);
+    if (rows.length < pageSize || s.page * pageSize >= s.total!) s.finished = true;
+  }
+}
+
+class _Source {
+  _Source(this.unit);
+  final String? unit;
+  final rows = <CetokEntry>[];
+  int page = 0;
+  int? total;
+  bool finished = false;
 }
 
 class CetokException implements Exception {
