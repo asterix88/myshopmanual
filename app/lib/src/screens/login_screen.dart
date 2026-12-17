@@ -19,7 +19,6 @@ import '../auth.dart';
 import '../diagnostics.dart';
 import '../haptics.dart';
 import '../theme.dart';
-import '../widgets/app_icons.dart';
 import '../widgets/excavator_loader.dart';
 import '../widgets/logo_mark.dart';
 import 'desktop/layout.dart';
@@ -219,131 +218,76 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
   /// The web page on a wide screen: the navy side with a machine on the
   /// left, the form on the right.
   Widget _desktop() {
-    const muted = AppColors.headerMuted;
-    Widget point(AppGlyph glyph, String text) => Padding(
-      padding: const EdgeInsets.only(bottom: 14),
-      child: Row(
-        children: [
-          Container(
-            width: 40,
-            height: 40,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(color: const Color(0x1FFFFFFF), borderRadius: BorderRadius.circular(12)),
-            child: AppIcon(glyph, size: 22, color: Colors.white, accent: AppColors.orange),
-          ),
-          const SizedBox(width: 14),
-          Expanded(child: Text(text, style: const TextStyle(color: Colors.white, fontSize: 15))),
-        ],
-      ),
-    );
+    final size = MediaQuery.sizeOf(context);
     return Scaffold(
-      backgroundColor: AppColors.surface,
-      body: Row(
-        children: [
-          Expanded(
-            flex: 11,
-            child: ColoredBox(
-              color: AppColors.header,
-              child: LayoutBuilder(
-                builder: (context, box) => SingleChildScrollView(
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(minHeight: box.maxHeight),
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(48, 40, 48, 40),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          const Row(
-                            children: [
-                              _WhiteLogo(),
-                              SizedBox(width: 12),
-                              Text.rich(
-                                TextSpan(
-                                  children: [
-                                    TextSpan(text: 'My'),
-                                    TextSpan(text: 'Manual', style: TextStyle(color: Color(0xFFF08A1C))),
-                                  ],
-                                ),
-                                style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w700),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 40),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                'Manual teknis per unit,\nlangsung dari browser.',
-                                style: TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w600, height: 1.25),
-                              ),
-                              const SizedBox(height: 28),
-                              point(AppGlyph.shopManual, 'Shop Manual, OMM, dan Partsbook'),
-                              point(AppGlyph.search, 'Cari part number di semua manual'),
-                              point(AppGlyph.nyel, 'Tanya nyel AI soal teknis'),
-                            ],
-                          ),
-                          const SizedBox(height: 40),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                'UNIT TERSEDIA',
-                                style: TextStyle(color: muted, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 0.6),
-                              ),
-                              const SizedBox(height: 12),
-                              GridView.count(
-                                crossAxisCount: 4,
-                                shrinkWrap: true,
-                                physics: const NeverScrollableScrollPhysics(),
-                                mainAxisSpacing: 12,
-                                crossAxisSpacing: 12,
-                                childAspectRatio: 1.35,
-                                children: [
-                                  for (final unit in const ['pc2000', 'pc1250', 'pc500', 'pc210', 'cat395', 'd375', 'd155', 'd85'])
-                                    Container(
-                                      padding: const EdgeInsets.all(10),
-                                      decoration: BoxDecoration(
-                                        color: const Color(0x14FFFFFF),
-                                        borderRadius: BorderRadius.circular(12),
-                                      ),
-                                      child: Image.asset('assets/units/$unit.png', fit: BoxFit.contain),
-                                    ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
+      body: DecoratedBox(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(colors: [Color(0xFF1E3A64), Color(0xFF2B5793)]),
+        ),
+        child: Stack(
+          children: [
+            // The machine fills the right side; the form card sits left.
+            Positioned(
+              right: size.width * 0.02,
+              bottom: size.height * 0.1,
+              child: IgnorePointer(
+                child: Image.asset(
+                  'assets/units/pc2000.png',
+                  width: (size.width * 0.5).clamp(380.0, 720.0),
+                  fit: BoxFit.contain,
+                  filterQuality: FilterQuality.medium,
+                ),
+              ),
+            ),
+            const Positioned(
+              left: 80,
+              top: 40,
+              child: Row(
+                children: [
+                  _WhiteLogo(),
+                  SizedBox(width: 12),
+                  Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(text: 'My'),
+                        TextSpan(text: 'Manual', style: TextStyle(color: Color(0xFFF08A1C))),
+                      ],
                     ),
+                    style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w700),
+                  ),
+                ],
+              ),
+            ),
+            Positioned.fill(
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(80, 110, 24, 60),
+                  child: Container(
+                    width: 440,
+                    padding: const EdgeInsets.fromLTRB(34, 36, 34, 30),
+                    decoration: BoxDecoration(
+                      color: AppColors.surface,
+                      borderRadius: BorderRadius.circular(24),
+                      boxShadow: const [BoxShadow(color: Color(0x40000000), blurRadius: 50, offset: Offset(0, 20))],
+                    ),
+                    child: _form(),
                   ),
                 ),
               ),
             ),
-          ),
-          Expanded(
-            flex: 10,
-            child: Column(
-              children: [
-                Expanded(
-                  child: Center(
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.all(24),
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 360),
-                        child: _form(),
-                      ),
-                    ),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 16),
-                  child: Text(versionLabel, style: TextStyle(fontSize: 12, color: AppColors.muted)),
-                ),
-              ],
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 14,
+              child: Text(
+                versionLabel,
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 12, color: AppColors.headerMuted),
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
