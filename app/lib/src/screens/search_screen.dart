@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:pdfrx/pdfrx.dart';
 
 import '../models.dart';
 import '../search.dart';
@@ -11,6 +12,7 @@ import '../voice.dart';
 import '../widgets/app_icons.dart';
 import '../widgets/common.dart';
 import '../widgets/rise.dart';
+import 'desktop/layout.dart';
 import 'shell.dart';
 import 'viewer_screen.dart';
 
@@ -27,9 +29,13 @@ class SearchScreen extends StatefulWidget {
 
 class _SearchScreenState extends State<SearchScreen> with WidgetsBindingObserver {
   final _field = TextEditingController();
+  final _fieldFocus = FocusNode();
   DocType? _type;
   SearchResult? _result;
   String _query = '';
+
+  /// Website layout: the hit shown in the preview beside the results.
+  SearchHit? _preview;
   Timer? _debounce;
   int _session = 0;
 
@@ -54,6 +60,12 @@ class _SearchScreenState extends State<SearchScreen> with WidgetsBindingObserver
     // Another tab of the app is open now.
     final visible = TickerMode.valuesOf(context).enabled;
     if (_visible && !visible) _count();
+    // Website layout: the box is ready to type in when Cari opens.
+    if (visible && !_visible && isDesktop(context)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _fieldFocus.requestFocus();
+      });
+    }
     _visible = visible;
   }
 
@@ -71,6 +83,7 @@ class _SearchScreenState extends State<SearchScreen> with WidgetsBindingObserver
     _heard.dispose();
     _level.dispose();
     _field.dispose();
+    _fieldFocus.dispose();
     super.dispose();
   }
 
@@ -172,6 +185,7 @@ class _SearchScreenState extends State<SearchScreen> with WidgetsBindingObserver
     setState(() {
       _query = query;
       _result = result;
+      _preview = null;
     });
     if (_uncounted case final before? when !_sameSearch(before.query, query)) _count();
     _uncounted = (query: query, hits: result.hits.length);
@@ -182,8 +196,8 @@ class _SearchScreenState extends State<SearchScreen> with WidgetsBindingObserver
     final store = StoreScope.of(context);
     final result = _result;
 
-    return Scaffold(
-      body: SafeArea(
+    final preview = _preview;
+    final results = SafeArea(
         bottom: false,
         child: CustomScrollView(
           slivers: [
@@ -201,6 +215,7 @@ class _SearchScreenState extends State<SearchScreen> with WidgetsBindingObserver
                     const SizedBox(height: 12),
                     TextField(
                       controller: _field,
+                      focusNode: _fieldFocus,
                       textInputAction: TextInputAction.search,
                       onChanged: (_) => _schedule(),
                       style: TextStyle(fontSize: 13, color: AppColors.ink),
@@ -312,7 +327,21 @@ class _SearchScreenState extends State<SearchScreen> with WidgetsBindingObserver
             SliverToBoxAdapter(child: SizedBox(height: 24 + MediaQuery.paddingOf(context).bottom)),
           ],
         ),
-      ),
+      );
+    return Scaffold(
+      body: preview == null || !isDesktop(context)
+          ? results
+          : Row(
+              children: [
+                Expanded(child: results),
+                _Preview(
+                  key: ValueKey('${preview.fileKey}@${preview.page}'),
+                  hit: preview,
+                  query: _query,
+                  onClose: () => setState(() => _preview = null),
+                ),
+              ],
+            ),
     );
   }
 
@@ -424,7 +453,12 @@ class _SearchScreenState extends State<SearchScreen> with WidgetsBindingObserver
                 onTap: () {
                   store.addRecentSearch(_query);
                   _count();
-                  openViewer(context, file, page: first.page, query: _query);
+                  // On a wide screen the page shows beside the results first.
+                  if (isDesktop(context)) {
+                    setState(() => _preview = first);
+                  } else {
+                    openViewer(context, file, page: first.page, query: _query);
+                  }
                 },
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -582,6 +616,157 @@ class _ListeningSheet extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Website layout: the page of a hit, drawn beside the results, with a
+/// button that opens the manual there.
+class _Preview extends StatefulWidget {
+  const _Preview({super.key, required this.hit, required this.query, required this.onClose});
+
+  final SearchHit hit;
+  final String query;
+  final VoidCallback onClose;
+
+  @override
+  State<_Preview> createState() => _PreviewState();
+}
+
+class _PreviewState extends State<_Preview> {
+  /// The manual, read from the server in pieces; null until the hit's page
+  /// is measured.
+  PdfDocument? _document;
+  Object? _error;
+  bool _started = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    _open();
+  }
+
+  Future<void> _open() async {
+    final store = StoreScope.read(context);
+    final file = store.fileByKey(widget.hit.fileKey);
+    if (file == null) return;
+    try {
+      final document = await PdfDocument.openUri(
+        store.pdfUri(file),
+        headers: store.sessionHeaders,
+        preferRangeAccess: true,
+        useProgressiveLoading: true,
+      );
+      final page = widget.hit.page;
+      // Measure only this page: the rest of a big manual is not fetched.
+      if (!document.pages[page - 1].isLoaded) {
+        await document.loadPagesProgressively(
+          startPageNumber: page,
+          loadUnitDuration: Duration.zero,
+          onPageLoadProgress: (_, _, _) => !document.pages[page - 1].isLoaded,
+        );
+      }
+      if (!mounted) {
+        await document.dispose();
+        return;
+      }
+      setState(() => _document = document);
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = e);
+    }
+  }
+
+  @override
+  void dispose() {
+    _document?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final store = StoreScope.of(context);
+    final file = store.fileByKey(widget.hit.fileKey);
+    return Container(
+      key: const Key('search-preview'),
+      width: 400,
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        border: Border(left: BorderSide(color: AppColors.line)),
+      ),
+      child: file == null
+          ? const SizedBox.shrink()
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 4, 8),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              file.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                            ),
+                            Text(
+                              'Hlm ${widget.hit.page}${widget.hit.section == null ? '' : ' · ${widget.hit.section}'}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 12, color: AppColors.muted),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(tooltip: 'Tutup', onPressed: widget.onClose, icon: const Icon(Icons.close, size: 20)),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: ColoredBox(
+                    color: AppColors.viewerBackground,
+                    child: _document != null
+                        ? Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: PdfPageView(
+                              document: _document,
+                              pageNumber: widget.hit.page,
+                              alignment: Alignment.topCenter,
+                              decoration: const BoxDecoration(
+                                color: Colors.white,
+                                boxShadow: [BoxShadow(color: Color(0x33000000), blurRadius: 6)],
+                              ),
+                            ),
+                          )
+                        : _error != null
+                        ? Center(
+                            child: Text(
+                              'Halaman tidak bisa ditampilkan',
+                              style: TextStyle(fontSize: 12, color: AppColors.muted),
+                            ),
+                          )
+                        : const Center(child: CircularProgressIndicator()),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: FilledButton(
+                    key: const Key('search-preview-open'),
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(44),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    onPressed: () => openViewer(context, file, page: widget.hit.page, query: widget.query),
+                    child: Text('Buka di hlm ${widget.hit.page}'),
+                  ),
+                ),
+              ],
+            ),
     );
   }
 }

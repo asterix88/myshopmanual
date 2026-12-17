@@ -9,7 +9,12 @@ class _BookmarksSheet extends StatefulWidget {
     required this.currentPage,
     required this.sectionFor,
     required this.onGo,
+    this.panel = false,
   });
+
+  /// Drawn as a fixed panel left of the pages (web, wide screen) instead of
+  /// a sheet.
+  final bool panel;
 
   final String fileKey;
   final ValueListenable<List<PdfOutlineNode>?> outline;
@@ -24,16 +29,28 @@ class _BookmarksSheet extends StatefulWidget {
 class _BookmarksSheetState extends State<_BookmarksSheet> {
   int _tab = 0;
   final Set<PdfOutlineNode> _expanded = {};
+  final _panelScroll = ScrollController();
+
+  @override
+  void dispose() {
+    _panelScroll.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final store = StoreScope.of(context);
     final mine = store.bookmarks[widget.fileKey] ?? const <int>[];
+    if (widget.panel) return Padding(padding: const EdgeInsets.only(top: 16), child: _body(_panelScroll, mine));
     return DraggableScrollableSheet(
       expand: false,
       initialChildSize: 0.75,
       maxChildSize: 0.95,
-      builder: (context, scrollController) => Column(
+      builder: (context, scrollController) => _body(scrollController, mine),
+    );
+  }
+
+  Widget _body(ScrollController scrollController, List<int> mine) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
@@ -52,7 +69,7 @@ class _BookmarksSheetState extends State<_BookmarksSheet> {
               showSelectedIcon: false,
               segments: [
                 const ButtonSegment(value: 0, label: Text('Dari file')),
-                ButtonSegment(value: 1, label: Text('Tanda saya (${mine.length})')),
+                ButtonSegment(value: 1, label: Text(widget.panel ? 'Tanda (${mine.length})' : 'Tanda saya (${mine.length})')),
               ],
               selected: {_tab},
               onSelectionChanged: (s) => setState(() => _tab = s.first),
@@ -63,9 +80,7 @@ class _BookmarksSheetState extends State<_BookmarksSheet> {
             child: _tab == 0 ? _outlineList(scrollController) : _myList(scrollController, mine),
           ),
         ],
-      ),
-    );
-  }
+      );
 
   Widget _outlineList(ScrollController scrollController) => ValueListenableBuilder(
         valueListenable: widget.outline,

@@ -42,7 +42,16 @@ part 'chat/learning.dart';
 /// internet; the search itself runs on the phone. In mode belajar it
 /// answers as a Socratic tutor (see [AiChat.learning]).
 class ChatScreen extends StatefulWidget {
-  const ChatScreen({super.key, this.client, this.file, this.page, this.question, this.photos = const [], this.voice});
+  const ChatScreen({
+    super.key,
+    this.client,
+    this.file,
+    this.page,
+    this.livePage,
+    this.question,
+    this.photos = const [],
+    this.voice,
+  });
 
   /// For tests; the app uses a plain [http.Client].
   final http.Client? client;
@@ -52,6 +61,10 @@ class ChatScreen extends StatefulWidget {
   /// so going back returns to the page.
   final ManualFile? file;
   final int? page;
+
+  /// Set when the chat is a panel beside the viewer (web on a wide screen):
+  /// the page shown now. Each page change attaches that page again.
+  final ValueListenable<int>? livePage;
 
   /// Put in the input box to edit or send, when opened over another page
   /// (a quiz question): going back returns there.
@@ -75,7 +88,7 @@ class _ChatScreenState extends State<ChatScreen> {
 
   /// The page the next question is about, until it is sent or taken off.
   late ManualFile? _file = widget.file;
-  late final int? _page = widget.page;
+  int? get _page => widget.livePage?.value ?? widget.page;
 
   static const _pageSuggestions = ['Terjemahkan halaman ini', 'Jelaskan halaman ini', 'Ringkas langkah kerjanya'];
 
@@ -140,6 +153,7 @@ class _ChatScreenState extends State<ChatScreen> {
       _input.value = TextEditingValue(text: question, selection: TextSelection.collapsed(offset: question.length));
     }
     _scheduleMidnight();
+    widget.livePage?.addListener(_pageMoved);
   }
 
   void _scheduleMidnight() {
@@ -154,6 +168,7 @@ class _ChatScreenState extends State<ChatScreen> {
 
   @override
   void dispose() {
+    widget.livePage?.removeListener(_pageMoved);
     if (_listening) _voice.cancel().ignore();
     _heard.dispose();
     _level.dispose();
@@ -735,7 +750,7 @@ class _ChatScreenState extends State<ChatScreen> {
               if (aboutPage)
                 _AttachedPage(
                   file: _file!,
-                  page: _page,
+                  page: _page!,
                   suggestions: _pageSuggestions,
                   onSuggestion: offline || _shownStatus != null || usedUp ? null : _send,
                   onRemove: () => setState(() => _file = null),
@@ -782,8 +797,15 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
+  /// The viewer beside the panel moved to another page: ask about that one.
+  void _pageMoved() {
+    if (mounted) setState(() => _file = widget.file);
+  }
+
   PreferredSizeWidget _appBar(_ChatPalette colors, {required bool learning}) {
     return AppBar(
+      // As a panel beside the viewer, back would close the viewer.
+      automaticallyImplyLeading: widget.livePage == null,
       toolbarHeight: 64,
       titleSpacing: 14,
       backgroundColor: colors.bar,

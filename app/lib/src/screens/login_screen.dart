@@ -21,6 +21,7 @@ import '../haptics.dart';
 import '../theme.dart';
 import '../widgets/excavator_loader.dart';
 import '../widgets/logo_mark.dart';
+import 'desktop/layout.dart';
 import 'intro_screen.dart';
 import 'shell.dart';
 
@@ -184,6 +185,7 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
 
   @override
   Widget build(BuildContext context) {
+    if (isDesktop(context)) return _desktop();
     final top = MediaQuery.paddingOf(context).top;
     final screen = MediaQuery.sizeOf(context).height;
     // Taller phones get a taller header, so the form is not left high up.
@@ -209,6 +211,96 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
             machineWidth: machineWidth + (_barMachineWidth - machineWidth) * k,
           ),
         ),
+      ),
+    );
+  }
+
+  /// The web page on a wide screen: the navy side with a machine on the
+  /// left, the form on the right.
+  Widget _desktop() {
+    return Scaffold(
+      backgroundColor: AppColors.surface,
+      body: Row(
+        children: [
+          Expanded(
+            flex: 11,
+            child: ClipRect(
+              child: ColoredBox(
+                color: AppColors.header,
+                child: Stack(
+                  children: [
+                    const Padding(
+                      padding: EdgeInsets.all(40),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              _WhiteLogo(),
+                              SizedBox(width: 12),
+                              Text.rich(
+                                TextSpan(
+                                  children: [
+                                    TextSpan(text: 'My'),
+                                    TextSpan(text: 'Manual', style: TextStyle(color: Color(0xFFF08A1C))),
+                                  ],
+                                ),
+                                style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w700),
+                              ),
+                            ],
+                          ),
+                          SizedBox(height: 28),
+                          SizedBox(
+                            width: 340,
+                            child: Text(
+                              'Manual teknis per unit, langsung dari browser.',
+                              style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w600, height: 1.3),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Positioned(
+                      right: -40,
+                      bottom: 48,
+                      child: LayoutBuilder(
+                        builder: (context, _) => Image.asset(
+                          'assets/units/pc2000.png',
+                          width: MediaQuery.sizeOf(context).width * 0.4,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Expanded(
+            flex: 10,
+            child: Column(
+              children: [
+                Expanded(
+                  child: Center(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.all(24),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 360),
+                        child: _form(),
+                      ),
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 16),
+                  child: Text(
+                    'Keluar otomatis 24 jam setelah masuk · $versionLabel',
+                    style: TextStyle(fontSize: 12, color: AppColors.muted),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -407,4 +499,18 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
       ],
     );
   }
+}
+
+/// The logo on a white tile, for the navy side of the web login.
+class _WhiteLogo extends StatelessWidget {
+  const _WhiteLogo();
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 44,
+    height: 44,
+    padding: const EdgeInsets.all(5),
+    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
+    child: Image.asset('assets/images/logo.png'),
+  );
 }

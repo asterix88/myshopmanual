@@ -127,11 +127,11 @@ class HomeScreen extends StatelessWidget {
     );
   }
 
-  Widget _menu(BuildContext context, AppStore store) {
+  Widget _menu(BuildContext context, AppStore store, {Color iconColor = Colors.white}) {
     return PopupMenuButton<String>(
       tooltip: 'Lainnya',
       style: const ButtonStyle(visualDensity: VisualDensity.compact),
-      icon: const Icon(Icons.more_vert, color: Colors.white),
+      icon: Icon(Icons.more_vert, color: iconColor),
       onSelected: (value) => switch (value) {
         'report' => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ReportScreen())),
         'employees' => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const EmployeesScreen())),
@@ -276,6 +276,28 @@ class HomeScreen extends StatelessWidget {
     if (url != null) await store.setServerUrl(url);
   }
 }
+
+/// Home's ⋮ menu (profile, admin pages, Tampilan, Laporan masalah), for the
+/// web page on a wide screen, whose top bar is white.
+class HomeMenuButton extends StatelessWidget {
+  const HomeMenuButton({super.key});
+
+  @override
+  Widget build(BuildContext context) =>
+      const HomeScreen(onOpenSearch: _none)._menu(context, StoreScope.of(context), iconColor: AppColors.ink);
+}
+
+/// Opens the profile page (with Keluar), as Home's person icon does.
+Future<void> openProfile(BuildContext context) {
+  final store = StoreScope.read(context);
+  return const HomeScreen(onOpenSearch: _none)._openProfile(context, store, store.session!);
+}
+
+/// Asks, then logs out.
+Future<void> confirmLogout(BuildContext context) =>
+    const HomeScreen(onOpenSearch: _none)._logout(context, StoreScope.read(context));
+
+void _none() {}
 
 class _OfflineBanner extends StatelessWidget {
   const _OfflineBanner({required this.store});
