@@ -7,7 +7,7 @@
 // way the public bucket address did, so later pieces come from there.
 
 import { allowedOf, requireSession, type AuthEnv } from "./auth";
-import { filterCatalog, sectionMap, sees, unitOfKey, type Allowed, type Catalog } from "./sections";
+import { aplSectionOfKey, filterCatalog, sectionMap, sees, unitOfKey, type Allowed, type Catalog } from "./sections";
 
 export interface FilesEnv extends AuthEnv {
   BUCKET: R2Bucket;
@@ -94,6 +94,10 @@ export async function handleFiles(request: Request, env: FilesEnv, ctx: Executio
   if (key === "catalog.json") return catalogFor(env, request, allowed);
   const unit = unitOfKey(key);
   if (unit !== null && allowed !== null && !(await unitAllowed(env, unit, allowed))) {
+    return new Response("Bukan section Anda", { status: 403 });
+  }
+  const aplSection = aplSectionOfKey(key);
+  if (aplSection !== null && allowed !== null && !sees(allowed, aplSection)) {
     return new Response("Bukan section Anda", { status: 403 });
   }
 

@@ -402,12 +402,13 @@ class Machine {
 }
 
 class Catalog {
-  const Catalog({required this.generatedAt, required this.units, this.hiddenUnits = const {}});
+  const Catalog({required this.generatedAt, required this.units, this.hiddenUnits = const {}, this.apl = const []});
 
   factory Catalog.fromJson(Map<String, dynamic> json) => Catalog(
         generatedAt: DateTime.tryParse(json['generated_at'] as String? ?? ''),
         units: [for (final u in json['units'] as List) Unit.fromJson(u as Map<String, dynamic>)],
         hiddenUnits: {for (final id in json['hidden_units'] as List? ?? const []) id as String},
+        apl: [for (final a in json['apl'] as List? ?? const []) AplEntry.fromJson(a as Map<String, dynamic>)],
       );
 
   static const empty = Catalog(generatedAt: null, units: []);
@@ -419,6 +420,10 @@ class Catalog {
   /// their manuals are removed from the phone. A unit taken off the server
   /// is not listed here; its downloaded manuals stay.
   final Set<String> hiddenUnits;
+
+  /// APL part lists (`source/APL/<MODEL>/` on the PC), downloaded in the
+  /// background.
+  final List<AplEntry> apl;
 
   Iterable<ManualFile> get files => units.expand((u) => u.files);
 
@@ -521,4 +526,53 @@ String formatSize(int bytes) {
   if (bytes >= 1000 * 1000) return '${(bytes / 1e6).toStringAsFixed(bytes >= 1e7 ? 0 : 1)} MB';
   if (bytes >= 1000) return '${(bytes / 1e3).round()} KB';
   return '$bytes B';
+}
+
+/// One APL (Excel part list for an overhaul), as listed in catalog.json.
+class AplEntry {
+  const AplEntry({
+    required this.id,
+    required this.code,
+    required this.unit,
+    required this.title,
+    required this.parts,
+    this.model = '',
+    this.section = '',
+    this.json,
+  });
+
+  factory AplEntry.fromJson(Map<String, dynamic> j) => AplEntry(
+        id: j['id'] as String,
+        code: (j['code'] as String?) ?? '',
+        unit: (j['unit'] as String?) ?? '',
+        title: (j['title'] as String?) ?? '',
+        parts: (j['parts'] as num?)?.toInt() ?? 0,
+        model: (j['model'] as String?) ?? '',
+        section: (j['section'] as String?) ?? '',
+        json: j['json'] is Map ? RemoteFile.fromJson(j['json'] as Map<String, dynamic>) : null,
+      );
+
+  final String id;
+
+  /// The APL's code number (E5138).
+  final String code;
+
+  /// The unit (PC210-10M0).
+  final String unit;
+  final String title;
+
+  /// How many part number cells the file has.
+  final int parts;
+
+  /// The model folder (PC210).
+  final String model;
+
+  /// The section folder it came from (TRACK).
+  final String section;
+
+  /// The sheet data on the server.
+  final RemoteFile? json;
+
+  /// The model used to group the list and limit Cari (PC210).
+  String get group => model.isNotEmpty ? model : unit;
 }

@@ -20,6 +20,22 @@ class MainActivity : FlutterActivity() {
     }
 
     private var keepAlive: MethodChannel? = null
+    private var aplWidget: MethodChannel? = null
+
+    /** The APL widget tap that started the app; Dart asks once it runs. */
+    private var aplOnStart: Map<String, Any?>? = null
+
+    /** What an APL widget tap asks for: its widget, the APL (none: pick
+     *  one), and whether to start finding or at which cell. */
+    private fun aplRequest(intent: Intent?): Map<String, Any?>? {
+        if (intent == null || !intent.hasExtra(AplWidget.EXTRA_WIDGET)) return null
+        return mapOf(
+            "widget" to intent.getIntExtra(AplWidget.EXTRA_WIDGET, 0),
+            "apl" to intent.getStringExtra(AplWidget.EXTRA_APL),
+            "find" to intent.getBooleanExtra(AplWidget.EXTRA_FIND, false),
+            "cell" to intent.getStringExtra(AplWidget.EXTRA_CELL),
+        )
+    }
 
     /** What the keep-alive notification that started the app opens
      *  (downloads or Nyel AI); Dart asks once it runs. */
@@ -28,11 +44,40 @@ class MainActivity : FlutterActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         intent.getStringExtra(OPEN)?.let { keepAlive?.invokeMethod("open", it) }
+        aplRequest(intent)?.let { aplWidget?.invokeMethod("open", it) }
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         openOnStart = intent?.getStringExtra(OPEN)
+        aplOnStart = aplRequest(intent)
+        aplWidget = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "mymanual/aplwidget")
+        aplWidget!!.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "supported" -> result.success(AplWidget.supported(this))
+                "pin" -> result.success(AplWidget.pin(this, call.argument<String>("apl")!!))
+                "publish" -> {
+                    AplWidget.publish(this, call.argument<String>("apl")!!, call.argument<String>("data")!!, call.argument<ByteArray>("thumb"))
+                    result.success(null)
+                }
+                "bound" -> result.success(AplWidget.bound(this))
+                "bind" -> {
+                    AplWidget.bind(this, call.argument<Int>("widget")!!, call.argument<String>("apl")!!)
+                    result.success(null)
+                }
+                "retire" -> {
+                    AplWidget.retire(this, call.argument<List<String>>("apl") ?: emptyList())
+                    result.success(null)
+                }
+                // Back from a sheet opened by the widget: to the home screen.
+                "toBack" -> result.success(moveTaskToBack(true))
+                "takeOpen" -> {
+                    result.success(aplOnStart)
+                    aplOnStart = null
+                }
+                else -> result.notImplemented()
+            }
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "mymanual/diagnostics").setMethodCallHandler { call, result ->
             when (call.method) {
                 "exits" -> result.success(exits())

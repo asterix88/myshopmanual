@@ -86,6 +86,7 @@ from pathlib import Path
 import pymupdf
 
 import susunan
+from apl_build import build_apl
 from sections import find_units, is_duplicate_problem
 
 # A page with fewer extracted characters than this is treated as image-only.
@@ -1016,10 +1017,15 @@ def main() -> int:
         if unit_id not in built and unit_id in place:
             built[unit_id] = {**unit, **placed(*place[unit_id])}
 
+    print("[APL]")
+    apl = build_apl(args.source, args.dist, previous.get("apl", []))
+    print(f"  {len(apl)} file APL")
+
     catalog = {
         "schema": 1,
         "generated_at": now,
         "units": [built[k] for k in sorted(built)],
+        "apl": apl,
     }
     catalog_path.write_text(json.dumps(catalog, indent=2))
     print(f"wrote {catalog_path}")
