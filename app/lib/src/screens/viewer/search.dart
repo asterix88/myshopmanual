@@ -249,15 +249,18 @@ extension _ViewerSearch on _ViewerScreenState {
             }
           },
           onSubmitted: _runSearch,
-          style: const TextStyle(fontSize: 13),
+          style: const TextStyle(fontSize: 13, color: Colors.white),
+          cursorColor: Colors.white,
           decoration: InputDecoration(
             isDense: true,
             filled: true,
-            fillColor: AppColors.field,
+            // On the navy app bar.
+            fillColor: const Color(0x1FFFFFFF),
             hintText: 'Ketik lalu tekan cari',
-            prefixIcon: Icon(Icons.search, size: 18, color: AppColors.muted),
+            hintStyle: const TextStyle(fontSize: 13, color: AppColors.headerMuted),
+            prefixIcon: const Icon(Icons.search, size: 18, color: AppColors.headerMuted),
             suffixText: status,
-            suffixStyle: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.muted),
+            suffixStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.headerMuted),
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
           ),
         ),
@@ -265,39 +268,36 @@ extension _ViewerSearch on _ViewerScreenState {
     );
   }
 
-  /// Previous / next match, a dark pill at the bottom right like Xodo's.
-  /// The Xodo-style < | > buttons: search matches, or with [prev] and
-  /// [next] the torque values.
+  /// Previous / next match: two small round navy buttons at the bottom
+  /// left; search matches, or with [prev] and [next] the torque values.
   Widget _matchPill({VoidCallback? prev, VoidCallback? next}) {
     final indexed = _hits != null;
-    Widget half(IconData icon, String tooltip, VoidCallback onTap, BorderRadius radius) => Material(
-          color: Colors.transparent,
-          child: InkWell(
-            borderRadius: radius,
-            onTap: onTap,
-            child: Tooltip(
-              message: tooltip,
-              child: SizedBox(width: 56, height: 52, child: Icon(icon, color: Colors.white, size: 26)),
-            ),
-          ),
-        );
-    return Container(
+    Widget button(IconData icon, String tooltip, VoidCallback onTap) => Tooltip(
+      message: tooltip,
+      child: Material(
+        color: AppColors.navyFill.withValues(alpha: 0.9),
+        shape: CircleBorder(
+          // A thin light ring keeps the button visible over the black
+          // gaps between pages in dark mode.
+          side: AppColors.dark ? const BorderSide(color: Color(0x2EFFFFFF)) : BorderSide.none,
+        ),
+        elevation: 1,
+        shadowColor: const Color(0x40101828),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: SizedBox(width: 40, height: 40, child: Icon(icon, color: Colors.white, size: 22)),
+        ),
+      ),
+    );
+    return Row(
       key: const Key('match-pill'),
-      decoration: BoxDecoration(
-        color: AppColors.navyFill,
-        borderRadius: BorderRadius.circular(26),
-        boxShadow: const [BoxShadow(color: Color(0x40101828), blurRadius: 6, offset: Offset(0, 2))],
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          half(Icons.chevron_left, 'Hasil sebelumnya', prev ?? (indexed ? _prevHit : () => _stepFallback(-1)),
-              const BorderRadius.horizontal(left: Radius.circular(26))),
-          Container(width: 1, height: 52, color: const Color(0x55FFFFFF)),
-          half(Icons.chevron_right, 'Hasil berikutnya', next ?? (indexed ? _nextHit : () => _stepFallback(1)),
-              const BorderRadius.horizontal(right: Radius.circular(26))),
-        ],
-      ),
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        button(Icons.chevron_left, 'Hasil sebelumnya', prev ?? (indexed ? _prevHit : () => _stepFallback(-1))),
+        const SizedBox(width: 8),
+        button(Icons.chevron_right, 'Hasil berikutnya', next ?? (indexed ? _nextHit : () => _stepFallback(1))),
+      ],
     );
   }
 }
