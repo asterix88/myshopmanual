@@ -99,7 +99,8 @@ extension _ViewerTorque on _ViewerScreenState {
           height: 38,
           padding: const EdgeInsets.symmetric(horizontal: 14),
           alignment: Alignment.center,
-          decoration: BoxDecoration(color: AppColors.navyFill, borderRadius: BorderRadius.circular(19)),
+          // A lighter band on the navy app bar.
+          decoration: BoxDecoration(color: const Color(0x1FFFFFFF), borderRadius: BorderRadius.circular(19)),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
