@@ -264,12 +264,6 @@ class _SideMenu extends StatelessWidget {
                       ],
                     ),
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    'Sesi berakhir ${_expiry(session.expiresAt)}',
-                    key: const Key('side-expiry'),
-                    style: const TextStyle(fontSize: 12, color: AppColors.headerMuted),
-                  ),
                   const SizedBox(height: 10),
                   OutlinedButton(
                     key: const Key('side-logout'),
@@ -290,16 +284,6 @@ class _SideMenu extends StatelessWidget {
     );
   }
 
-  /// "pukul 21.57" today, else "18 Des, 21.57".
-  static String _expiry(DateTime at) {
-    final now = DateTime.now();
-    final local = at.toLocal();
-    if (local.year == now.year && local.month == now.month && local.day == now.day) {
-      return 'pukul ${clockTime(local)}';
-    }
-    final date = shortDate(local);
-    return '${date.substring(0, date.lastIndexOf(' '))}, ${clockTime(local)}';
-  }
 }
 
 class _MenuItem extends StatelessWidget {

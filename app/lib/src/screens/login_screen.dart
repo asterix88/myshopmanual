@@ -19,6 +19,7 @@ import '../auth.dart';
 import '../diagnostics.dart';
 import '../haptics.dart';
 import '../theme.dart';
+import '../widgets/app_icons.dart';
 import '../widgets/excavator_loader.dart';
 import '../widgets/logo_mark.dart';
 import 'desktop/layout.dart';
@@ -218,23 +219,42 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
   /// The web page on a wide screen: the navy side with a machine on the
   /// left, the form on the right.
   Widget _desktop() {
+    const muted = AppColors.headerMuted;
+    Widget point(AppGlyph glyph, String text) => Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Row(
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(color: const Color(0x1FFFFFFF), borderRadius: BorderRadius.circular(12)),
+            child: AppIcon(glyph, size: 22, color: Colors.white, accent: AppColors.orange),
+          ),
+          const SizedBox(width: 14),
+          Expanded(child: Text(text, style: const TextStyle(color: Colors.white, fontSize: 15))),
+        ],
+      ),
+    );
     return Scaffold(
       backgroundColor: AppColors.surface,
       body: Row(
         children: [
           Expanded(
             flex: 11,
-            child: ClipRect(
-              child: ColoredBox(
-                color: AppColors.header,
-                child: Stack(
-                  children: [
-                    const Padding(
-                      padding: EdgeInsets.all(40),
+            child: ColoredBox(
+              color: AppColors.header,
+              child: LayoutBuilder(
+                builder: (context, box) => SingleChildScrollView(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(minHeight: box.maxHeight),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(48, 40, 48, 40),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Row(
+                          const Row(
                             children: [
                               _WhiteLogo(),
                               SizedBox(width: 12),
@@ -249,28 +269,54 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
                               ),
                             ],
                           ),
-                          SizedBox(height: 28),
-                          SizedBox(
-                            width: 340,
-                            child: Text(
-                              'Manual teknis per unit, langsung dari browser.',
-                              style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w600, height: 1.3),
-                            ),
+                          const SizedBox(height: 40),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Manual teknis per unit,\nlangsung dari browser.',
+                                style: TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w600, height: 1.25),
+                              ),
+                              const SizedBox(height: 28),
+                              point(AppGlyph.shopManual, 'Shop Manual, OMM, dan Partsbook'),
+                              point(AppGlyph.search, 'Cari part number di semua manual'),
+                              point(AppGlyph.nyel, 'Tanya nyel AI soal teknis'),
+                            ],
+                          ),
+                          const SizedBox(height: 40),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'UNIT TERSEDIA',
+                                style: TextStyle(color: muted, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 0.6),
+                              ),
+                              const SizedBox(height: 12),
+                              GridView.count(
+                                crossAxisCount: 4,
+                                shrinkWrap: true,
+                                physics: const NeverScrollableScrollPhysics(),
+                                mainAxisSpacing: 12,
+                                crossAxisSpacing: 12,
+                                childAspectRatio: 1.35,
+                                children: [
+                                  for (final unit in const ['pc2000', 'pc1250', 'pc500', 'pc210', 'cat395', 'd375', 'd155', 'd85'])
+                                    Container(
+                                      padding: const EdgeInsets.all(10),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0x14FFFFFF),
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                      child: Image.asset('assets/units/$unit.png', fit: BoxFit.contain),
+                                    ),
+                                ],
+                              ),
+                            ],
                           ),
                         ],
                       ),
                     ),
-                    Positioned(
-                      right: -40,
-                      bottom: 48,
-                      child: LayoutBuilder(
-                        builder: (context, _) => Image.asset(
-                          'assets/units/pc2000.png',
-                          width: MediaQuery.sizeOf(context).width * 0.4,
-                        ),
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -292,10 +338,7 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
                 ),
                 Padding(
                   padding: const EdgeInsets.only(bottom: 16),
-                  child: Text(
-                    'Keluar otomatis 24 jam setelah masuk · $versionLabel',
-                    style: TextStyle(fontSize: 12, color: AppColors.muted),
-                  ),
+                  child: Text(versionLabel, style: TextStyle(fontSize: 12, color: AppColors.muted)),
                 ),
               ],
             ),
