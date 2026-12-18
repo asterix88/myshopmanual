@@ -33,6 +33,7 @@ import 'platform/runtime.dart';
 import 'usage.dart';
 
 part 'store/ai_index.dart';
+part 'store/apl_files.dart';
 part 'store/downloads.dart';
 part 'store/spec_packs.dart';
 part 'store/thumbs.dart';
@@ -725,6 +726,7 @@ class AppStore extends ChangeNotifier {
         unawaited(fetchAllAiIndexes());
         unawaited(fetchSpecPacks());
         unawaited(fetchThumbs());
+        unawaited(fetchApls());
       }
     } catch (e) {
       online = false;
@@ -924,6 +926,10 @@ class AppStore extends ChangeNotifier {
 
   bool _fetchingSpecs = false;
   bool _fetchingThumbs = false;
+  bool _fetchingApls = false;
+
+  /// Called after APL files were fetched (the home-screen widgets follow).
+  void Function()? onAplsChanged;
 
   /// Where the search index of a manual that is not downloaded is kept for
   /// Nyel AI; the version is in the name so an update fetches it afresh.

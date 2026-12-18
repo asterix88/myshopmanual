@@ -1,7 +1,7 @@
 // node --experimental-strip-types --test test/  (no Cloudflare needed)
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cleanSections, filterCatalog, sectionMap, sees, unitOfKey } from "../src/sections.ts";
+import { aplSectionOfKey, cleanSections, filterCatalog, sectionMap, sees, unitOfKey } from "../src/sections.ts";
 
 const catalog = {
   schema: 1,
@@ -45,4 +45,21 @@ test("import rows", () => {
   assert.deepEqual(cleanSections([" track", "WHEEL", "Track"]), ["TRACK", "WHEEL"]);
   assert.equal(cleanSections(undefined), null);
   assert.equal(cleanSections([]), null);
+});
+
+test("APL part lists follow their section", () => {
+  const withApl = {
+    ...catalog,
+    apl: [
+      { id: "e5138", section: "TRACK" },
+      { id: "w100", section: "WHEEL" },
+      { id: "old" }, // no section: TRACK
+    ],
+  };
+  assert.deepEqual(filterCatalog(withApl, ["WHEEL"]).apl.map((a) => a.id), ["w100"]);
+  assert.deepEqual(filterCatalog(withApl, ["TRACK"]).apl.map((a) => a.id), ["e5138", "old"]);
+  assert.equal(filterCatalog(withApl, null).apl.length, 3);
+  assert.equal(filterCatalog(catalog, ["TRACK"]).apl, undefined);
+  assert.equal(aplSectionOfKey("apl/WHEEL/HD785/w100.json"), "WHEEL");
+  assert.equal(aplSectionOfKey("units/PC210/sm.pdf"), null);
 });

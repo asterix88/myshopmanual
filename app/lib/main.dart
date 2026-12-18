@@ -4,12 +4,14 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' hide KeepAlive;
 import 'package:pdfrx/pdfrx.dart';
 
+import 'src/apl_widget.dart';
 import 'src/diagnostics.dart';
 import 'src/error_reports.dart';
 import 'src/keep_alive.dart';
 import 'src/platform/io.dart';
 import 'src/platform/runtime.dart';
 import 'src/quiz_reminders.dart';
+import 'src/screens/apl_screen.dart';
 import 'src/screens/desktop/desktop_shell.dart';
 import 'src/screens/intro_screen.dart';
 import 'src/screens/login_screen.dart';
@@ -81,8 +83,44 @@ Future<void> main() async {
       builder: (_) => UnitScreen(unitId: file.unitId, folder: file.folder, focus: file.key),
     ));
   }));
+  // APL home-screen widgets: kept up to date with the server's APL, and a
+  // tap opens the sheet straight away.
+  store.onAplsChanged = () => unawaited(AplWidgets.sync(store));
+  unawaited(AplWidgets.sync(store));
+  unawaited(AplWidgets.listen((tap) {
+    _aplTap = tap;
+    _openAplTap(store, 0);
+  }));
   // Check the server in the background; the app works offline meanwhile.
   unawaited(store.refresh());
+}
+
+AplWidgetTap? _aplTap;
+
+/// Opens the sheet a widget asks for once Home is up (after the opening
+/// animation or login), or the APL picker when it has none.
+void _openAplTap(AppStore store, int tries) {
+  final tap = _aplTap;
+  if (tap == null) return;
+  final navigator = _navigator.currentState;
+  if (navigator == null || !(_navigatorLook?.endsWith('home') ?? false)) {
+    if (tries < 600) Timer(const Duration(milliseconds: 200), () => _openAplTap(store, tries + 1));
+    return;
+  }
+  _aplTap = null;
+  navigator.popUntil((route) => route.isFirst);
+  final entry = AplWidgets.entryFor(store, tap.apl);
+  navigator.push(MaterialPageRoute(
+    builder: (_) => entry == null
+        ? AplListScreen(pickFor: tap.widget)
+        : AplDocScreen(
+            entry: entry,
+            read: store.readApl,
+            fromWidget: true,
+            startFind: tap.find,
+            startCell: tap.cell,
+          ),
+  ));
 }
 
 /// Shows the Nyel AI tab, over whatever page is open.

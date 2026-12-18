@@ -14,6 +14,7 @@ import '../widgets/excavator_loader.dart';
 import '../widgets/machine_icon.dart';
 import '../widgets/tool_icons.dart';
 import '../widgets/unit_icon.dart';
+import 'apl_screen.dart';
 import 'cetok_screen.dart';
 import 'convert_screen.dart';
 import 'daily_check_screen.dart';
@@ -848,7 +849,7 @@ class _FolderCard extends StatelessWidget {
 }
 
 /// Monitoring (Cetok Online, DIM, Daily Check), then Fitur lainnya
-/// (Konversi satuan), each a row of small cards.
+/// (Konversi satuan, APL), each a row of small cards.
 List<Widget> _toolSections() => const [
       _HomeLabel('Monitoring'),
       _TileRow(convert: false),
@@ -872,6 +873,13 @@ class _TileRow extends StatelessWidget {
           icon: const ToolIcon.gauge(),
           title: 'Konversi satuan',
           onTap: () => openConvert(context),
+        ),
+      if (convert)
+        _ToolTile(
+          key: const Key('tool-apl'),
+          icon: const ToolIcon.sheet(),
+          title: 'APL',
+          onTap: () => openApl(context),
         )
       else ...[
         _ToolTile(

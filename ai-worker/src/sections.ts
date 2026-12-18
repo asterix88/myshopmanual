@@ -11,7 +11,9 @@ export const DEFAULT_SECTION = "TRACK";
 export const SHARED_SECTION = "SEMUA";
 
 type CatalogUnit = { id: string; section?: string };
-export type Catalog = { units: CatalogUnit[]; [k: string]: unknown };
+/// An APL part list (tools/apl_build.py), kept per section like the units.
+type CatalogApl = { section?: string; [k: string]: unknown };
+export type Catalog = { units: CatalogUnit[]; apl?: CatalogApl[]; [k: string]: unknown };
 
 /// null = every section (admins).
 export type Allowed = string[] | null;
@@ -29,7 +31,17 @@ export function filterCatalog(catalog: Catalog, allowed: Allowed): Catalog {
   if (allowed === null) return catalog;
   const units = catalog.units.filter((u) => sees(allowed, unitSection(u)));
   const hidden = catalog.units.filter((u) => !sees(allowed, unitSection(u))).map((u) => u.id);
-  return { ...catalog, units, hidden_units: hidden };
+  const filtered: Catalog = { ...catalog, units, hidden_units: hidden };
+  if (Array.isArray(catalog.apl)) {
+    filtered.apl = catalog.apl.filter((a) => sees(allowed, (a.section || DEFAULT_SECTION).toUpperCase()));
+  }
+  return filtered;
+}
+
+/// "TRACK" for "apl/TRACK/PC210/x.json"; null for keys outside apl/.
+export function aplSectionOfKey(key: string): string | null {
+  const m = /^apl\/([^/]+)\//.exec(key);
+  return m ? m[1].toUpperCase() : null;
 }
 
 /// "PC210" for "units/PC210/sm.pdf"; null for keys outside units/.

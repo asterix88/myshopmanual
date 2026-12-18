@@ -46,6 +46,8 @@ def catalog_paths(catalog: dict) -> dict[str, str]:
                 paths[f["thumb"]["path"]] = f["thumb"]["sha256"]
         if "spec" in unit:
             paths[unit["spec"]["path"]] = unit["spec"]["sha256"]
+    for apl in catalog.get("apl", []):
+        paths[apl["json"]["path"]] = apl["json"]["sha256"]
     return paths
 
 
@@ -126,6 +128,7 @@ def main() -> int:
         print(f"upload  {key}  ({size / 1e6:.1f} MB)")
         if not args.dry_run:
             content_type = ("application/pdf" if key.endswith(".pdf") else "image/jpeg" if key.endswith(".jpg")
+                            else "application/json" if key.endswith(".json")
                             else "application/octet-stream")
             s3.upload_file(
                 str(args.dist / key), bucket, key,
