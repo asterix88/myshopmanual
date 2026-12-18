@@ -75,6 +75,7 @@ flutter:
   assets:
     - assets/images/logo.png
     - assets/images/cetok.png
+    - assets/images/unit-default.png
     - assets/units/
     - assets/avatars/
 

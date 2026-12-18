@@ -62,17 +62,17 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(UnitRow), findsNWidgets(5));
-    // A model with a picture shows it whatever its suffix (PC500 -> PC500LC-10 too).
+    // A model with a picture shows it whatever its suffix (PC500 -> PC500LC-10
+    // too); one without (PC300) shows the default machine.
     final pictures = tester.widgetList<Image>(find.descendant(of: find.byType(UnitRow), matching: find.byType(Image))).map((i) => (i.image as AssetImage).assetName);
     expect(pictures, [
       'assets/units/pc2000.png',
       'assets/units/pc1250.png',
       'assets/units/pc500.png',
+      'assets/images/unit-default.png',
       'assets/units/pc210.png',
     ]);
     expect(find.textContaining('belum ada file'), findsNothing);
-    // A model without a picture shows its code instead.
-    expect(find.text('PC300'), findsOneWidget);
     // Every unit is a card of the same height (docs/panduan-desain.md).
     final heights = {for (final e in find.byType(UnitRow).evaluate()) tester.getSize(find.byWidget(e.widget)).height};
     expect(heights, {96});

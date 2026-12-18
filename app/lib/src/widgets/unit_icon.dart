@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../theme.dart';
 
 /// A picture of the machine when the app has one for this model code,
-/// otherwise the code on an orange tile.
+/// otherwise a plain drawn machine.
 class UnitIcon extends StatelessWidget {
   const UnitIcon({super.key, required this.unitId, this.width = 82, this.height = 56});
 
@@ -17,11 +17,8 @@ class UnitIcon extends StatelessWidget {
   static String modelCode(String unitId) =>
       RegExp(r'^[A-Z]+[-_ ]?\d+').firstMatch(unitId.toUpperCase())?[0]?.replaceAll(RegExp(r'[-_ ]'), '') ?? '';
 
-  /// Shown on the tile when there is no picture.
-  static String shortCode(String unitId) {
-    final code = unitId.split(RegExp(r'[-_ ]')).first.toUpperCase();
-    return code.length > 7 ? code.substring(0, 7) : code;
-  }
+  /// Shown for units without a picture of their own.
+  static const defaultPicture = 'assets/images/unit-default.png';
 
   /// Model codes with a picture in `assets/units/<model>.png`.
   static const pictures = {
@@ -29,30 +26,36 @@ class UnitIcon extends StatelessWidget {
     'PC2000', 'PC1250', 'PC500', 'PC210', 'CAT395', 'D375', 'D155', 'D85',
     // Section Wheel
     'HD785', 'CAT777', 'GD825', 'GD705', 'AROCS48', 'AROCS40', 'SV700',
+    // Section Support
+    'XAHS38', 'SAMSON75',
   };
+
+  /// Unit names that do not start with their model code, by the start of
+  /// the name in capitals without spaces or signs: DIECI SAMSON 75.10.
+  static const _byName = {'DIECISAMSON75': 'SAMSON75'};
+
+  /// The picture of [unitId], or null when the app has none.
+  static String? pictureOf(String unitId) {
+    var model = modelCode(unitId);
+    if (!pictures.contains(model)) {
+      final name = unitId.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
+      model = _byName.entries.where((e) => name.startsWith(e.key)).firstOrNull?.value ?? '';
+    }
+    return pictures.contains(model) ? 'assets/units/${model.toLowerCase()}.png' : null;
+  }
 
   @override
   Widget build(BuildContext context) {
-    final model = modelCode(unitId);
-    if (pictures.contains(model)) {
-      return SizedBox(
-        width: width,
-        height: height,
-        child: Image.asset('assets/units/${model.toLowerCase()}.png', fit: BoxFit.contain),
-      );
+    final picture = pictureOf(unitId);
+    if (picture != null) {
+      return SizedBox(width: width, height: height, child: Image.asset(picture, fit: BoxFit.contain));
     }
-    return Container(
+    return SizedBox(
       width: width,
       height: height,
-      padding: const EdgeInsets.symmetric(horizontal: 8),
-      decoration: BoxDecoration(color: AppColors.orangeSoft, borderRadius: BorderRadius.circular(16)),
-      alignment: Alignment.center,
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        child: Text(
-          shortCode(unitId),
-          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.orangeText),
-        ),
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: width * .08, vertical: height * .1),
+        child: Image.asset(defaultPicture, fit: BoxFit.contain),
       ),
     );
   }

@@ -301,7 +301,7 @@ class ManualIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (UnitIcon.pictures.contains(UnitIcon.modelCode(unit))) {
+    if (UnitIcon.pictureOf(unit) != null) {
       return UnitIcon(unitId: unit, width: size * 1.3, height: size);
     }
     return SizedBox(

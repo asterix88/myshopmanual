@@ -1,10 +1,12 @@
-// Home and folders of Section Wheel with the unit pictures:
+// Home and folders of Sections Wheel and Support with the unit pictures:
 //   flutter test tool/wheel_units_shot_test.dart --update-goldens
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mymanual/main.dart';
+import 'package:mymanual/src/models.dart';
+import 'package:mymanual/src/screens/machine_screen.dart';
 import 'package:mymanual/src/store.dart';
 
 import '../test/store_test.dart' show fixtureCatalog, fixtureServer, testSession;
@@ -23,6 +25,9 @@ void main() {
       const units = {
         'HD 785-7': 'HD', 'CAT 777E': 'HD', 'AROCS 48X45K': 'DT', 'AROCS 40X42K': 'DT',
         'GD825A-2': 'GRADER', 'GD705-5': 'GRADER', 'SV 700TF': 'COMPACTOR',
+        // Section Support (folder names guessed for the preview)
+        'XAHS 38KD': 'COMPRESSOR', 'DIECI SAMSON 75.10': 'TELEHANDLER', '2528CH-6X4': 'TRUCK',
+        '2528RMC-6X4': 'TRUCK', 'B6+': 'LIGHT TOWER',
       };
       catalog['units'] = [
         for (final e in units.entries)
@@ -44,14 +49,15 @@ void main() {
     await tester.pumpWidget(MyManualApp(store: store));
     await settle();
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('screenshots/wheel_home_$themeMode.png'));
-    for (final folder in ['HD', 'DT', 'Grader', 'Compactor']) {
-      final f = find.text(folder);
-      if (f.evaluate().isEmpty) {
-        debugPrint('no folder $folder');
-        continue;
-      }
-      await tester.ensureVisible(f.first);
-      await tester.tap(f.first);
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -500));
+    await settle();
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('screenshots/wheel_home2_$themeMode.png'));
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, 500));
+    await settle();
+    for (final folder in ['HD', 'DT', 'Grader', 'Compactor', 'Compressor', 'Telehandler', 'Truck', 'Light Tower']) {
+      tester.state<NavigatorState>(find.byType(Navigator).first).push(
+        MaterialPageRoute<void>(builder: (_) => MachineScreen(machine: Machine(folder.toUpperCase()))),
+      );
       await settle();
       await expectLater(find.byType(MaterialApp), matchesGoldenFile('screenshots/wheel_${folder.toLowerCase()}_$themeMode.png'));
       await tester.pageBack();

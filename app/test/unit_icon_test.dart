@@ -14,6 +14,14 @@ void main() {
     expect(UnitIcon.modelCode('CAT 777E'), 'CAT777');
   });
 
+  test('Support unit names pick their picture or the default', () {
+    expect(UnitIcon.pictureOf('XAHS 38KD'), 'assets/units/xahs38.png');
+    expect(UnitIcon.pictureOf('DIECI SAMSON 75.10'), 'assets/units/samson75.png');
+    expect(UnitIcon.pictureOf('2528CH-6X4'), isNull);
+    expect(UnitIcon.pictureOf('B6+'), isNull);
+    expect(File(UnitIcon.defaultPicture).existsSync(), isTrue);
+  });
+
   test('every listed picture exists', () {
     for (final model in UnitIcon.pictures) {
       expect(File('assets/units/${model.toLowerCase()}.png').existsSync(), isTrue, reason: model);
