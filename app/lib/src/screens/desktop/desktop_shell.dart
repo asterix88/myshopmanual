@@ -1,14 +1,18 @@
 import 'package:flutter/material.dart';
 
+import '../../store.dart';
 import '../../theme.dart';
 import '../../widgets/app_icons.dart';
 import '../../widgets/tool_icons.dart';
+import '../apl_screen.dart';
 import '../cetok_screen.dart';
 import '../chat_screen.dart';
 import '../convert_screen.dart';
 import '../daily_check_screen.dart';
 import '../home_screen.dart';
 import '../inspection_screen.dart';
+import '../quiz_hub/leaderboard_screen.dart';
+import '../quiz_hub_screen.dart';
 import '../search_screen.dart';
 import '../service_screen.dart';
 import '../shell.dart';
@@ -42,6 +46,12 @@ class DesktopShell extends StatefulWidget {
 class _DesktopShellState extends State<DesktopShell> {
   DesktopTab _tab = DesktopTab.home;
   int _aiAsks = 0;
+
+  /// The side menu starts hidden; the ☰ button shows and hides it.
+  bool _menuOpen = false;
+
+  /// Open groups of Fitur lainnya.
+  final Set<_Group> _openGroups = {_Group.monitoring};
   final _navigators = {for (final t in DesktopTab.values) t: GlobalKey<NavigatorState>()};
 
   void _select(DesktopTab tab) {
@@ -81,7 +91,19 @@ class _DesktopShellState extends State<DesktopShell> {
       child: Scaffold(
         body: Row(
           children: [
-            _SideMenu(current: _tab, onSelect: _select, onTool: _openTool),
+            if (_menuOpen)
+              _SideMenu(
+                current: _tab,
+                onSelect: _select,
+                onTool: _openTool,
+                openGroups: _openGroups,
+                onGroup: (group) => setState(() {
+                  if (!_openGroups.remove(group)) _openGroups.add(group);
+                }),
+                onClose: () => setState(() => _menuOpen = false),
+              )
+            else
+              _MenuRail(onOpen: () => setState(() => _menuOpen = true)),
             Expanded(
               child: IndexedStack(
                 index: _tab.index,
@@ -137,11 +159,84 @@ class _Column extends StatelessWidget {
 }
 
 class _SideMenu extends StatelessWidget {
-  const _SideMenu({required this.current, required this.onSelect, required this.onTool});
+  const _SideMenu({
+    required this.current,
+    required this.onSelect,
+    required this.onTool,
+    required this.openGroups,
+    required this.onGroup,
+    required this.onClose,
+  });
 
   final DesktopTab current;
   final ValueChanged<DesktopTab> onSelect;
   final void Function(Future<void> Function(BuildContext)) onTool;
+  final Set<_Group> openGroups;
+  final ValueChanged<_Group> onGroup;
+  final VoidCallback onClose;
+
+  Future<void> _push(BuildContext context, Widget page) =>
+      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
+
+  /// The pages of each Fitur lainnya group.
+  List<_MenuItem> _items(_Group group, AppStore store) => switch (group) {
+    _Group.quiz => [
+      _MenuItem(
+        key: const Key('side-quiz'),
+        glyph: AppGlyph.flame,
+        label: 'Quiz harian',
+        sub: true,
+        onTap: () => onTool((c) => _push(c, const QuizHubScreen())),
+      ),
+      _MenuItem(
+        key: const Key('side-leaderboard'),
+        glyph: AppGlyph.trophy,
+        label: 'Leaderboard',
+        sub: true,
+        onTap: () => onTool((c) => _push(c, const LeaderboardScreen())),
+      ),
+    ],
+    _Group.tools => [
+      _MenuItem(
+        key: const Key('side-convert'),
+        tool: const ToolIcon.gauge(size: 26),
+        label: 'Konversi satuan',
+        sub: true,
+        onTap: () => onTool(openConvert),
+      ),
+    ],
+    _Group.monitoring => [
+      _MenuItem(
+        key: const Key('side-cetok'),
+        tool: const ToolIcon.box(size: 26),
+        label: 'Cetok Online',
+        sub: true,
+        onTap: () => onTool(openCetok),
+      ),
+      if (store.seesInspection)
+        _MenuItem(
+          key: const Key('side-inspection'),
+          tool: const ToolIcon.clipboard(size: 26),
+          label: 'DIM',
+          sub: true,
+          onTap: () => onTool(openInspection),
+        ),
+      _MenuItem(
+        key: const Key('side-daily-check'),
+        tool: const ToolIcon.checklist(size: 26),
+        label: 'Daily Check',
+        sub: true,
+        onTap: () => onTool(openDailyCheck),
+      ),
+      _MenuItem(
+        key: const Key('side-apl'),
+        tool: const ToolIcon.sheet(size: 26),
+        label: 'APL',
+        sub: true,
+        onTap: () => onTool(openApl),
+      ),
+    ],
+  };
 
   static const _tabs = [
     (DesktopTab.home, AppGlyph.home, 'Home'),
@@ -163,9 +258,11 @@ class _SideMenu extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(8, 4, 8, 20),
+            padding: const EdgeInsets.fromLTRB(0, 0, 8, 16),
             child: Row(
               children: [
+                _MenuButton(key: const Key('side-close'), color: Colors.white, onTap: onClose),
+                const SizedBox(width: 6),
                 Container(
                   width: 34,
                   height: 34,
@@ -209,27 +306,27 @@ class _SideMenu extends StatelessWidget {
                     ),
                   ),
                 ),
-                _MenuItem(
-                  tool: const ToolIcon.box(size: 30),
-                  label: 'Cetok Online',
-                  onTap: () => onTool(openCetok),
-                ),
-                if (store.seesInspection)
-                  _MenuItem(
-                    tool: const ToolIcon.clipboard(size: 30),
-                    label: 'DIM',
-                    onTap: () => onTool(openInspection),
+                for (final group in _Group.values) ...[
+                  _GroupHeader(
+                    key: Key('side-group-${group.name}'),
+                    group: group,
+                    open: openGroups.contains(group),
+                    onTap: () => onGroup(group),
                   ),
-                _MenuItem(
-                  tool: const ToolIcon.checklist(size: 30),
-                  label: 'Daily Check',
-                  onTap: () => onTool(openDailyCheck),
-                ),
-                _MenuItem(
-                  tool: const ToolIcon.gauge(size: 30),
-                  label: 'Konversi satuan',
-                  onTap: () => onTool(openConvert),
-                ),
+                  if (openGroups.contains(group))
+                    Padding(
+                      padding: const EdgeInsets.only(left: 22),
+                      child: DecoratedBox(
+                        decoration: const BoxDecoration(
+                          border: Border(left: BorderSide(color: Color(0x24FFFFFF))),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.only(left: 6),
+                          child: Column(children: _items(group, store)),
+                        ),
+                      ),
+                    ),
+                ],
               ],
             ),
           ),
@@ -287,8 +384,18 @@ class _SideMenu extends StatelessWidget {
 }
 
 class _MenuItem extends StatelessWidget {
-  const _MenuItem({super.key, this.glyph, this.tool, required this.label, this.selected = false, required this.onTap});
+  const _MenuItem({
+    super.key,
+    this.glyph,
+    this.tool,
+    required this.label,
+    this.selected = false,
+    this.sub = false,
+    required this.onTap,
+  });
 
+  /// An item inside a Fitur lainnya group: smaller icon and text.
+  final bool sub;
   final AppGlyph? glyph;
   final Widget? tool;
   final String label;
@@ -311,9 +418,9 @@ class _MenuItem extends StatelessWidget {
             child: Row(
               children: [
                 SizedBox.square(
-                  dimension: 30,
+                  dimension: sub ? 26 : 30,
                   child: glyph != null
-                      ? Center(child: AppIcon(glyph!, size: 22, color: selected ? Colors.white : AppColors.headerMuted, accent: AppColors.orange))
+                      ? Center(child: AppIcon(glyph!, size: sub ? 20 : 22, color: selected ? Colors.white : AppColors.headerMuted, accent: AppColors.orange))
                       : tool,
                 ),
                 const SizedBox(width: 12),
@@ -321,7 +428,7 @@ class _MenuItem extends StatelessWidget {
                   child: Text(
                     label,
                     style: TextStyle(
-                      fontSize: 13,
+                      fontSize: sub ? 12.5 : 13,
                       fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
                       color: selected ? Colors.white : AppColors.headerMuted,
                     ),
@@ -337,6 +444,102 @@ class _MenuItem extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// The groups of Fitur lainnya in the side menu.
+enum _Group {
+  quiz('Quiz', AppGlyph.flame),
+  tools('Tools', AppGlyph.gauge),
+  monitoring('Monitoring', AppGlyph.monitoring);
+
+  const _Group(this.label, this.glyph);
+
+  final String label;
+  final AppGlyph glyph;
+}
+
+/// A Fitur lainnya group: tap to show or hide its pages.
+class _GroupHeader extends StatelessWidget {
+  const _GroupHeader({super.key, required this.group, required this.open, required this.onTap});
+
+  final _Group group;
+  final bool open;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = open ? Colors.white : AppColors.headerMuted;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 2),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        hoverColor: const Color(0x14FFFFFF),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          child: Row(
+            children: [
+              SizedBox.square(
+                dimension: 30,
+                child: Center(child: AppIcon(group.glyph, size: 22, color: color, accent: AppColors.orange)),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  group.label,
+                  style: TextStyle(fontSize: 13, fontWeight: open ? FontWeight.w600 : FontWeight.w400, color: color),
+                ),
+              ),
+              AppIcon(open ? AppGlyph.chevronDown : AppGlyph.chevronRight, size: 18, color: const Color(0xFF8FA2BF)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The ☰ button that shows or hides the side menu.
+class _MenuButton extends StatelessWidget {
+  const _MenuButton({super.key, required this.color, required this.onTap});
+
+  final Color color;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      tooltip: 'Menu',
+      onPressed: onTap,
+      icon: AppIcon(AppGlyph.menu, size: 24, color: color),
+    );
+  }
+}
+
+/// The hidden side menu: a narrow white strip with the ☰ button and the logo.
+class _MenuRail extends StatelessWidget {
+  const _MenuRail({required this.onOpen});
+
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 64,
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        border: Border(right: BorderSide(color: AppColors.line)),
+      ),
+      padding: const EdgeInsets.only(top: 10),
+      child: Column(
+        children: [
+          _MenuButton(key: const Key('side-open'), color: AppColors.header, onTap: onOpen),
+          const SizedBox(height: 10),
+          SizedBox.square(dimension: 30, child: Image.asset('assets/images/logo.png')),
+        ],
       ),
     );
   }
