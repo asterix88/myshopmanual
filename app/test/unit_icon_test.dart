@@ -22,6 +22,17 @@ void main() {
     expect(File(UnitIcon.defaultPicture).existsSync(), isTrue);
   });
 
+  test('units without a picture get the default of their kind', () {
+    expect(UnitIcon.defaultPictureFor('CRANE TRUCK', '2528CH-6X4'), 'assets/images/unit-default/crane.png');
+    expect(UnitIcon.defaultPictureFor('LUBE TRUCK', '2528RMC-6X4'), 'assets/images/unit-default/lube.png');
+    expect(UnitIcon.defaultPictureFor('TOWER LAMP', 'B6+'), 'assets/images/unit-default/tower.png');
+    expect(UnitIcon.defaultPictureFor('WELDING MACHINE', 'SAI 400'), 'assets/images/unit-default/welding.png');
+    expect(UnitIcon.defaultPictureFor('LAINNYA', 'XYZ 10'), UnitIcon.defaultPicture);
+    for (final kind in ['umum', 'crane', 'lube', 'tower', 'welding']) {
+      expect(File('assets/images/unit-default/$kind.png').existsSync(), isTrue, reason: kind);
+    }
+  });
+
   test('every listed picture exists', () {
     for (final model in UnitIcon.pictures) {
       expect(File('assets/units/${model.toLowerCase()}.png').existsSync(), isTrue, reason: model);

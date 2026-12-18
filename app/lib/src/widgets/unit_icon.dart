@@ -1,14 +1,19 @@
 import 'package:flutter/material.dart';
 
+import '../screens/shell.dart';
 import '../theme.dart';
 
 /// A picture of the machine when the app has one for this model code,
 /// otherwise a plain drawn machine.
 class UnitIcon extends StatelessWidget {
-  const UnitIcon({super.key, required this.unitId, this.width = 82, this.height = 56});
+  const UnitIcon({super.key, required this.unitId, this.kelompok, this.width = 82, this.height = 56});
 
   /// The unit folder name, like PC500LC-10.
   final String unitId;
+
+  /// The unit's Home folder (CRANE TRUCK, LUBE TRUCK...), which picks the
+  /// default picture; looked up in the catalog when not given.
+  final String? kelompok;
   final double width;
   final double height;
 
@@ -17,8 +22,25 @@ class UnitIcon extends StatelessWidget {
   static String modelCode(String unitId) =>
       RegExp(r'^[A-Z]+[-_ ]?\d+').firstMatch(unitId.toUpperCase())?[0]?.replaceAll(RegExp(r'[-_ ]'), '') ?? '';
 
-  /// Shown for units without a picture of their own.
-  static const defaultPicture = 'assets/images/unit-default.png';
+  /// Shown for units without a picture of their own and of no kind below.
+  static const defaultPicture = 'assets/images/unit-default/umum.png';
+
+  /// Default pictures by kind, matched on the folder and unit name.
+  static final _defaults = {
+    RegExp(r'CRANE'): 'crane',
+    RegExp(r'LUBE|\bLUB\b|PELUMAS'): 'lube',
+    RegExp(r'TOWER|LAMP|LIGHT|LAMPU'): 'tower',
+    RegExp(r'WELD|\bLAS\b'): 'welding',
+  };
+
+  /// The default picture for a unit in folder [kelompok] named [unitId].
+  static String defaultPictureFor(String kelompok, [String unitId = '']) {
+    final text = '$kelompok $unitId'.toUpperCase();
+    for (final e in _defaults.entries) {
+      if (e.key.hasMatch(text)) return 'assets/images/unit-default/${e.value}.png';
+    }
+    return defaultPicture;
+  }
 
   /// Model codes with a picture in `assets/units/<model>.png`.
   static const pictures = {
@@ -44,6 +66,11 @@ class UnitIcon extends StatelessWidget {
     return pictures.contains(model) ? 'assets/units/${model.toLowerCase()}.png' : null;
   }
 
+  String _kelompokOf(BuildContext context) {
+    final store = context.getInheritedWidgetOfExactType<StoreScope>()?.notifier;
+    return store?.catalog.units.where((u) => u.id == unitId).firstOrNull?.kelompok ?? '';
+  }
+
   @override
   Widget build(BuildContext context) {
     final picture = pictureOf(unitId);
@@ -55,7 +82,7 @@ class UnitIcon extends StatelessWidget {
       height: height,
       child: Padding(
         padding: EdgeInsets.symmetric(horizontal: width * .08, vertical: height * .1),
-        child: Image.asset(defaultPicture, fit: BoxFit.contain),
+        child: Image.asset(defaultPictureFor(kelompok ?? _kelompokOf(context), unitId), fit: BoxFit.contain),
       ),
     );
   }

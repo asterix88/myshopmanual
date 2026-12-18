@@ -26,8 +26,8 @@ void main() {
         'HD 785-7': 'HD', 'CAT 777E': 'HD', 'AROCS 48X45K': 'DT', 'AROCS 40X42K': 'DT',
         'GD825A-2': 'GRADER', 'GD705-5': 'GRADER', 'SV 700TF': 'COMPACTOR',
         // Section Support (folder names guessed for the preview)
-        'XAHS 38KD': 'COMPRESSOR', 'DIECI SAMSON 75.10': 'TELEHANDLER', '2528CH-6X4': 'TRUCK',
-        '2528RMC-6X4': 'TRUCK', 'B6+': 'LIGHT TOWER',
+        'XAHS 38KD': 'COMPRESSOR', 'DIECI SAMSON 75.10': 'TELEHANDLER', '2528CH-6X4': 'CRANE TRUCK',
+        '2528RMC-6X4': 'LUBE TRUCK', 'B6+': 'TOWER LAMP', 'SAI 400': 'WELDING MACHINE', 'PS 100': 'GENSET',
       };
       catalog['units'] = [
         for (final e in units.entries)
@@ -54,7 +54,7 @@ void main() {
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('screenshots/wheel_home2_$themeMode.png'));
     await tester.drag(find.byType(Scrollable).first, const Offset(0, 500));
     await settle();
-    for (final folder in ['HD', 'DT', 'Grader', 'Compactor', 'Compressor', 'Telehandler', 'Truck', 'Light Tower']) {
+    for (final folder in ['HD', 'DT', 'Grader', 'Compactor', 'Compressor', 'Telehandler', 'Crane Truck', 'Lube Truck', 'Tower Lamp', 'Welding Machine', 'Genset']) {
       tester.state<NavigatorState>(find.byType(Navigator).first).push(
         MaterialPageRoute<void>(builder: (_) => MachineScreen(machine: Machine(folder.toUpperCase()))),
       );

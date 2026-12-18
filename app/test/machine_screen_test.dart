@@ -69,7 +69,7 @@ void main() {
       'assets/units/pc2000.png',
       'assets/units/pc1250.png',
       'assets/units/pc500.png',
-      'assets/images/unit-default.png',
+      'assets/images/unit-default/umum.png',
       'assets/units/pc210.png',
     ]);
     expect(find.textContaining('belum ada file'), findsNothing);
