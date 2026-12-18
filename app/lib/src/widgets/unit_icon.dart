@@ -24,7 +24,12 @@ class UnitIcon extends StatelessWidget {
   }
 
   /// Model codes with a picture in `assets/units/<model>.png`.
-  static const pictures = {'PC2000', 'PC1250', 'PC500', 'PC210', 'CAT395', 'D375', 'D155', 'D85'};
+  static const pictures = {
+    // Section Track
+    'PC2000', 'PC1250', 'PC500', 'PC210', 'CAT395', 'D375', 'D155', 'D85',
+    // Section Wheel
+    'HD785', 'CAT777', 'GD825', 'GD705', 'AROCS48', 'AROCS40', 'SV700',
+  };
 
   @override
   Widget build(BuildContext context) {

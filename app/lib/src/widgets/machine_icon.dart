@@ -2,16 +2,22 @@ import 'package:flutter/material.dart';
 
 import '../models.dart';
 
-/// The folder picture for a machine kind: the PC2000 for excavators and the
-/// D375 for bulldozers (the unit pictures in assets/units), a plain folder
-/// for anything else (HD, DT, Grader until they have pictures).
+/// The folder picture for a machine kind, one of the unit pictures in
+/// assets/units; a plain folder for a kind without one.
 class MachineIcon extends StatelessWidget {
   const MachineIcon(this.machine, {super.key, this.width = 96});
 
   final Machine machine;
   final double width;
 
-  static const _pictures = {'EXCAVATOR': 'assets/units/pc2000.png', 'BULLDOZER': 'assets/units/d375.png'};
+  static const _pictures = {
+    'EXCAVATOR': 'assets/units/pc2000.png',
+    'BULLDOZER': 'assets/units/d375.png',
+    'HD': 'assets/units/hd785.png',
+    'DT': 'assets/units/arocs48.png',
+    'GRADER': 'assets/units/gd825.png',
+    'COMPACTOR': 'assets/units/sv700.png',
+  };
 
   @override
   Widget build(BuildContext context) {
