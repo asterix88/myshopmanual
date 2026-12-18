@@ -41,9 +41,12 @@ part 'quiz_admin/write_screen.dart';
 /// them (Anas's decision in the Quiz PRD), plus questions pulled by reports
 /// or by too many wrong answers.
 class QuizAdminScreen extends StatefulWidget {
-  const QuizAdminScreen({super.key, this.client});
+  const QuizAdminScreen({super.key, this.client, this.tab = 'draf'});
 
   final http.Client? client;
+
+  /// The tab it opens on: draf, perlu_cek, ditarik, terbit or laporan.
+  final String tab;
 
   @override
   State<QuizAdminScreen> createState() => _QuizAdminScreenState();
@@ -71,6 +74,7 @@ class _QuizAdminScreenState extends State<QuizAdminScreen> {
   Widget build(BuildContext context) {
     return DefaultTabController(
       length: _tabs.length,
+      initialIndex: _tabs.indexWhere((t) => t.$1 == widget.tab).clamp(0, _tabs.length - 1),
       child: Scaffold(
         backgroundColor: AppColors.background,
         appBar: QuizBar(
@@ -123,3 +127,10 @@ Future<void> sendQuizPicture(
   }
 }
 
+/// The snackbar button after a question is made from a manual page: opens
+/// Kelola soal quiz on [tab] over the page (pushed on [navigator], the
+/// viewer's), so back returns to the page.
+SnackBarAction quizAdminAction(NavigatorState navigator, String tab, {http.Client? client}) => SnackBarAction(
+      label: tab == 'terbit' ? 'Lihat soal' : 'Lihat draf',
+      onPressed: () => navigator.push(MaterialPageRoute<void>(builder: (_) => QuizAdminScreen(client: client, tab: tab))),
+    );
