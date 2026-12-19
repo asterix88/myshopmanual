@@ -193,6 +193,8 @@ enum AppGlyph {
   ]),
   send([_P('M4.5 12L20 4.5 16 20l-4-6.5z'), _P('M12 13.5l8-9')]),
   chevronDown([_P('M7 10l5 5 5-5')]),
+  /// Bars of a chart: Statistik pages.
+  stats([_P('M4 20V10M10 20V4M16 20v-7'), _P('M21 20H3', accent: true)]),
   chevronRight([_P('M10 7l5 5-5 5')]),
   /// Web desktop: show or hide the side menu.
   menu([_P('M4 7h16M4 12h16M4 17h16')]),

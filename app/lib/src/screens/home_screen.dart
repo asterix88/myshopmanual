@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../auth.dart';
 import '../models.dart';
 import '../store.dart';
 import '../theme.dart';
@@ -18,17 +17,11 @@ import 'apl_screen.dart';
 import 'cetok_screen.dart';
 import 'convert_screen.dart';
 import 'daily_check_screen.dart';
-import 'employees_screen.dart';
-import 'error_reports_screen.dart';
+import 'home_menu.dart';
 import 'inspection_screen.dart';
 import 'machine_screen.dart';
-import 'profile_screen.dart';
-import 'quiz_admin_screen.dart';
 import 'quiz_hub_screen.dart';
-import 'report_screen.dart';
 import 'shell.dart';
-import 'stats/quiz_stats_screen.dart';
-import 'stats_screen.dart';
 import 'updates_screen.dart';
 import 'viewer_screen.dart';
 
@@ -74,20 +67,20 @@ class HomeScreen extends StatelessWidget {
                       child: const AppIcon(AppGlyph.bell, color: Colors.white, size: 26),
                     ),
                   ),
-                  if (store.session case final session?)
+                  if (store.session != null)
                     Tooltip(
                       message: 'Profil',
                       child: InkResponse(
                         key: const Key('home-profile'),
                         radius: 22,
-                        onTap: () => _openProfile(context, store, session),
+                        onTap: () => openProfile(context),
                         child: const Padding(
                           padding: EdgeInsets.symmetric(horizontal: 4),
                           child: AppIcon(AppGlyph.person, color: Colors.white, size: 26),
                         ),
                       ),
                     ),
-                  _menu(context, store),
+                  const HomeMenu(),
                 ],
               ),
             ),
@@ -127,178 +120,7 @@ class HomeScreen extends StatelessWidget {
       ),
     );
   }
-
-  Widget _menu(BuildContext context, AppStore store, {Color iconColor = Colors.white}) {
-    return PopupMenuButton<String>(
-      tooltip: 'Lainnya',
-      style: const ButtonStyle(visualDensity: VisualDensity.compact),
-      icon: Icon(Icons.more_vert, color: iconColor),
-      onSelected: (value) => switch (value) {
-        'report' => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ReportScreen())),
-        'employees' => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const EmployeesScreen())),
-        'stats' => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const StatsScreen())),
-        'errors' => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ErrorReportsScreen())),
-        'theme' => _chooseTheme(context, store),
-        'quiz' => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const QuizAdminScreen())),
-        'quiz_stats' => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const QuizStatsScreen())),
-        'cetok' => showDialog<void>(context: context, builder: (_) => const _CetokDataDialog()),
-        'profile' => _openProfile(context, store, store.session!),
-        _ => _editServer(context, store),
-      },
-      itemBuilder: (_) => [
-        if (store.session case final session?)
-          PopupMenuItem(
-            value: 'profile',
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  session.name,
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.ink),
-                ),
-                Text(
-                  [
-                    'NRP ${session.nrp}',
-                    if (session.admin) 'Admin' else if (session.quizAdmin) 'Admin kuis',
-                  ].join(' · '),
-                  style: TextStyle(fontSize: 12, color: AppColors.muted),
-                ),
-                if (session.sections.isNotEmpty)
-                  Text(
-                    [
-                      'Section ${session.sections.map(titleCase).join(', ')}',
-                      if (session.department.isNotEmpty) titleCase(session.department),
-                    ].join(' · '),
-                    style: TextStyle(fontSize: 12, color: AppColors.muted),
-                  ),
-              ],
-            ),
-          ),
-        if (store.session?.admin ?? false)
-          const PopupMenuItem(value: 'employees', child: Text('Kelola karyawan')),
-        if (store.session?.admin ?? false)
-          const PopupMenuItem(value: 'stats', child: Text('Statistik pemakaian')),
-        if (store.session?.admin ?? false)
-          const PopupMenuItem(value: 'errors', child: Text('Laporan error')),
-        if (store.session?.managesQuiz ?? false)
-          const PopupMenuItem(value: 'quiz', child: Text('Kelola soal quiz')),
-        // Admins find the quiz numbers in Statistik pemakaian, tab Quiz.
-        if (store.session case Session(quizAdmin: true, admin: false))
-          const PopupMenuItem(value: 'quiz_stats', child: Text('Statistik quiz')),
-        // Penilaian Nyel AI is in Statistik pemakaian, tab Nyel AI (Anas, 3 Nov 2026).
-        if (store.session?.admin ?? false)
-          const PopupMenuItem(value: 'cetok', child: Text('Data Cetok Online')),
-        const PopupMenuItem(value: 'theme', child: Text('Tampilan (terang / gelap)')),
-        const PopupMenuItem(value: 'report', child: Text('Laporan masalah')),
-        if (store.session?.admin ?? false)
-          const PopupMenuItem(value: 'server', child: Text('Alamat server')),
-      ],
-    );
-  }
-
-  Future<void> _chooseTheme(BuildContext context, AppStore store) async {
-    final mode = await showDialog<String>(
-      context: context,
-      builder: (context) => SimpleDialog(
-        title: const Text('Tampilan'),
-        children: [
-          for (final (value, label) in const [
-            ('system', 'Ikuti pengaturan HP'),
-            ('light', 'Terang'),
-            ('dark', 'Gelap'),
-          ])
-            ListTile(
-              leading: Icon(
-                store.themeMode == value ? Icons.radio_button_checked : Icons.radio_button_unchecked,
-                color: AppColors.navy,
-              ),
-              title: Text(label, style: _optionStyle),
-              onTap: () => Navigator.pop(context, value),
-            ),
-        ],
-      ),
-    );
-    if (mode != null) store.setThemeMode(mode);
-  }
-
-  Future<void> _openProfile(BuildContext context, AppStore store, Session session) {
-    return Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (profile) => ProfileScreen(
-          session: session,
-          onLogout: () => _logout(profile, store, leave: true),
-        ),
-      ),
-    );
-  }
-
-  Future<void> _logout(BuildContext context, AppStore store, {bool leave = false}) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Keluar dari akun?'),
-        content: const Text('Manual yang sudah diunduh tetap tersimpan'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Batal')),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Keluar'),
-          ),
-        ],
-      ),
-    );
-    if (!(ok ?? false)) return;
-    if (leave && context.mounted) Navigator.of(context).popUntil((route) => route.isFirst);
-    await store.signOut();
-  }
-
-  Future<void> _editServer(BuildContext context, AppStore store) async {
-    final controller = TextEditingController(text: store.serverUrl);
-    final url = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Alamat server'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          keyboardType: TextInputType.url,
-          decoration: const InputDecoration(hintText: 'https://pub-xxxx.r2.dev'),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Batal')),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, controller.text),
-            child: const Text('Simpan'),
-          ),
-        ],
-      ),
-    );
-    if (url != null) await store.setServerUrl(url);
-  }
 }
-
-/// Home's ⋮ menu (profile, admin pages, Tampilan, Laporan masalah), for the
-/// web page on a wide screen, whose top bar is white.
-class HomeMenuButton extends StatelessWidget {
-  const HomeMenuButton({super.key});
-
-  @override
-  Widget build(BuildContext context) =>
-      const HomeScreen(onOpenSearch: _none)._menu(context, StoreScope.of(context), iconColor: AppColors.ink);
-}
-
-/// Opens the profile page (with Keluar), as Home's person icon does.
-Future<void> openProfile(BuildContext context) {
-  final store = StoreScope.read(context);
-  return const HomeScreen(onOpenSearch: _none)._openProfile(context, store, store.session!);
-}
-
-/// Asks, then logs out.
-Future<void> confirmLogout(BuildContext context) =>
-    const HomeScreen(onOpenSearch: _none)._logout(context, StoreScope.read(context));
-
-void _none() {}
 
 class _OfflineBanner extends StatelessWidget {
   const _OfflineBanner({required this.store});
@@ -946,92 +768,3 @@ class _ToolTile extends StatelessWidget {
     );
   }
 }
-
-/// Choices in the dialogs, written like the ⋮ menu's items (Material's
-/// default list text is larger and spaced out).
-const _optionStyle = TextStyle(fontFamily: 'Poppins', fontSize: 15, letterSpacing: 0.1);
-const _optionNote = TextStyle(fontFamily: 'Poppins', fontSize: 13, letterSpacing: 0, height: 1.35);
-
-/// Admins only: whether Cetok Online shows every location or hides some,
-/// for every phone at once (kept on the MyManual server, no app update).
-class _CetokDataDialog extends StatefulWidget {
-  const _CetokDataDialog();
-
-  @override
-  State<_CetokDataDialog> createState() => _CetokDataDialogState();
-}
-
-class _CetokDataDialogState extends State<_CetokDataDialog> {
-  late bool _all = StoreScope.read(context).cetok.showAll;
-  bool _busy = false;
-  String? _error;
-
-  Future<void> _save() async {
-    final store = StoreScope.read(context);
-    final session = store.session;
-    if (session == null) return;
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
-      await store.auth.setAppConfig(session, cetokAll: _all);
-    } on AuthException catch (e) {
-      if (e.code == 'refresh' && await store.renewSession() != null) return _save();
-      if (mounted) {
-        setState(() {
-          _busy = false;
-          _error = e.message;
-        });
-      }
-      return;
-    }
-    store.cetok.showAll = _all;
-    unawaited(store.cetok.refresh());
-    if (mounted) Navigator.pop(context);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('Data Cetok Online'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          RadioGroup<bool>(
-            groupValue: _all,
-            onChanged: (v) => setState(() => _all = v ?? _all),
-            child: const Column(
-              children: [
-                RadioListTile(
-                  value: false,
-                  contentPadding: EdgeInsets.zero,
-                  title: Text('Sebagian', style: _optionStyle),
-                  subtitle: Text('LOGISTIK, FABRIKASI, LAYDOWN, TRACKINDO (seperti cetok-online)', style: _optionNote),
-                ),
-                RadioListTile(
-                  value: true,
-                  contentPadding: EdgeInsets.zero,
-                  title: Text('Semua lokasi', style: _optionStyle),
-                  subtitle: Text('Tanpa filter (seperti stock-spareparts)', style: _optionNote),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text('Berlaku untuk semua device', style: TextStyle(fontSize: 12, color: AppColors.muted)),
-          if (_error != null) ...[
-            const SizedBox(height: 8),
-            Text(_error!, style: TextStyle(fontSize: 13, color: AppColors.danger)),
-          ],
-        ],
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Batal')),
-        FilledButton(onPressed: _busy ? null : _save, child: const Text('Simpan')),
-      ],
-    );
-  }
-}
-
