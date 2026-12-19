@@ -129,12 +129,16 @@ class _QuizWriteScreenState extends State<QuizWriteScreen> {
       QuizApi.changed.value++;
       if (!mounted) return;
       final messenger = ScaffoldMessenger.of(context);
-      Navigator.of(context).pop();
+      final navigator = Navigator.of(context);
+      navigator.pop();
       messenger.showSnackBar(AppSnackBar(
         content: Text([
           publish ? 'Soal diterbitkan' : 'Soal disimpan ke Draf',
           if (pictureFailed) 'gambar gagal terkirim, tambahkan dari Kelola soal quiz',
         ].join(', ')),
+        // Kelola soal opens over the viewer, so back returns to this page.
+        action: quizAdminAction(navigator, publish ? 'terbit' : 'draf', client: widget.client),
+        duration: const Duration(seconds: 6),
       ));
     } catch (e) {
       if (!mounted) return;

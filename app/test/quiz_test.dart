@@ -1100,8 +1100,25 @@ void main() {
     final store = await openStore(tester, client, admin: true);
     await tester.pumpWidget(StoreScope(
       store: store,
-      child: MaterialApp(home: Scaffold(body: QuizGenerateSheet(file: file, page: 12, client: client))),
+      // The viewer's page under the sheet, as in the app.
+      child: MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: TextButton(
+                onPressed: () => showModalBottomSheet<void>(
+                  context: context,
+                  builder: (_) => QuizGenerateSheet(file: file, page: 12, client: client),
+                ),
+                child: const Text('Halaman 12'),
+              ),
+            ),
+          ),
+        ),
+      ),
     ));
+    await tester.tap(find.text('Halaman 12'));
+    await settle(tester);
     await tester.tap(find.text('Buat manual'));
     await settle(tester);
     expect(find.text('Buat soal manual'), findsOneWidget);
@@ -1126,6 +1143,14 @@ void main() {
     expect(sent.single['answer'], 1);
     expect(sent.single['page'], 12);
     expect(sent.single['publish'], false);
+    // Lihat draf opens Draf over the page; back returns to the page.
+    await tester.tap(find.text('Lihat draf'));
+    await settle(tester);
+    expect(find.text('Kelola soal quiz'), findsOneWidget);
+    expect(find.text('Halaman 12'), findsNothing);
+    tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+    await settle(tester);
+    expect(find.text('Halaman 12'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     await tester.runAsync(() async => store.dispose());
   });

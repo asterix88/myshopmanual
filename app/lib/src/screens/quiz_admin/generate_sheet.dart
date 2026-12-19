@@ -87,12 +87,15 @@ class _QuizGenerateSheetState extends State<QuizGenerateSheet> {
       }
       if (!mounted) return;
       final messenger = ScaffoldMessenger.of(context);
-      Navigator.pop(context);
+      final navigator = Navigator.of(context);
+      navigator.pop();
       messenger.showSnackBar(AppSnackBar(
         content: Text(result.saved == 0
             ? 'Tidak ada soal yang layak dari halaman ini'
-            : '${result.saved} draf soal dibuat${result.dropped > 0 ? ', ${result.dropped} dibuang kurator' : ''}. '
-                'Tinjau di menu ⋮ > Kelola soal quiz'),
+            : '${result.saved} draf soal dibuat${result.dropped > 0 ? ', ${result.dropped} dibuang kurator' : ''}'),
+        // Draf opens over the viewer, so back returns to this page.
+        action: result.saved == 0 ? null : quizAdminAction(navigator, 'draf', client: widget.client),
+        duration: result.saved == 0 ? const Duration(milliseconds: 1500) : const Duration(seconds: 6),
       ));
     } catch (e) {
       if (!mounted) return;
