@@ -25,6 +25,8 @@ abstract final class AppColors {
   /// only for text and icons.
   static Color get navyFill => _pick(0xFF1E3A64, 0xFF1E3A64);
   static Color get navySoft => _pick(0xFFE8EDF5, 0xFF1F2A3A);
+  /// Text on [navySoft], such as the highlighted bookmark.
+  static Color get navySoftInk => _pick(0xFF142A4A, 0xFFE6E8EB);
   static Color get orange => _pick(0xFFF08A1C, 0xFFF08A1C);
   static Color get orangeText => _pick(0xFFA0520A, 0xFFF5B26B);
   static Color get orangeSoft => _pick(0xFFFEF1E3, 0xFF3A2A18);
