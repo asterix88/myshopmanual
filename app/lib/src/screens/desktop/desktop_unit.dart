@@ -6,6 +6,7 @@ import '../../theme.dart';
 import '../../widgets/app_icons.dart';
 import '../../widgets/common.dart';
 import '../../widgets/unit_icon.dart';
+import '../home_menu.dart';
 import '../home_screen.dart';
 import '../shell.dart';
 import '../viewer_screen.dart';
@@ -174,7 +175,7 @@ class _Bar extends StatelessWidget {
             style: TextStyle(fontSize: 13, color: AppColors.muted),
           ),
           const Spacer(),
-          const HomeMenuButton(),
+          HomeMenu(iconColor: AppColors.ink),
         ],
       ),
     );
