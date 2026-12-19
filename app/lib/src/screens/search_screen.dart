@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:pdfrx/pdfrx.dart';
 
+import '../cetok.dart' show unitModelCode;
 import '../models.dart';
 import '../search.dart';
 import '../store.dart';
@@ -13,6 +14,7 @@ import '../widgets/app_icons.dart';
 import '../widgets/common.dart';
 import '../widgets/rise.dart';
 import 'desktop/layout.dart';
+import 'search_filters.dart';
 import 'shell.dart';
 import 'viewer_screen.dart';
 
@@ -27,8 +29,8 @@ class SearchScreen extends StatefulWidget {
   /// searched at once, with a back button in the header.
   final String? initialQuery;
 
-  /// The unit model the search starts limited to (PC210), shown as a chip
-  /// the user can remove to search every model.
+  /// The unit model the search starts limited to (PC210), picked in the
+  /// Unit filter where the user can untick it.
   final String? model;
 
   @override
@@ -38,8 +40,8 @@ class SearchScreen extends StatefulWidget {
 class _SearchScreenState extends State<SearchScreen> with WidgetsBindingObserver {
   final _field = TextEditingController();
   final _fieldFocus = FocusNode();
-  DocType? _type;
-  late String? _model = widget.model;
+  var _types = <DocType>{};
+  late var _models = <String>{?widget.model};
   SearchResult? _result;
   String _query = '';
 
@@ -186,6 +188,18 @@ class _SearchScreenState extends State<SearchScreen> with WidgetsBindingObserver
     _debounce = Timer(const Duration(milliseconds: 250), _run);
   }
 
+  /// The unit models of Home's units that have a searchable manual, each
+  /// once (PC210-10M0 and PC210LC-11 are both PC210).
+  List<String> _unitModels(AppStore store) => {
+        for (final unit in store.homeUnits)
+          if (unit.files.any((f) => f.searchable)) unitModelCode(unit.id),
+      }.toList();
+
+  void _filter(VoidCallback change) {
+    setState(change);
+    _run();
+  }
+
   Future<void> _run() async {
     final query = _field.text.trim();
     final session = ++_session;
@@ -197,7 +211,7 @@ class _SearchScreenState extends State<SearchScreen> with WidgetsBindingObserver
       });
       return;
     }
-    final indexes = StoreScope.read(context).searchableIndexes(type: _type, model: _model);
+    final indexes = StoreScope.read(context).searchableIndexes(types: _types, models: _models);
     final result = await searchIndexes(indexes, query);
     if (!mounted || session != _session) return;
     setState(() {
@@ -301,71 +315,15 @@ class _SearchScreenState extends State<SearchScreen> with WidgetsBindingObserver
                         ),
                       ),
                     ),
-                    // Cari from an APL shows only the model chip (part numbers
-                    // need no document type); once removed the row goes.
-                    if (widget.model == null || _model != null) ...[
-                      const SizedBox(height: 12),
-                      // One row; with the model chip it scrolls sideways
-                      // instead of wrapping Partsbook onto a second line.
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        clipBehavior: Clip.none,
-                        child: Wrap(
-                          spacing: 8,
-                          children: [
-                            if (_model case final model?)
-                              InputChip(
-                                key: const Key('search-model'),
-                                label: Text(model),
-                                tooltip: 'Hapus filter model',
-                                visualDensity: VisualDensity.compact,
-                                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                labelPadding: const EdgeInsets.only(left: 4),
-                                backgroundColor: AppColors.orangeSoft,
-                                labelStyle: TextStyle(
-                                  fontSize: 12,
-                                  color: AppColors.orangeText,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                                side: BorderSide(color: AppColors.orange),
-                                shape: const StadiumBorder(),
-                                deleteIcon: Icon(Icons.close, size: 16, color: AppColors.orangeText),
-                                onDeleted: () {
-                                  setState(() => _model = null);
-                                  _run();
-                                },
-                                onPressed: () {
-                                  setState(() => _model = null);
-                                  _run();
-                                },
-                              ),
-                            if (widget.model == null)
-                              for (final type in [null, DocType.shopManual, DocType.omm, DocType.partsbook])
-                                ChoiceChip(
-                                  label: Text(type?.label ?? 'Semua'),
-                                  selected: _type == type,
-                                  showCheckmark: false,
-                                  // Compact so all four filters fit on one row on a 360 dp phone.
-                                  visualDensity: VisualDensity.compact,
-                                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                  labelPadding: const EdgeInsets.symmetric(horizontal: 4),
-                                  selectedColor: AppColors.navyFill,
-                                  labelStyle: TextStyle(
-                                    fontSize: 12,
-                                    color: _type == type ? Colors.white : AppColors.inkSoft,
-                                    fontWeight: _type == type ? FontWeight.w600 : FontWeight.w400,
-                                  ),
-                                  side: BorderSide(color: _type == type ? AppColors.navyFill : AppColors.border),
-                                  shape: const StadiumBorder(),
-                                  onSelected: (_) {
-                                    setState(() => _type = type);
-                                    _run();
-                                  },
-                                ),
-                          ],
-                        ),
-                      ),
-                    ],
+                    const SizedBox(height: 12),
+                    SearchFilters(
+                      models: _unitModels(store),
+                      pickedModels: _models,
+                      onModels: (models) => _filter(() => _models = models),
+                      pickedTypes: _types,
+                      onTypes: (types) => _filter(() => _types = types),
+                      showTypes: widget.model == null,
+                    ),
                   ],
                 ),
               ),
