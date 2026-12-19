@@ -7,6 +7,7 @@ import '../../widgets/app_icons.dart';
 import '../../widgets/common.dart';
 import '../../widgets/excavator_loader.dart';
 import '../../widgets/unit_icon.dart';
+import '../home_menu.dart';
 import '../home_screen.dart';
 import '../quiz_hub_screen.dart';
 import '../shell.dart';
@@ -184,7 +185,7 @@ class DesktopTopBar extends StatelessWidget {
               child: AppIcon(AppGlyph.bell, size: 24, color: AppColors.ink),
             ),
           ),
-          const HomeMenuButton(),
+          HomeMenu(iconColor: AppColors.ink),
         ],
       ),
     );
