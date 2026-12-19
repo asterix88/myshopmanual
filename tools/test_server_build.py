@@ -1,0 +1,130 @@
+"""Tests for server_build.py parts that need no PDFs or network:
+python -m unittest discover -s tools -p 'test_*.py'"""
+
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+import server_build as sb
+
+
+class FakeBucket:
+    """An in-memory bucket with the methods server_build uses."""
+
+    def __init__(self, objects: dict[str, str]):
+        self.objects = dict(objects)
+
+    def keys(self, prefix=""):
+        return sorted(k for k in self.objects if k.startswith(prefix))
+
+    def exists(self, key):
+        return key in self.objects
+
+    def read_text(self, key):
+        return self.objects[key]
+
+    def write_text(self, key, text):
+        self.objects[key] = text
+
+
+def unit(unit_id, *files, **fields):
+    return {"id": unit_id, "files": [
+        {"id": name, "title": name, "pdf": {"path": f"units/{unit_id}/{name}.pdf", "sha256": sha},
+         "index": {"path": f"units/{unit_id}/{name}.sqlite", "sha256": "i" + sha}}
+        for name, sha in files], **fields}
+
+
+class QueuedJobsTest(unittest.TestCase):
+    def test_takes_new_and_requeued_jobs_only(self):
+        job = json.dumps({"unit": "PC210", "kelompok": "excavator", "actions": []})
+        bucket = FakeBucket({
+            "inbox/1/job.json": job,
+            "inbox/1/1.pdf": "",
+            "inbox/2/job.json": job,
+            "build-status/2.json": json.dumps({"state": "failed"}),
+            "inbox/3/job.json": job,
+            "build-status/3.json": json.dumps({"state": "queued"}),
+        })
+        jobs = sb.queued_jobs(bucket)
+        self.assertEqual([j.id for j in jobs], ["1", "3"])
+        self.assertEqual((jobs[0].section, jobs[0].kelompok), ("TRACK", "EXCAVATOR"))
+
+
+class PathsTest(unittest.TestCase):
+    def test_unit_folder_by_layout(self):
+        root = Path("/s")
+        self.assertEqual(sb.unit_folder(root, "PC500", "TRACK", ""), root / "PC500")
+        self.assertEqual(sb.unit_folder(root, "HD785", "WHEEL", "HD"), root / "SECTION WHEEL" / "HD" / "HD785")
+
+    def test_restore_path(self):
+        self.assertEqual(sb.restore_path({"source_path": "TESTING AND ADJUSTING.pdf", "title": "x"}),
+                         "TESTING AND ADJUSTING.pdf")
+        self.assertEqual(sb.restore_path({"title": "Wiring", "group": "Diagram / Electric"}),
+                         "Diagram/Electric/Wiring.pdf")
+        self.assertEqual(sb.restore_path({"title": "SM PC210"}), "SM PC210.pdf")
+
+    def test_safe_path_refuses_escapes(self):
+        folder = Path("/s/PC210")
+        self.assertEqual(sb.safe_path(folder, "Diagram/a.pdf"), folder / "Diagram" / "a.pdf")
+        for bad in ("../x.pdf", "/etc/x.pdf", "a.txt", "a/../../b.pdf"):
+            with self.assertRaises(sb.JobError):
+                sb.safe_path(folder, bad)
+
+    def test_only_settings_and_apl_are_read_from_source(self):
+        self.assertTrue(sb.is_setting("source/SECTION TRACK/EXCAVATOR/PC210/spek-hapus.txt"))
+        self.assertTrue(sb.is_setting("source/SECTION TRACK/APL/PC210/apl.xlsx"))
+        self.assertFalse(sb.is_setting("source/SECTION TRACK/EXCAVATOR/CAT395/T&A/susunan.txt"))
+        self.assertFalse(sb.is_setting("source/PC210/manual.pdf"))
+
+
+class ApplyActionsTest(unittest.TestCase):
+    def test_put_delete_settings(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp) / "PC210"
+            folder.mkdir()
+            (folder / "Old.pdf").write_text("old")
+            fetched = []
+
+            def fetch(key, target):
+                fetched.append(key)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(key)
+
+            sb.apply_actions(folder, [
+                {"op": "put", "path": "Diagram/New.pdf", "object": "inbox/1/1.pdf"},
+                {"op": "delete", "path": "Old.pdf"},
+                {"op": "settings", "spek_hapus": "Foo\nBar*", "name": "PC210-10M0"},
+            ], fetch)
+            self.assertEqual(fetched, ["inbox/1/1.pdf"])
+            self.assertTrue((folder / "Diagram" / "New.pdf").exists())
+            self.assertFalse((folder / "Old.pdf").exists())
+            self.assertEqual((folder / "spek-hapus.txt").read_text(), "Foo\nBar*\n")
+            self.assertEqual(json.loads((folder / "unit.json").read_text())["name"], "PC210-10M0")
+
+    def test_deleting_a_missing_file_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(sb.JobError):
+                sb.apply_actions(Path(tmp), [{"op": "delete", "path": "x.pdf"}], None)
+
+
+class CatalogChecksTest(unittest.TestCase):
+    def test_other_units_must_stay_the_same(self):
+        old = {"units": [unit("PC210", ("sm", "a")), unit("D85", ("sm", "b"))], "apl": [{}, {}]}
+        good = {"units": [unit("PC210", ("sm", "c")), unit("D85", ("sm", "b"))], "apl": [{}, {}]}
+        self.assertEqual(sb.catalog_problems(old, good, {"PC210"}), [])
+
+        bad = {"units": [unit("PC210"), unit("D85", ("sm", "x"))], "apl": [{}]}
+        problems = sb.catalog_problems(old, bad, {"PC210"})
+        self.assertEqual(len(problems), 3)  # D85 changed, PC210 empty, APL dropped
+
+    def test_removed_and_replaced(self):
+        old = {"units": [unit("PC210", ("sm", "a"), ("omm", "b"), ("pb", "c")), unit("D85", ("sm", "d"))]}
+        new = {"units": [unit("PC210", ("sm", "a"), ("omm", "e")), unit("D85", ("sm", "d"))]}
+        removed, replaced = sb.removed_and_replaced(old, new, {"PC210"})
+        self.assertEqual(removed, ["units/PC210/pb.pdf", "units/PC210/pb.sqlite"])
+        self.assertEqual(replaced, ["units/PC210/omm.pdf", "units/PC210/pb.pdf"])
+
+
+if __name__ == "__main__":
+    unittest.main()

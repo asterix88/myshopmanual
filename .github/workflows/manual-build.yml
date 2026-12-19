@@ -1,0 +1,50 @@
+name: Build manual
+
+# Builds the manuals uploaded from the Kelola manual page (tools/server_build.py):
+# every queued job in R2 inbox/, then publishes them like update.bat did.
+# Started by the Worker after an upload (repository_dispatch "manual-build"),
+# or by hand: Actions > Build manual > Run workflow, with unit names to
+# build again (e.g. "PC210 D85").
+#
+# Secrets: R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY (Cloudflare dashboard,
+# R2 > Manage API tokens, Object Read & Write on bucket mymanual), plus the
+# existing CLOUDFLARE_ACCOUNT_ID and OWNER_CODE.
+on:
+  repository_dispatch:
+    types: [manual-build]
+  workflow_dispatch:
+    inputs:
+      units:
+        description: Unit yang dibangun ulang (pisahkan dengan spasi), boleh kosong
+        required: false
+        default: ''
+
+# One build at a time. A run waiting here is not lost when another is
+# queued after it: every run takes all jobs still waiting in inbox/.
+concurrency:
+  group: manual-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      ADMIN_CODE: ${{ secrets.OWNER_CODE }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: tools/requirements.txt
+      - name: Tesseract OCR (scanned PDFs)
+        run: sudo apt-get update -q && sudo apt-get install -y -q tesseract-ocr tesseract-ocr-eng
+      - run: pip install -r tools/requirements.txt boto3
+      - name: Build
+        env:
+          UNITS: ${{ inputs.units }}
+        run: python tools/server_build.py --units $UNITS

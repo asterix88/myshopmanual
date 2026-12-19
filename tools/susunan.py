@@ -37,6 +37,16 @@ def is_merged_folder(folder: Path) -> bool:
     return (folder / SUSUNAN_FILE).exists() or (folder / LIST_FILE).exists()
 
 
+def manual_title(folder_name: str) -> str:
+    """A folder name typed in capitals reads as a title: TESTING AND
+    ADJUSTING -> Testing and Adjusting."""
+    if not folder_name.isupper():
+        return folder_name
+    small = {"and", "or", "of", "for", "the", "a", "an", "in", "on", "to", "with"}
+    words = folder_name.lower().split()
+    return " ".join(w if i and w in small else w.capitalize() for i, w in enumerate(words))
+
+
 def numbered_pdfs(folder: Path) -> dict[str, Path]:
     """The folder's "NNN Title.pdf" files by number. A PDF without a
     number (saved by hand) gets its file name as key: no susunan.txt line
