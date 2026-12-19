@@ -129,13 +129,18 @@ void main() {
     expect(search.initialQuery, '20Y-30-00750');
     expect(find.widgetWithText(TextField, '20Y-30-00750'), findsOneWidget);
     expect(search.model, 'PC210');
-    expect(find.byKey(const Key('search-model')), findsOneWidget);
-    // Only part numbers are searched from an APL: no document type chips.
-    expect(find.widgetWithText(ChoiceChip, 'Semua'), findsNothing);
-    expect(find.widgetWithText(ChoiceChip, 'Partsbook'), findsNothing);
-    await tester.tap(find.byKey(const Key('search-model')));
+    // The Unit filter starts on the APL's model; only part numbers are
+    // searched from an APL, so no document type chips.
+    expect(find.descendant(of: find.byKey(const Key('search-unit')), matching: find.text('PC210')), findsOneWidget);
+    expect(find.text('Partsbook'), findsNothing);
+    await tester.tap(find.byKey(const Key('search-unit')));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.byKey(const Key('search-unit-PC210')).first);
     await tester.pump();
-    expect(find.byKey(const Key('search-model')), findsNothing);
+    await tester.pump();
+    expect(find.descendant(of: find.byKey(const Key('search-unit')), matching: find.text('Unit')), findsOneWidget);
+    await tester.tapAt(Offset.zero);
+    await tester.pump();
 
     await tester.tap(find.byKey(const Key('search-back')));
     await settle(tester);

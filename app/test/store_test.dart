@@ -182,8 +182,8 @@ void main() {
       expect(store.isDownloaded(file.key), isTrue);
       expect(File(store.pdfPath(file)).existsSync(), isTrue);
       expect(store.searchableIndexes().keys, [file.key]);
-      expect(store.searchableIndexes(model: 'TEST1').keys, [file.key]);
-      expect(store.searchableIndexes(model: 'PC210'), isEmpty);
+      expect(store.searchableIndexes(models: {'TEST1'}).keys, [file.key]);
+      expect(store.searchableIndexes(models: {'PC210'}), isEmpty);
 
       store.setLastRead(file.key, 3, section: 'Maintenance');
       store.toggleBookmark(file.key, 2);

@@ -140,13 +140,13 @@ extension AppStoreAiIndexes on AppStore {
   /// Search indexes for the Cari tab, by file key: every manual whose index
   /// is on the phone, downloaded or not (the small indexes of the others are
   /// fetched in the background for Nyel AI).
-  /// [model] keeps only the manuals of one unit model (PC210 covers
-  /// PC210-10M0 and PC210LC-11), as used by Cari opened from an APL sheet.
-  Map<String, String> searchableIndexes({DocType? type, String? model}) => {
+  /// [types] and [models] keep only those document types and unit models
+  /// (PC210 covers PC210-10M0 and PC210LC-11); empty keeps all.
+  Map<String, String> searchableIndexes({Set<DocType> types = const {}, Set<String> models = const {}}) => {
         for (final file in catalog.files.followedBy(local.values.map((m) => m.file)))
           if (file.searchable &&
-              (type == null || file.type == type) &&
-              (model == null || unitModelCode(file.unitId) == model))
+              (types.isEmpty || types.contains(file.type)) &&
+              (models.isEmpty || models.contains(unitModelCode(file.unitId))))
             file.key: ?_readyAiIndex(file),
       };
 }
