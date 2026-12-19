@@ -12,6 +12,7 @@ import 'src/platform/io.dart';
 import 'src/platform/runtime.dart';
 import 'src/quiz_reminders.dart';
 import 'src/screens/apl_screen.dart';
+import 'src/screens/desktop/desktop_shell.dart';
 import 'src/screens/intro_screen.dart';
 import 'src/screens/login_screen.dart';
 import 'src/screens/shell.dart';
@@ -277,7 +278,7 @@ class _MyManualAppState extends State<MyManualApp> with WidgetsBindingObserver {
                 ),
               'login' => const LoginScreen(),
               'intro' => const IntroScreen(),
-              _ => HomeShell(entrance: _takeEntrance()),
+              _ => kIsWeb ? ResponsiveHome(entrance: _takeEntrance()) : HomeShell(entrance: _takeEntrance()),
             },
           );
         },

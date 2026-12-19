@@ -193,6 +193,11 @@ enum AppGlyph {
   ]),
   send([_P('M4.5 12L20 4.5 16 20l-4-6.5z'), _P('M12 13.5l8-9')]),
   chevronDown([_P('M7 10l5 5 5-5')]),
+  chevronRight([_P('M10 7l5 5-5 5')]),
+  /// Web desktop: show or hide the side menu.
+  menu([_P('M4 7h16M4 12h16M4 17h16')]),
+  /// Web desktop: the Monitoring group of the side menu.
+  monitoring([_R(4, 4, 7, 7, 2), _R(13, 4, 7, 7, 2), _R(4, 13, 7, 7, 2), _P('M13 15a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-3a2 2 0 0 1-2-2z', accent: true)]),
   calendar([_R(4, 5.5, 16, 14, 2), _P('M4 10h16M8.5 3.5v4M15.5 3.5v4')]),
   // Grouped rows: Daily Inspection's per-model view.
   stack([_R(4, 5, 16, 5, 1.5), _R(4, 14, 16, 5, 1.5)]),

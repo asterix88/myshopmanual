@@ -21,6 +21,7 @@ import '../haptics.dart';
 import '../theme.dart';
 import '../widgets/excavator_loader.dart';
 import '../widgets/logo_mark.dart';
+import 'desktop/layout.dart';
 import 'intro_screen.dart';
 import 'shell.dart';
 
@@ -184,6 +185,7 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
 
   @override
   Widget build(BuildContext context) {
+    if (isDesktop(context)) return _desktop();
     final top = MediaQuery.paddingOf(context).top;
     final screen = MediaQuery.sizeOf(context).height;
     // Taller phones get a taller header, so the form is not left high up.
@@ -208,6 +210,83 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
             growTo: growTo,
             machineWidth: machineWidth + (_barMachineWidth - machineWidth) * k,
           ),
+        ),
+      ),
+    );
+  }
+
+  /// The web page on a wide screen: the navy side with a machine on the
+  /// left, the form on the right.
+  Widget _desktop() {
+    final size = MediaQuery.sizeOf(context);
+    return Scaffold(
+      body: DecoratedBox(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(colors: [Color(0xFF1E3A64), Color(0xFF2B5793)]),
+        ),
+        child: Stack(
+          children: [
+            // The machine fills the right side; the form card sits left.
+            Positioned(
+              right: size.width * 0.02,
+              bottom: size.height * 0.1,
+              child: IgnorePointer(
+                child: Image.asset(
+                  'assets/units/pc2000.png',
+                  width: (size.width * 0.5).clamp(380.0, 720.0),
+                  fit: BoxFit.contain,
+                  filterQuality: FilterQuality.medium,
+                ),
+              ),
+            ),
+            const Positioned(
+              left: 80,
+              top: 40,
+              child: Row(
+                children: [
+                  _WhiteLogo(),
+                  SizedBox(width: 12),
+                  Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(text: 'My'),
+                        TextSpan(text: 'Manual', style: TextStyle(color: Color(0xFFF08A1C))),
+                      ],
+                    ),
+                    style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w700),
+                  ),
+                ],
+              ),
+            ),
+            Positioned.fill(
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(80, 110, 24, 60),
+                  child: Container(
+                    width: 440,
+                    padding: const EdgeInsets.fromLTRB(34, 36, 34, 30),
+                    decoration: BoxDecoration(
+                      color: AppColors.surface,
+                      borderRadius: BorderRadius.circular(24),
+                      boxShadow: const [BoxShadow(color: Color(0x40000000), blurRadius: 50, offset: Offset(0, 20))],
+                    ),
+                    child: _form(),
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 14,
+              child: Text(
+                versionLabel,
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 12, color: AppColors.headerMuted),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -407,4 +486,18 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
       ],
     );
   }
+}
+
+/// The logo on a white tile, for the navy side of the web login.
+class _WhiteLogo extends StatelessWidget {
+  const _WhiteLogo();
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 44,
+    height: 44,
+    padding: const EdgeInsets.all(5),
+    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
+    child: Image.asset('assets/images/logo.png'),
+  );
 }

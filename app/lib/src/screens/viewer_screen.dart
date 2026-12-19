@@ -32,6 +32,7 @@ import '../widgets/app_icons.dart';
 import '../widgets/common.dart';
 import '../widgets/excavator_loader.dart';
 import 'chat_screen.dart';
+import 'desktop/layout.dart';
 import 'quiz_admin_screen.dart';
 import 'shell.dart';
 
@@ -47,7 +48,8 @@ part 'viewer/torque.dart';
 /// chapter are marked.
 Future<void> openViewer(BuildContext context, ManualFile file, {int? page, String? query, TorqueScan? torque}) {
   Diagnostics.log('open ${file.key} p${page ?? 1}');
-  return Navigator.of(context).push(
+  // On the website layout the manual takes the whole window, side menu too.
+  return Navigator.of(context, rootNavigator: isDesktop(context)).push(
     MaterialPageRoute(
       builder: (_) => ViewerScreen(fileKey: file.key, initialPage: page, initialQuery: query, torque: torque),
     ),
@@ -125,6 +127,13 @@ class _ViewerScreenState extends State<ViewerScreen> {
   List<PdfPageTextRange>? _torque;
   int _torqueAt = -1;
   int _page = 1;
+
+  /// The page shown, for the nyel AI panel beside the pages (website layout).
+  final _livePage = ValueNotifier<int>(1);
+
+  /// Website layout: Penanda left of the pages and nyel AI right of them.
+  bool _tocOpen = true;
+  bool? _aiOpen;
   int _pageCount = 0;
   Timer? _saveTimer;
   late AppStore _store;
@@ -143,6 +152,7 @@ class _ViewerScreenState extends State<ViewerScreen> {
   void initState() {
     super.initState();
     _page = widget.initialPage ?? 1;
+    _livePage.value = _page;
     _resumeServerDrawing = pauseServerDrawing();
     // Known beforehand: no torque value in the chapter, or no text to find
     // one in (a scanned manual). Say so without waiting for the document.
@@ -216,6 +226,7 @@ class _ViewerScreenState extends State<ViewerScreen> {
 
   @override
   void dispose() {
+    _livePage.dispose();
     if (_fullScreen) SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     _savePageSizes();
     _resumeServerDrawing();
@@ -316,6 +327,7 @@ class _ViewerScreenState extends State<ViewerScreen> {
   void _onPageChanged(int? page) {
     if (page == null || page == _page) return;
     setState(() => _page = page);
+    _livePage.value = page;
     // Saving notifies every screen in the stack, so wait until scrolling
     // settles instead of saving on each page that flies past.
     _saveTimer?.cancel();
@@ -359,6 +371,9 @@ class _ViewerScreenState extends State<ViewerScreen> {
     final section = _sectionFor(_page);
 
     final full = _fullScreen;
+    final desktop = isDesktop(context);
+    // The nyel AI panel starts open where the pages keep room beside it.
+    final aiPanel = desktop && (_aiOpen ?? MediaQuery.sizeOf(context).width >= 1360);
     return PopScope(
       // Back first leaves full screen, like Xodo.
       canPop: !full,
@@ -402,6 +417,19 @@ class _ViewerScreenState extends State<ViewerScreen> {
                   ],
                 ),
                 actions: [
+                  if (desktop) ...[
+                    IconButton(
+                      tooltip: 'Perkecil',
+                      onPressed: _controller.zoomDown,
+                      icon: const Icon(Icons.remove, color: Colors.white),
+                    ),
+                    IconButton(
+                      tooltip: 'Perbesar',
+                      onPressed: _controller.zoomUp,
+                      icon: const Icon(Icons.add, color: Colors.white),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
                   if (store.session?.managesQuiz ?? false)
                     IconButton(
                       tooltip: 'Buat soal quiz dari halaman ini',
@@ -433,9 +461,16 @@ class _ViewerScreenState extends State<ViewerScreen> {
                   ),
                   IconButton(
                     tooltip: 'Penanda',
-                    onPressed: () => _showBookmarks(file),
+                    onPressed: desktop ? () => setState(() => _tocOpen = !_tocOpen) : () => _showBookmarks(file),
                     icon: const AppIcon(AppGlyph.contents, color: Colors.white, size: 22),
                   ),
+                  if (desktop)
+                    IconButton(
+                      key: const Key('viewer-ai-toggle'),
+                      tooltip: aiPanel ? 'Tutup nyel AI' : 'nyel AI',
+                      onPressed: () => setState(() => _aiOpen = !aiPanel),
+                      icon: const AppIcon(AppGlyph.nyel, color: Colors.white, size: 22),
+                    ),
                 ],
                 bottom: _searching
                     ? _searchBar()
@@ -443,7 +478,44 @@ class _ViewerScreenState extends State<ViewerScreen> {
                     ? _torqueBar()
                     : null,
               ),
-        body: Stack(
+        body: Row(
+          children: [
+            if (desktop && _tocOpen)
+              Container(
+                width: 300,
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  border: Border(right: BorderSide(color: AppColors.line)),
+                ),
+                child: _BookmarksSheet(
+                  panel: true,
+                  fileKey: file.key,
+                  outline: _outline,
+                  currentPage: _page,
+                  sectionFor: _sectionFor,
+                  onGo: _go,
+                ),
+              ),
+            Expanded(child: _pages(file, store, full: full, aiPanel: aiPanel)),
+            if (aiPanel)
+              Container(
+                key: const Key('viewer-ai-panel'),
+                width: 400,
+                decoration: BoxDecoration(border: Border(left: BorderSide(color: AppColors.line))),
+                child: ChatScreen(file: file, page: _page, livePage: _livePage),
+              ),
+          ],
+        ),
+        bottomNavigationBar: _pageCount == 0 || full
+            ? null
+            : _PageBar(page: _page, pageCount: _pageCount, section: section, onJump: _jumpTo),
+      ),
+    );
+  }
+
+  /// The pages with the match pill and the nyel AI button over them.
+  Widget _pages(ManualFile file, AppStore store, {required bool full, required bool aiPanel}) {
+    return Stack(
           children: [
             Positioned.fill(
               child: _online && kIsWeb
@@ -485,14 +557,9 @@ class _ViewerScreenState extends State<ViewerScreen> {
                 bottom: 24,
                 child: _matchPill(prev: _prevTorque, next: _nextTorque),
               ),
-            Positioned(right: 16, bottom: 16, child: _AiButton(onPressed: () => _askAi(file))),
+            if (!aiPanel) Positioned(right: 16, bottom: 16, child: _AiButton(onPressed: () => _askAi(file))),
           ],
-        ),
-        bottomNavigationBar: _pageCount == 0 || full
-            ? null
-            : _PageBar(page: _page, pageCount: _pageCount, section: section, onJump: _jumpTo),
-      ),
-    );
+        );
   }
 
   /// Full screen: a tap on the page hides the bars (also Android's status
@@ -508,6 +575,7 @@ class _ViewerScreenState extends State<ViewerScreen> {
 
   bool _onTap(BuildContext context, PdfViewerController controller, PdfViewerGeneralTapHandlerDetails details) {
     // While typing a search the tap only closes the keyboard.
+    if (isDesktop(context)) return false;
     if (details.type == PdfViewerGeneralTapType.tap && !_searchFocus.hasFocus) _setFullScreen(!_fullScreen);
     return false;
   }
@@ -515,6 +583,10 @@ class _ViewerScreenState extends State<ViewerScreen> {
   /// Opens Nyel AI over the viewer with the page shown now attached, so the
   /// mechanic can ask "terjemahkan halaman ini"; back returns here.
   Future<void> _askAi(ManualFile file) async {
+    if (isDesktop(context)) {
+      setState(() => _aiOpen = true);
+      return;
+    }
     // The chat covers the viewer, which then draws nothing: the AI may draw
     // pages of online manuals meanwhile.
     _resumeServerDrawing();
@@ -595,17 +667,21 @@ class _ViewerScreenState extends State<ViewerScreen> {
         sectionFor: _sectionFor,
         onGo: (dest, page) {
           Navigator.pop(sheetContext);
-          if (dest != null && _online) {
-            // Online, the page may not be measured yet, so a position inside
-            // it would be off; open the page from its top instead.
-            _jumpTo(dest.pageNumber);
-          } else if (dest != null) {
-            _controller.goToDest(dest, duration: Duration.zero);
-          } else if (page != null) {
-            _jumpTo(page);
-          }
+          _go(dest, page);
         },
       ),
     );
+  }
+
+  void _go(PdfDest? dest, int? page) {
+    if (dest != null && _online) {
+      // Online, the page may not be measured yet, so a position inside
+      // it would be off; open the page from its top instead.
+      _jumpTo(dest.pageNumber);
+    } else if (dest != null) {
+      _controller.goToDest(dest, duration: Duration.zero);
+    } else if (page != null) {
+      _jumpTo(page);
+    }
   }
 }
