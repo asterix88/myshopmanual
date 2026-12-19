@@ -200,7 +200,7 @@ class _BookmarksSheetState extends State<_BookmarksSheet> {
                         style: TextStyle(
                           fontSize: 13,
                           fontWeight: depth == 0 || isCurrent ? FontWeight.w600 : FontWeight.w400,
-                          color: isCurrent ? AppColors.navyDark : AppColors.ink,
+                          color: isCurrent ? AppColors.navySoftInk : AppColors.ink,
                         ),
                       ),
                     ),
