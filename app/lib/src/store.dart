@@ -539,7 +539,7 @@ class AppStore extends ChangeNotifier {
   }
 
   /// Cetok Online's parts stock (its own server) for [cetokSection], opened
-  /// from Fitur lainnya on Home. Each section keeps its own copy on the phone.
+  /// from Operasional on Home. Each section keeps its own copy on the phone.
   Cetok get cetok {
     final section = cetokSection;
     return _cetoks.putIfAbsent(
@@ -554,7 +554,7 @@ class AppStore extends ChangeNotifier {
   }
 
   /// Daily Inspection Monitoring (the admin's Google Sheet, through the
-  /// MyManual server), opened from Fitur lainnya on Home.
+  /// MyManual server), opened from Operasional on Home.
   late final Inspection inspection = Inspection(
     cachePath: p.join(_root.path, 'inspection.json'),
     client: _client,

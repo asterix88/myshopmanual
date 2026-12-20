@@ -206,8 +206,8 @@ void main() {
     await tester.pumpWidget(MyManualApp(store: store));
     await tester.pumpAndSettle();
 
-    expect(find.text('Dokumen teknis'), findsOneWidget);
-    expect(find.text('Fitur lainnya'), findsOneWidget);
+    expect(find.text('Manual'), findsOneWidget);
+    expect(find.text('Operasional'), findsOneWidget);
     // The small test screen has to scroll down to it.
     await tester.ensureVisible(find.text('Cetok Online'));
     await tester.pumpAndSettle();
