@@ -372,7 +372,10 @@ class AppStore extends ChangeNotifier {
     final s = session;
     if (s == null) return;
     await _root.create(recursive: true);
-    final tmp = File('${_sessionFile.path}.tmp');
+    // A name of its own per write: the background update check runs in
+    // another isolate and may renew the session at the same moment, and a
+    // shared .tmp would be renamed away under the other write.
+    final tmp = File('${_sessionFile.path}.${DateTime.now().microsecondsSinceEpoch}.tmp');
     await tmp.writeAsString(jsonEncode(s.toJson()));
     await tmp.rename(_sessionFile.path);
   }
