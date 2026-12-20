@@ -1219,6 +1219,50 @@ void main() {
     await tester.runAsync(() async => store.dispose());
   });
 
+  testWidgets('Ubah soal: full choice text, tap a letter for the key, Terbitkan', (tester) async {
+    final client = MockClient((_) async => http.Response('{}', 200));
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final store = await openStore(tester, client, admin: true);
+    final long = 'Membuat matchmarks pada permukaan lock nut dan adjustment screw sebelum dilonggarkan';
+    final draft = AdminQuestion({
+      ...question('e1'),
+      'choices': ['Membatasi tekanan', long, 'Mendinginkan oli', 'Menyaring oli'],
+      'status': 'draf',
+      'section': 'track',
+    });
+    Map<String, dynamic>? result;
+    await tester.pumpWidget(StoreScope(
+      store: store,
+      child: MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () async => result = await Navigator.of(context).push<Map<String, dynamic>>(
+              MaterialPageRoute(builder: (_) => QuizEditScreen(question: draft)),
+            ),
+            child: const Text('Ubah'),
+          ),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('Ubah'));
+    await settle(tester);
+    expect(find.text('Halaman 12 · Pilihan ganda'), findsOneWidget);
+    expect(find.text('KUNCI'), findsOneWidget);
+    // Long choices wrap instead of being cut to one line.
+    expect(tester.getSize(find.widgetWithText(TextField, long)).height, greaterThan(40));
+    await tester.tap(find.byTooltip('Jadikan kunci jawaban').at(1));
+    await tester.pump();
+    await tester.tap(find.text('Terbitkan'));
+    await settle(tester);
+    expect(result?['answer'], 1);
+    expect(result?['choices'], ['Membatasi tekanan', long, 'Mendinginkan oli', 'Menyaring oli']);
+    expect(result?['_publish'], true);
+    await tester.pumpWidget(const SizedBox());
+    await tester.runAsync(() async => store.dispose());
+  });
+
   group('quiz reminders', () {
     QuizHome h({String daily = 'belum', int streak = 3, int questions = 30}) =>
         QuizHome(homeJson(daily: daily, streak: streak, questions: questions));
