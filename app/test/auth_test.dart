@@ -281,7 +281,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(sent['/auth/pin']!['pin'], '1234');
     expect(store.loggedIn, isTrue);
-    expect(find.text('Dokumen teknis'), findsOneWidget);
+    expect(find.text('Manual'), findsOneWidget);
     await tester.runAsync(() async => store.dispose());
   });
 
