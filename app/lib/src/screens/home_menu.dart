@@ -154,24 +154,197 @@ Future<void> confirmLogout(BuildContext context, {bool leave = false}) async {
 }
 
 Future<void> _chooseTheme(BuildContext context, AppStore store) async {
-  final mode = await showDialog<String>(
+  final mode = await showModalBottomSheet<String>(
     context: context,
-    builder: (context) => SimpleDialog(
-      title: const Text('Tampilan'),
-      children: [
-        for (final (value, label) in const [('system', 'Ikuti pengaturan HP'), ('light', 'Terang'), ('dark', 'Gelap')])
-          ListTile(
-            leading: Icon(
-              store.themeMode == value ? Icons.radio_button_checked : Icons.radio_button_unchecked,
-              color: AppColors.navy,
-            ),
-            title: Text(label, style: _optionStyle),
-            onTap: () => Navigator.pop(context, value),
-          ),
-      ],
-    ),
+    showDragHandle: true,
+    backgroundColor: AppColors.surface,
+    builder: (context) => _ThemeSheet(current: store.themeMode),
   );
   if (mode != null) store.setThemeMode(mode);
+}
+
+/// Tampilan: three cards side by side, each with a small picture of the
+/// app in that mode. A tap picks it and closes the sheet.
+class _ThemeSheet extends StatelessWidget {
+  const _ThemeSheet({required this.current});
+
+  final String current;
+
+  static const _choices = [
+    ('light', 'Terang'),
+    ('dark', 'Gelap'),
+    ('system', 'Ikuti HP'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Tampilan', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: AppColors.ink)),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                for (final (i, (value, label)) in _choices.indexed) ...[
+                  if (i > 0) const SizedBox(width: 12),
+                  Expanded(
+                    child: _ThemeChoice(
+                      key: Key('theme-$value'),
+                      mode: value,
+                      label: label,
+                      selected: current == value,
+                      onTap: () => Navigator.pop(context, value),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ThemeChoice extends StatelessWidget {
+  const _ThemeChoice({super.key, required this.mode, required this.label, required this.selected, required this.onTap});
+
+  final String mode;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final preview = switch (mode) {
+      'light' => const _MiniHome(dark: false),
+      'dark' => const _MiniHome(dark: true),
+      // Light on the left, the same drawing dark on the right.
+      _ => const Stack(
+          fit: StackFit.expand,
+          children: [
+            _MiniHome(dark: false),
+            ClipRect(clipper: _RightHalf(), child: _MiniHome(dark: true)),
+          ],
+        ),
+    };
+    return Semantics(
+      selected: selected,
+      button: true,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Column(
+          children: [
+            Container(
+              height: 112,
+              padding: const EdgeInsets.all(3),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: selected ? AppColors.navy : AppColors.border, width: selected ? 2 : 1),
+              ),
+              child: ClipRRect(borderRadius: BorderRadius.circular(9), child: preview),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (selected) ...[
+                  Icon(Icons.check_circle, size: 16, color: AppColors.orange),
+                  const SizedBox(width: 4),
+                ],
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                    color: selected ? AppColors.ink : AppColors.muted,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _RightHalf extends CustomClipper<Rect> {
+  const _RightHalf();
+
+  @override
+  Rect getClip(Size size) => Rect.fromLTRB(size.width / 2, 0, size.width, size.height);
+
+  @override
+  bool shouldReclip(_RightHalf oldClipper) => false;
+}
+
+/// A small drawing of Home: navy header, search bar, two cards. Its colours
+/// are fixed, so each card shows its own mode whatever the app uses now.
+class _MiniHome extends StatelessWidget {
+  const _MiniHome({required this.dark});
+
+  final bool dark;
+
+  @override
+  Widget build(BuildContext context) {
+    final background = dark ? const Color(0xFF111316) : const Color(0xFFF1F2F4);
+    final card = dark ? const Color(0xFF1C1F24) : Colors.white;
+    final line = dark ? const Color(0xFF3A3F47) : const Color(0xFFDADDE1);
+    Widget bar(double width, Color color) =>
+        Container(width: width, height: 5, decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(3)));
+    Widget tile() => Expanded(
+          child: Container(
+            padding: const EdgeInsets.all(6),
+            decoration: BoxDecoration(color: card, borderRadius: BorderRadius.circular(6)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [bar(28, line), const SizedBox(height: 4), bar(18, line)],
+            ),
+          ),
+        );
+    return ColoredBox(
+      color: background,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
+            decoration: const BoxDecoration(
+              color: AppColors.header,
+              borderRadius: BorderRadius.vertical(bottom: Radius.circular(8)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                bar(30, Colors.white),
+                const SizedBox(height: 6),
+                Container(
+                  height: 10,
+                  decoration: BoxDecoration(
+                    color: dark ? const Color(0x1FFFFFFF) : Colors.white,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.all(6),
+              child: Row(children: [tile(), const SizedBox(width: 5), tile()]),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 Future<void> _editServer(BuildContext context, AppStore store) async {

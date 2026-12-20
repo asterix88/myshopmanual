@@ -4,9 +4,11 @@ import 'package:flutter/services.dart';
 import 'platform/io.dart';
 import 'platform/runtime.dart';
 
-/// The commit this app was built from (set by the APK workflow), so a
-/// report says which test build it came from.
+/// The commit this app was built from (set by the APK workflow as
+/// branch@commit), so a report says which test build it came from. Only
+/// the commit is shown; the branch name means nothing to the reader.
 const buildId = String.fromEnvironment('BUILD_ID');
+final buildCommit = buildId.split('@').last;
 
 /// The version (major.minor from pubspec.yaml, then the APK workflow's run
 /// number, e.g. "1.1.215") and that run number, both set by the workflow;
@@ -102,7 +104,7 @@ class Diagnostics {
   /// Everything known about recent problems, as text to copy and send.
   static Future<String> report() async {
     final out = StringBuffer();
-    out.writeln('Versi: ${appVersion.isEmpty ? 'lokal' : appVersionText}${buildId.isEmpty ? '' : ' ($buildId)'}');
+    out.writeln('Versi: ${appVersion.isEmpty ? 'lokal' : appVersionText}${buildCommit.isEmpty ? '' : ' ($buildCommit)'}');
     try {
       final memory = (await _channel.invokeMapMethod<String, Object?>('memory')) ?? const {};
       out.writeln('RAM HP: ${memory['totalMb']} MB, tersedia ${memory['availMb']} MB, '
