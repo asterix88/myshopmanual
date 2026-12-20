@@ -51,12 +51,13 @@ extension _ViewerSearch on _ViewerScreenState {
       _searcher?.startTextSearch(query, goToFirstMatch: false, searchImmediately: true);
       return;
     }
-    final hits = await searchPagesInIndex(index, query);
+    final (:pages, :pattern) = await searchPagesInIndex(index, query);
+    final hits = pages;
     if (!mounted || run != _searchRun) return;
     Diagnostics.log('search "$query": ${hits.length} pages');
     _update(() {
       _hits = hits;
-      _hitPattern = queryPattern(query);
+      _hitPattern = pattern;
       _hitTotal = hits.fold(0, (sum, h) => sum + h.count);
       _searchStatus = hits.isEmpty ? 'tidak ada' : '';
     });
@@ -236,32 +237,34 @@ extension _ViewerSearch on _ViewerScreenState {
       preferredSize: const Size.fromHeight(56),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-        child: TextField(
-          key: const Key('viewer-search'),
-          controller: _searchField,
-          focusNode: _searchFocus,
-          textInputAction: TextInputAction.search,
-          // Searching starts on the keyboard's search key, not while typing.
-          onChanged: (text) {
-            if (text.trim().isEmpty && (_hits != null || _searchStatus.isNotEmpty || _searcher?.pattern != null)) {
-              _searchRun++;
-              _update(_clearHits);
-            }
-          },
-          onSubmitted: _runSearch,
-          style: const TextStyle(fontSize: 13, color: Colors.white),
-          cursorColor: Colors.white,
-          decoration: InputDecoration(
-            isDense: true,
-            filled: true,
-            // On the navy app bar.
-            fillColor: const Color(0x1FFFFFFF),
-            hintText: 'Ketik lalu tekan cari',
-            hintStyle: const TextStyle(fontSize: 13, color: AppColors.headerMuted),
-            prefixIcon: const Icon(Icons.search, size: 18, color: AppColors.headerMuted),
-            suffixText: status,
-            suffixStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.headerMuted),
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
+        child: TextSelectionTheme(
+          data: AppColors.selectionOnHeader,
+          child: TextField(
+            key: const Key('viewer-search'),
+            controller: _searchField,
+            focusNode: _searchFocus,
+            textInputAction: TextInputAction.search,
+            // Searching starts on the keyboard's search key, not while typing.
+            onChanged: (text) {
+              if (text.trim().isEmpty && (_hits != null || _searchStatus.isNotEmpty || _searcher?.pattern != null)) {
+                _searchRun++;
+                _update(_clearHits);
+              }
+            },
+            onSubmitted: _runSearch,
+            style: const TextStyle(fontSize: 13, color: Colors.white),
+            decoration: InputDecoration(
+              isDense: true,
+              filled: true,
+              // On the navy app bar.
+              fillColor: const Color(0x1FFFFFFF),
+              hintText: 'Ketik lalu tekan cari',
+              hintStyle: const TextStyle(fontSize: 13, color: AppColors.headerMuted),
+              prefixIcon: const Icon(Icons.search, size: 18, color: AppColors.headerMuted),
+              suffixText: status,
+              suffixStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.headerMuted),
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
+            ),
           ),
         ),
       ),
