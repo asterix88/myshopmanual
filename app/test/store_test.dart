@@ -146,10 +146,21 @@ void main() {
     });
 
     test('the viewer finds every matching page of one manual, in page order', () {
-      final pages = searchPagesInIndexSync(index, toFtsQuery('hydraulic oil filter'), 'hydraulic oil filter');
+      final found = searchPagesInIndexSync(index, toFtsQuery('hydraulic oil filter'), 'hydraulic oil filter');
       // Page 2 has the words twice, page 3 once.
-      expect(pages, [(page: 2, count: 2), (page: 3, count: 1)]);
-      expect(searchPagesInIndexSync(index, toFtsQuery('zzz'), 'zzz'), isEmpty);
+      expect(found.pages, [(page: 2, count: 2), (page: 3, count: 1)]);
+      expect(found.pattern!.pattern, queryPattern('hydraulic oil filter')!.pattern);
+      expect(searchPagesInIndexSync(index, toFtsQuery('zzz'), 'zzz').pages, isEmpty);
+    });
+
+    test('pages with the words together come first; others only when none has them', () {
+      // "the hydraulic" stands together on page 2; page 3 has both words apart.
+      final together = searchPagesInIndexSync(index, toFtsQuery('the hydraulic'), 'the hydraulic');
+      expect(together.pages, [(page: 2, count: 1)]);
+      // "oil caution" is never together: page 2 is kept and each word is marked.
+      final apart = searchPagesInIndexSync(index, toFtsQuery('oil caution'), 'oil caution');
+      expect(apart.pages, [(page: 2, count: 4)]);
+      expect(apart.pattern!.allMatches('OIL ... caution').length, 2);
     });
 
     test('a part number matches across a dash, space or line break', () {

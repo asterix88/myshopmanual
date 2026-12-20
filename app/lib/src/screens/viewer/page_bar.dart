@@ -108,29 +108,31 @@ class _PageBarState extends State<_PageBar> {
               const SizedBox(width: 6),
               SizedBox(
                 width: 64,
-                child: TextField(
-                  key: const Key('page-input'),
-                  controller: _field,
-                  focusNode: _focus,
-                  keyboardType: TextInputType.number,
-                  textInputAction: TextInputAction.go,
-                  textAlign: TextAlign.center,
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                  onSubmitted: _go,
-                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: Colors.white),
-                  cursorColor: Colors.white,
-                  decoration: InputDecoration(
-                    isDense: true,
-                    filled: true,
-                    fillColor: const Color(0x1FFFFFFF),
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(8),
-                      borderSide: const BorderSide(color: Color(0x38FFFFFF)),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(8),
-                      borderSide: const BorderSide(color: Color(0x38FFFFFF)),
+                child: TextSelectionTheme(
+                  data: AppColors.selectionOnHeader,
+                  child: TextField(
+                    key: const Key('page-input'),
+                    controller: _field,
+                    focusNode: _focus,
+                    keyboardType: TextInputType.number,
+                    textInputAction: TextInputAction.go,
+                    textAlign: TextAlign.center,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    onSubmitted: _go,
+                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: Colors.white),
+                    decoration: InputDecoration(
+                      isDense: true,
+                      filled: true,
+                      fillColor: const Color(0x1FFFFFFF),
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8),
+                        borderSide: const BorderSide(color: Color(0x38FFFFFF)),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8),
+                        borderSide: const BorderSide(color: Color(0x38FFFFFF)),
+                      ),
                     ),
                   ),
                 ),
