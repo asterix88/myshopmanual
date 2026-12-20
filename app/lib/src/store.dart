@@ -858,14 +858,9 @@ class AppStore extends ChangeNotifier {
   LastRead? lastReadIn(String unitId) =>
       unitLastRead[unitId] ?? (lastRead != null && fileByKey(lastRead!.fileKey)?.unitId == unitId ? lastRead : null);
 
-  /// The continue card's close button: hides Home's card, or with [unitId]
-  /// that unit's card, until the next page is read.
-  void hideLastRead({String? unitId}) {
-    if (unitId == null) {
-      lastRead = lastRead?.hide();
-    } else if (lastReadIn(unitId) case final read?) {
-      unitLastRead[unitId] = read.hide();
-    }
+  /// The × on Home's continue card: hides it until the next page is read.
+  void hideLastRead() {
+    lastRead = lastRead?.hide();
     _scheduleSave();
     notifyListeners();
   }

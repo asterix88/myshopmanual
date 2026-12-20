@@ -211,15 +211,11 @@ void main() {
       expect(store.units.single.files.single.key, file.key);
       expect(store.lastRead?.page, 3);
       expect(store.lastReadIn(file.unitId)?.page, 3);
-      store.hideLastRead(unitId: file.unitId);
-      expect(store.lastReadIn(file.unitId)?.hidden, isTrue);
-      expect(store.lastRead?.hidden, isFalse);
       store.hideLastRead();
       expect(store.lastRead?.hidden, isTrue);
-      // Reading again brings both cards back.
+      // Reading again brings the card back.
       store.setLastRead(file.key, 4);
       expect(store.lastRead?.hidden, isFalse);
-      expect(store.lastReadIn(file.unitId)?.hidden, isFalse);
       expect(store.isBookmarked(file.key, 2), isTrue);
 
       await store.deleteManuals([file.key]);

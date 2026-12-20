@@ -1,4 +1,4 @@
-// Continue cards on Home and on a unit page, for the mockup:
+// Home's continue card (with its ×) and a unit page's 'Terakhir dibuka', for the mockup:
 //   SHOTS_THEME=dark flutter test tool/continue_shot_test.dart --update-goldens
 import 'dart:io';
 
@@ -33,6 +33,8 @@ void main() {
       await store.signIn(testSession(), refreshNow: false);
       final pc210 = store.catalog.files.firstWhere((f) => f.unitId == 'PC210-10MO');
       final d155 = store.catalog.files.firstWhere((f) => f.unitId == 'D155A-6R');
+      await store.download(pc210, unitName: pc210.unitId);
+      await store.download(d155, unitName: d155.unitId);
       store.setLastRead(pc210.key, 236, section: 'Swing machinery');
       store.setLastRead(d155.key, 412, section: 'Track shoe');
       store.setThemeMode(themeMode);
@@ -51,13 +53,13 @@ void main() {
     await tester.pumpWidget(MyManualApp(store: store));
     await settle();
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('screenshots/lanjut_home_$themeMode.png'));
+    await tester.tap(find.byTooltip('Tutup').first);
+    await settle();
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('screenshots/lanjut_home_tutup_$themeMode.png'));
     await tester.tap(find.text('Excavator').first);
     await settle();
     await tester.tap(find.text('PC210-10MO').first);
     await settle();
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('screenshots/lanjut_unit_$themeMode.png'));
-    await tester.tap(find.byTooltip('Tutup').first);
-    await settle();
-    await expectLater(find.byType(MaterialApp), matchesGoldenFile('screenshots/lanjut_unit_tutup_$themeMode.png'));
   });
 }

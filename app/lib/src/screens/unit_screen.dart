@@ -13,7 +13,6 @@ import '../theme.dart';
 import '../widgets/app_icons.dart';
 import '../widgets/common.dart';
 import '../widgets/unit_icon.dart';
-import 'continue_reading.dart';
 import 'shell.dart';
 import 'viewer_screen.dart';
 
@@ -111,9 +110,6 @@ class _UnitScreenState extends State<UnitScreen> {
                 padding: const EdgeInsets.only(bottom: 12),
                 child: _SummaryCard(unit: unit, count: inFolder.length),
               ),
-            if (atTop)
-              if (store.lastReadIn(unit.id) case final read? when !read.hidden)
-                ContinueReadingCard(read: read, onClose: () => store.hideLastRead(unitId: unit.id)),
             if (!_editing && inFolder.length >= _filterFrom)
               Padding(
                 padding: const EdgeInsets.only(bottom: 14),
