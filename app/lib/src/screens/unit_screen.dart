@@ -13,6 +13,7 @@ import '../theme.dart';
 import '../widgets/app_icons.dart';
 import '../widgets/common.dart';
 import '../widgets/unit_icon.dart';
+import 'continue_reading.dart';
 import 'shell.dart';
 import 'viewer_screen.dart';
 
@@ -110,6 +111,9 @@ class _UnitScreenState extends State<UnitScreen> {
                 padding: const EdgeInsets.only(bottom: 12),
                 child: _SummaryCard(unit: unit, count: inFolder.length),
               ),
+            if (atTop)
+              if (store.lastReadIn(unit.id) case final read? when !read.hidden)
+                ContinueReadingCard(read: read, onClose: () => store.hideLastRead(unitId: unit.id)),
             if (!_editing && inFolder.length >= _filterFrom)
               Padding(
                 padding: const EdgeInsets.only(bottom: 14),
@@ -372,7 +376,8 @@ class _FileCard extends StatelessWidget {
     final hasNewVersion = downloaded && remote != null &&
         remote.pdf.sha256 != store.localManual(file.key)!.file.pdf.sha256;
     final withdrawn = downloaded && remote == null;
-    final lastPage = store.lastRead?.fileKey == file.key ? store.lastRead!.page : null;
+    final unitRead = store.lastReadIn(unit.id);
+    final lastPage = unitRead?.fileKey == file.key ? unitRead!.page : null;
     // Not downloaded: still readable straight from the server while online.
     final canRead = downloaded || (store.online == true && remote != null);
     final partial = downloaded || progress != null ? 0 : store.partialBytes(file);
