@@ -125,8 +125,8 @@ class UnitTabsPage extends StatelessWidget {
                         indicatorWeight: 3,
                         indicatorSize: TabBarIndicatorSize.label,
                         dividerColor: AppColors.line,
-                        labelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
-                        unselectedLabelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+                        labelStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                        unselectedLabelStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
                         tabs: [
                           for (final (icon, label) in tabs)
                             icon == null
@@ -208,7 +208,7 @@ class PageRowList extends StatelessWidget {
       // The bottom bar is drawn over the page (see HomeShell).
       padding: EdgeInsets.fromLTRB(16, 14, 16, 24 + MediaQuery.paddingOf(context).bottom),
       itemCount: rows.length + (hint == null ? 0 : 1) + after.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 12),
+      separatorBuilder: (_, _) => const SizedBox(height: 10),
       itemBuilder: (context, i) {
         final afterAt = i - rows.length - (hint == null ? 0 : 1);
         if (afterAt >= 0) return after[afterAt];
@@ -231,9 +231,9 @@ class PageRowList extends StatelessWidget {
                     child: Text(
                       row.title.toUpperCase(),
                       style: TextStyle(
-                        fontSize: 12,
+                        fontSize: 11,
                         fontWeight: FontWeight.w700,
-                        letterSpacing: 0.6,
+                        letterSpacing: 0.5,
                         color: AppColors.muted,
                       ),
                     ),
@@ -581,7 +581,7 @@ class _GroupCardState extends State<GroupCard> {
                         Flexible(
                           child: Text(
                             tidyTitle(widget.title),
-                            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.navy),
+                            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.navy),
                           ),
                         ),
                         const SizedBox(width: 8),
@@ -623,14 +623,14 @@ class GroupItemTile extends StatelessWidget {
         decoration: BoxDecoration(
           border: line ? Border(top: BorderSide(color: AppColors.line)) : null,
         ),
-        padding: const EdgeInsets.fromLTRB(16, 13, 12, 13),
+        padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
         child: Row(
           children: [
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(tidyTitle(item.title), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500)),
+                  Text(tidyTitle(item.title), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500, height: 1.35)),
                   if (item.subtitle case final sub?)
                     Padding(
                       padding: const EdgeInsets.only(top: 2),
