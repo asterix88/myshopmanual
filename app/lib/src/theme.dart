@@ -15,6 +15,14 @@ abstract final class AppColors {
   /// Secondary text and icons on [header].
   static const headerMuted = Color(0xFFC9D3E3);
 
+  /// Selected text in fields on [header]: orange, so the selection stands
+  /// out from the navy around it.
+  static const selectionOnHeader = TextSelectionThemeData(
+    cursorColor: Colors.white,
+    selectionColor: Color(0x99F08A1C),
+    selectionHandleColor: Color(0xFFF08A1C),
+  );
+
   static Color _pick(int light, int night) => Color(dark ? night : light);
 
   /// Buttons, active tab, links.

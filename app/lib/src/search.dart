@@ -264,34 +264,61 @@ RegExp? queryPattern(String text) {
   return RegExp(words.join(r'[^A-Za-z0-9]*'), caseSensitive: false);
 }
 
+/// Each word of [text] on its own, for pages where the index found the
+/// words apart from each other.
+RegExp? wordsPattern(String text) {
+  final words = text
+      .split(RegExp(r'[^A-Za-z0-9]+'))
+      .where((w) => w.isNotEmpty)
+      .map(RegExp.escape)
+      .toList();
+  if (words.isEmpty) return null;
+  return RegExp(words.join('|'), caseSensitive: false);
+}
+
 /// A page of one manual that matches a search, and how often the words
-/// appear on it (at least 1: the index can match words that are apart).
+/// appear on it (at least 1).
 typedef PageMatch = ({int page, int count});
+
+/// The pages of one manual matching a search, and the pattern that marks
+/// the matches on them: the words together, or each word apart when the
+/// manual has them only apart.
+typedef PageSearch = ({List<PageMatch> pages, RegExp? pattern});
 
 /// Every page of one manual's index that matches [text], in page order.
 /// Used by the viewer, so a manual read online is searched in full without
 /// fetching its pages first.
-Future<List<PageMatch>> searchPagesInIndex(String indexPath, String text) {
+Future<PageSearch> searchPagesInIndex(String indexPath, String text) {
   final query = toFtsQuery(text);
-  if (query.isEmpty) return Future.value(const []);
+  if (query.isEmpty) return Future.value((pages: const <PageMatch>[], pattern: null));
   return runInBackground(() => searchPagesInIndexSync(indexPath, query, text), files: [indexPath]);
 }
 
-List<PageMatch> searchPagesInIndexSync(String indexPath, String ftsQuery, String text) {
-  final pattern = queryPattern(text);
+/// Like Xodo, pages with the words together ("starting system") come
+/// first: when there are any, pages that only have the words apart are
+/// left out, since nothing on them could be marked as the phrase.
+PageSearch searchPagesInIndexSync(String indexPath, String ftsQuery, String text) {
+  final phrase = queryPattern(text);
+  final words = wordsPattern(text);
   final db = openIndex(indexPath);
   try {
     final rows = db.select('SELECT page, text FROM pages WHERE pages MATCH ?', [ftsQuery]);
-    final pages = [
-      for (final row in rows)
-        (
-          page: row['page'] as int,
-          count: math.max(1, pattern?.allMatches(row['text'] as String).length ?? 1),
-        ),
-    ]..sort((a, b) => a.page.compareTo(b.page));
-    return pages;
+    /// Pages with their number of [pattern] matches; with [keepEmpty]
+    /// also those with none (counted once).
+    List<PageMatch> count(RegExp? pattern, {required bool keepEmpty}) {
+      final pages = <PageMatch>[];
+      for (final row in rows) {
+        final n = pattern?.allMatches(row['text'] as String).length ?? 1;
+        if (n > 0 || keepEmpty) pages.add((page: row['page'] as int, count: math.max(1, n)));
+      }
+      return pages..sort((a, b) => a.page.compareTo(b.page));
+    }
+
+    final together = count(phrase, keepEmpty: false);
+    if (together.isNotEmpty) return (pages: together, pattern: phrase);
+    return (pages: count(words, keepEmpty: true), pattern: words);
   } on SqliteException {
-    return const [];
+    return (pages: const <PageMatch>[], pattern: null);
   } finally {
     db.close();
   }
