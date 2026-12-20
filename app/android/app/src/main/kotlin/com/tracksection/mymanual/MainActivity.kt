@@ -5,6 +5,8 @@ import android.app.ApplicationExitInfo
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -93,11 +95,13 @@ class MainActivity : FlutterActivity() {
             val name = call.argument<String>("name") ?: ""
             when (call.method) {
                 "supported" -> result.success(PublicDownloads.supported)
-                "exists" -> result.success(PublicDownloads.exists(this, name))
+                // MediaStore can take seconds on a full Download folder; off
+                // the main thread so the screen keeps taking touches (ANR).
+                "exists" -> inBackground(result) { PublicDownloads.exists(this, name) }
                 "save" -> PublicDownloads.save(this, call.argument<String>("path")!!, name) { error ->
                     if (error == null) result.success(null) else result.error("save", error, null)
                 }
-                "open" -> result.success(PublicDownloads.open(this, name))
+                "open" -> inBackground(result) { PublicDownloads.open(this, name) }
                 "free" -> result.success(android.os.StatFs(android.os.Environment.getExternalStorageDirectory().path).availableBytes)
                 else -> result.notImplemented()
             }
@@ -149,6 +153,20 @@ class MainActivity : FlutterActivity() {
      *  Flutter's haptic feedback stays silent when the phone's touch
      *  vibration setting is off. */
     @Suppress("DEPRECATION")
+    /** Runs [work] on a worker thread and answers [result] on the main one. */
+    private fun <T> inBackground(result: MethodChannel.Result, work: () -> T) {
+        val main = Handler(Looper.getMainLooper())
+        Thread {
+            val value = try {
+                work()
+            } catch (e: Exception) {
+                main.post { result.error("failed", e.message, null) }
+                return@Thread
+            }
+            main.post { result.success(value) }
+        }.start()
+    }
+
     private fun buzzError() {
         val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             (getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator
