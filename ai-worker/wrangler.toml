@@ -77,6 +77,9 @@ WEB_ORIGIN = "https://app.mymanual.my.id"
 # 2027 the tabs get a new year: change INSPECTION_TAB with them.
 INSPECTION_SHEET_ID = "1fm-KQv-b1ZKV08oT45LJ-GxEL6meSieANMF-Bf-Tw-E"
 INSPECTION_TAB = "INSPECTION {SECTION} OPEN 2026"
+# Kelola manual (src/manage.ts) starts the "Build manual" workflow of this
+# repository after an upload.
+GITHUB_REPO = "asterix88/myshopmanual"
 
 # Secrets, never in this file:
 #   DEEPSEEK_API_KEY  key from platform.deepseek.com, uploaded by the workflow
@@ -93,5 +96,9 @@ INSPECTION_TAB = "INSPECTION {SECTION} OPEN 2026"
 #                     secrets of the same names
 #   GOOGLE_SERVICE_ACCOUNT  instead of the Apps Script: a Google Cloud
 #                     service account's JSON key (needs a Cloud project)
+#   MANUAL_BUILD_TOKEN  GitHub token that may start the "Build manual"
+#                     workflow (fine-grained, this repository, Contents:
+#                     Read and write); uploaded by the workflow from the
+#                     GitHub secret of the same name
 #   APP_TOKEN         optional; when set (npx wrangler secret put APP_TOKEN), the
 #                     app must send it, so also set the GitHub secret AI_TOKEN

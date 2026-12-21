@@ -3,6 +3,7 @@ import { errors } from "./errors";
 import { feedback } from "./feedback";
 import { handleFiles } from "./files";
 import { handleInspection, scheduledInspection, type InspectionEnv } from "./inspection";
+import { handleManage, type ManageEnv } from "./manage";
 import { handleQuiz, type QuizEnv } from "./quiz";
 import { scheduledJobs, scheduledQuiz } from "./quiz-cron";
 import { handleStats, recordRating, type StatsEnv } from "./stats";
@@ -12,7 +13,7 @@ export { Stats } from "./stats";
 
 const NIGHTLY_CRON = "0 21 * * *";
 
-export interface Env extends StatsEnv, QuizEnv, InspectionEnv {
+export interface Env extends StatsEnv, QuizEnv, InspectionEnv, ManageEnv {
   GROQ_API_KEY?: string;
   DEEPSEEK_API_KEY?: string;
   APP_TOKEN?: string;
@@ -372,6 +373,8 @@ async function handle(
   if (quiz) return quiz;
   const inspection = await handleInspection(request, env, url.pathname);
   if (inspection) return inspection;
+  const manage = await handleManage(request, env, url.pathname);
+  if (manage) return manage;
   if (request.method === "GET" && url.pathname === "/") {
     return json({ ok: true, model: env.MODEL });
   }

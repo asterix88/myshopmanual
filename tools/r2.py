@@ -93,8 +93,11 @@ class Bucket:
         self.s3.put_object(Bucket=self.name, Key=key, Body=text.encode("utf-8"),
                            ContentType=content_type(key), CacheControl="no-cache")
 
-    def copy(self, key: str, new_key: str) -> None:
-        self.s3.copy_object(Bucket=self.name, Key=new_key, CopySource={"Bucket": self.name, "Key": key})
+    def copy(self, key: str, new_key: str, metadata: dict[str, str] | None = None) -> None:
+        """Copies key to new_key, with new metadata when given."""
+        extra = ({"Metadata": metadata, "MetadataDirective": "REPLACE", "ContentType": content_type(new_key)}
+                 if metadata else {})
+        self.s3.copy_object(Bucket=self.name, Key=new_key, CopySource={"Bucket": self.name, "Key": key}, **extra)
 
     def delete(self, key: str) -> None:
         self.s3.delete_object(Bucket=self.name, Key=key)

@@ -68,6 +68,7 @@ class Job:
     section: str
     kelompok: str
     actions: list = field(default_factory=list)
+    by: str = ""  # NRP of the admin who asked
 
 
 def now() -> str:
@@ -90,7 +91,7 @@ def queued_jobs(bucket) -> list[Job]:
             continue
         data = json.loads(bucket.read_text(key))
         jobs.append(Job(job_id, data["unit"], data.get("section") or DEFAULT_SECTION,
-                        (data.get("kelompok") or "").upper(), data.get("actions", [])))
+                        (data.get("kelompok") or "").upper(), data.get("actions", []), data.get("by", "")))
     return jobs
 
 
@@ -110,7 +111,7 @@ def is_setting(key: str) -> bool:
 
 def set_status(bucket, job: Job, state: str, message: str = "") -> None:
     bucket.write_text(f"{STATUS}{job.id}.json", json.dumps(
-        {"job": job.id, "unit": job.unit, "state": state, "message": message, "updated_at": now()}))
+        {"job": job.id, "unit": job.unit, "by": job.by, "state": state, "message": message, "updated_at": now()}))
     print(f"[{job.unit}] {job.id}: {state}" + (f" ({message})" if message else ""))
 
 
@@ -218,15 +219,18 @@ def pdf_problems(dist: Path, old: dict, new: dict, built: set[str]) -> list[str]
     return problems
 
 
-def removed_and_replaced(old: dict, new: dict, built: set[str]) -> tuple[list[str], list[str]]:
+def removed_and_replaced(old: dict, new: dict, built: set[str]) -> tuple[list[str], dict[str, dict]]:
     """The built units' objects no longer in the catalog (to delete), and
     their manuals that are replaced or deleted (to keep in trash/ first;
-    indexes and spek.pdf are made again from them)."""
+    indexes and spek.pdf are made again from them), each with where it
+    came from, so Kelola manual can put it back."""
     old_units = [u for u in old.get("units", []) if u["id"] in built]
     old_paths, new_paths = catalog_paths({"units": old_units}), catalog_paths(new)
     removed = sorted(k for k in old_paths if k not in new_paths)
-    manuals = {f["pdf"]["path"]: f["pdf"]["sha256"] for u in old_units for f in u["files"]}
-    replaced = sorted(k for k, sha in manuals.items() if new_paths.get(k) != sha)
+    replaced = {
+        f["pdf"]["path"]: {"unit": u["id"], "section": u.get("section") or DEFAULT_SECTION,
+                           "kelompok": u.get("kelompok", ""), "source_path": restore_path(f)}
+        for u in old_units for f in u["files"] if new_paths.get(f["pdf"]["path"]) != f["pdf"]["sha256"]}
     return removed, replaced
 
 
@@ -289,9 +293,9 @@ class Run:
         """Uploads the build like update.bat; returns the PDFs uploaded."""
         removed, replaced = removed_and_replaced(old, new, built)
         day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-        for key in replaced:
+        for key, origin in replaced.items():
             if self.bucket.exists(key):
-                self.bucket.copy(key, f"{TRASH}{day}/{key}")
+                self.bucket.copy(key, f"{TRASH}{day}/{key}", metadata=origin)
         # Only what this run built: the other units' files are not in dist/.
         wanted = catalog_paths({"units": [u for u in new["units"] if u["id"] in built], "apl": new.get("apl", [])})
         to_upload, _ = plan(wanted, self.bucket.sha256, [], prune=False)

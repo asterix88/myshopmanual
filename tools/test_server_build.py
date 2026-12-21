@@ -123,7 +123,8 @@ class CatalogChecksTest(unittest.TestCase):
         new = {"units": [unit("PC210", ("sm", "a"), ("omm", "e")), unit("D85", ("sm", "d"))]}
         removed, replaced = sb.removed_and_replaced(old, new, {"PC210"})
         self.assertEqual(removed, ["units/PC210/pb.pdf", "units/PC210/pb.sqlite"])
-        self.assertEqual(replaced, ["units/PC210/omm.pdf", "units/PC210/pb.pdf"])
+        self.assertEqual(sorted(replaced), ["units/PC210/omm.pdf", "units/PC210/pb.pdf"])
+        self.assertEqual(replaced["units/PC210/pb.pdf"]["source_path"], "pb.pdf")
 
 
 if __name__ == "__main__":
