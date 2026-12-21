@@ -148,6 +148,7 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
         _session = s;
         _shownAt = DateTime.now();
       });
+      unawaited(_api.prefetchImages(_queue.skip(_i)));
       if (_i >= _queue.length) unawaited(_finish());
     } catch (e) {
       if (mounted) setState(() => _error = e);
@@ -404,7 +405,7 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
               Text(q.prompt, style: const TextStyle(fontSize: 17, height: 1.45, fontWeight: FontWeight.w600)),
               if (q.image != null) ...[
                 const SizedBox(height: 12),
-                QuizPicture(api: _api, questionId: q.id),
+                QuizPicture(api: _api, questionId: q.id, imageKey: q.image),
               ],
               const SizedBox(height: 16),
               for (final (i, choice) in q.choices.indexed) ...[

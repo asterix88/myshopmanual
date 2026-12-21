@@ -5,10 +5,13 @@ part of '../quiz_screen.dart';
 /// The picture of a "gambar" question: the manual's drawing with its numbers
 /// and without its words. Tap to see it full screen and zoom in.
 class QuizPicture extends StatefulWidget {
-  const QuizPicture({super.key, required this.api, required this.questionId, this.height = 220});
+  const QuizPicture({super.key, required this.api, required this.questionId, this.imageKey, this.height = 220});
 
   final QuizApi api;
   final String questionId;
+
+  /// QuizQuestion.image: lets the picture be kept on the phone.
+  final String? imageKey;
   final double height;
 
   @override
@@ -16,13 +19,19 @@ class QuizPicture extends StatefulWidget {
 }
 
 class _QuizPictureState extends State<QuizPicture> {
-  late Future<Uint8List> _bytes = widget.api.image(widget.questionId);
+  late Future<Uint8List> _bytes = _load();
+
+  Future<Uint8List> _load() => widget.api.image(widget.questionId, key: widget.imageKey);
 
   @override
   void didUpdateWidget(QuizPicture old) {
     super.didUpdateWidget(old);
-    if (old.questionId != widget.questionId) _bytes = widget.api.image(widget.questionId);
+    if (old.questionId != widget.questionId || old.imageKey != widget.imageKey) _bytes = _load();
   }
+
+  void _retry() => setState(() {
+        _bytes = _load();
+      });
 
   @override
   Widget build(BuildContext context) {
@@ -30,12 +39,14 @@ class _QuizPictureState extends State<QuizPicture> {
       future: _bytes,
       builder: (context, snap) {
         final bytes = snap.data;
+        // A retry keeps the old error in the snapshot while it loads.
+        final failed = snap.hasError && snap.connectionState == ConnectionState.done;
         return Semantics(
           label: 'Gambar soal. Ketuk untuk perbesar',
           button: bytes != null,
           child: GestureDetector(
             onTap: bytes == null
-                ? (snap.hasError ? () => setState(() => _bytes = widget.api.image(widget.questionId)) : null)
+                ? (failed ? _retry : null)
                 : () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => _PictureZoom(bytes: bytes))),
             child: Container(
               height: widget.height,
@@ -62,8 +73,8 @@ class _QuizPictureState extends State<QuizPicture> {
                       ],
                     )
                   : Center(
-                      child: snap.hasError
-                          ? Text('Gagal dimuat. Ketuk lagi',
+                      child: failed
+                          ? Text('Gagal dimuat. Ketuk untuk coba lagi',
                               style: TextStyle(fontSize: 12, color: AppColors.muted))
                           : const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2)),
                     ),

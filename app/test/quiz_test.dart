@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:mymanual/src/auth.dart' show AuthException;
 import 'package:mymanual/src/models.dart';
 import 'package:mymanual/src/page_image.dart';
 import 'package:mymanual/src/quiz.dart';
@@ -108,6 +109,66 @@ void main() {
     });
     return store;
   }
+
+  test('a quiz picture is retried once, shared between callers and kept on the phone', () async {
+    var up = false;
+    var calls = 0;
+    final png = Uint8List.fromList([1, 2, 3]);
+    final client = MockClient((request) async {
+      if (request.url.path.startsWith('/quiz/image/')) {
+        calls++;
+        if (!up) throw const SocketException('offline');
+        return http.Response.bytes(png, 200);
+      }
+      return fixtureServer().send(http.Request(request.method, request.url)).then(http.Response.fromStream);
+    });
+    final store = await AppStore.open(root: root, client: client);
+    await store.signIn(testSession(), refreshNow: false);
+    final api = QuizApi(store, client);
+
+    await expectLater(api.image('pic1', key: 'quiz/img/pic1-a.png'), throwsA(isA<AuthException>()));
+    expect(calls, 2);
+
+    up = true;
+    calls = 0;
+    final both = await Future.wait([api.image('pic1', key: 'quiz/img/pic1-a.png'), api.image('pic1')]);
+    expect(both, [png, png]);
+    expect(calls, 1);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(File('${root.path}/quiz_images/pic1-a.png').readAsBytesSync(), png);
+    store.dispose();
+  });
+
+  testWidgets('tapping a failed quiz picture shows loading, then the picture', (tester) async {
+    var up = false;
+    final client = MockClient((request) async {
+      if (request.url.path.startsWith('/quiz/image/')) {
+        if (!up) throw const SocketException('offline');
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+        return http.Response.bytes(base64Decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='), 200);
+      }
+      return fixtureServer().send(http.Request(request.method, request.url)).then(http.Response.fromStream);
+    });
+    final store = await openStore(tester, client);
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: QuizPicture(api: QuizApi(store, client), questionId: 'pic2')),
+    ));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+    await tester.pump();
+    expect(find.text('Gagal dimuat. Ketuk untuk coba lagi'), findsOneWidget);
+
+    up = true;
+    await tester.tap(find.byType(QuizPicture));
+    await tester.pump();
+    expect(find.text('Gagal dimuat. Ketuk untuk coba lagi'), findsNothing);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump();
+    expect(find.text('Ketuk untuk perbesar'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await tester.runAsync(() async => store.dispose());
+  });
 
   Future<void> settle(WidgetTester tester) async {
     for (var i = 0; i < 6; i++) {

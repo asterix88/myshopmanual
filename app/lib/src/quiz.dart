@@ -345,24 +345,95 @@ class QuizApi {
   /// picture on screen knows to show the new one.
   static int imageVersion(String questionId) => _versions[questionId] ?? 0;
 
-  /// The picture of a "gambar" question, kept in memory once loaded.
-  Future<Uint8List> image(String questionId) async {
+  static final _loading = <String, Future<Uint8List>>{};
+
+  /// The picture of a question, kept in memory once loaded. With [key]
+  /// (QuizQuestion.image, a new name for every new picture) it is also kept
+  /// on the phone, so a question that comes back shows it at once.
+  /// Calls for the same picture share one download.
+  Future<Uint8List> image(String questionId, {String? key}) {
     final known = _images[questionId];
-    if (known != null) return known;
+    if (known != null) return Future.value(known);
+    // A block body: returning the removed future would make it wait for itself.
+    return _loading[questionId] ??= _loadImage(questionId, key).whenComplete(() {
+      _loading.remove(questionId);
+    });
+  }
+
+  /// Loads the pictures of [questions] one after another, so each is ready
+  /// before its question is shown. Failures are left for the question itself.
+  Future<void> prefetchImages(Iterable<QuizQuestion> questions) async {
+    for (final q in questions.where((q) => q.image != null)) {
+      try {
+        await image(q.id, key: q.image);
+      } on Exception {
+        // Shown again with "Ketuk untuk coba lagi" when the question opens.
+      }
+    }
+  }
+
+  Future<Uint8List> _loadImage(String questionId, String? key) async {
+    final file = _imageFile(key);
+    if (file != null && file.existsSync()) {
+      try {
+        return _remember(questionId, await file.readAsBytes());
+      } on FileSystemException {
+        // Unreadable: download it again.
+      }
+    }
+    final bytes = await _downloadImage(questionId);
+    if (file != null) unawaited(_saveImage(file, bytes));
+    return _remember(questionId, bytes);
+  }
+
+  Future<Uint8List> _downloadImage(String questionId) async {
     final session = store.session;
     if (session == null) throw AuthException('login', 'Sesi berakhir. Silakan login kembali');
-    final http.Response response;
-    try {
-      response = await client
-          .get(_base.resolve('/quiz/image/${Uri.encodeComponent(questionId)}'), headers: {sessionHeader: session.token})
-          .timeout(const Duration(seconds: 30));
-    } on Exception {
-      throw AuthException('network', 'Koneksi terputus');
+    final url = _base.resolve('/quiz/image/${Uri.encodeComponent(questionId)}');
+    http.Response? response;
+    for (var attempt = 0; response == null; attempt++) {
+      try {
+        response = await client.get(url, headers: {sessionHeader: session.token}).timeout(const Duration(seconds: 45));
+      } on Exception {
+        if (attempt > 0) throw AuthException('network', 'Koneksi terputus');
+      }
     }
     if (response.statusCode != 200) throw AuthException('server', 'Gambar soal tidak ada.');
-    if (_images.length > 30) _images.clear();
-    return _images[questionId] = response.bodyBytes;
+    return response.bodyBytes;
   }
+
+  Uint8List _remember(String questionId, Uint8List bytes) {
+    if (_images.length > 30) _images.clear();
+    return _images[questionId] = bytes;
+  }
+
+  Directory get _imageDir => Directory('${store.root.path}/quiz_images');
+
+  /// Where the picture named [key] is kept on the phone; none on the web.
+  File? _imageFile(String? key) {
+    if (key == null || kIsWeb) return null;
+    final name = key.split('/').last.replaceAll(RegExp(r'[^\w.-]'), '_');
+    return File('${_imageDir.path}/$name');
+  }
+
+  /// Saves a downloaded picture, keeping only the newest [_keptImages].
+  Future<void> _saveImage(File file, Uint8List bytes) async {
+    try {
+      await _imageDir.create(recursive: true);
+      await file.writeAsBytes(bytes, flush: true);
+      final files = _imageDir.listSync().whereType<File>().toList();
+      if (files.length <= _keptImages) return;
+      final age = {for (final f in files) f: await f.lastModified()};
+      files.sort((a, b) => age[b]!.compareTo(age[a]!));
+      for (final old in files.skip(_keptImages)) {
+        await old.delete();
+      }
+    } on FileSystemException {
+      // Not kept: it is downloaded again next time.
+    }
+  }
+
+  static const _keptImages = 200;
 
   Future<List<AdminQuestion>> questions(String status) async {
     final data = await _call('/admin/quiz/questions', {'status': status});

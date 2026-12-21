@@ -71,7 +71,7 @@ class _QuizPreviewScreenState extends State<QuizPreviewScreen> {
               Text(q.prompt, style: const TextStyle(fontSize: 17, height: 1.45, fontWeight: FontWeight.w600)),
               if (q.image != null) ...[
                 const SizedBox(height: 12),
-                QuizPicture(api: widget.api, questionId: q.id),
+                QuizPicture(api: widget.api, questionId: q.id, imageKey: q.image),
               ] else if (q.needsPagePicture) ...[
                 const SizedBox(height: 12),
                 _PendingPicture(page: q.page),
