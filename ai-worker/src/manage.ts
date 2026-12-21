@@ -140,7 +140,7 @@ async function createJob(env: ManageEnv, b: Record<string, unknown>, by: string,
     actions,
   };
   await env.BUCKET.put(`${INBOX}${job}/job.json`, JSON.stringify(spec), { httpMetadata: { contentType: "application/json" } });
-  await writeStatus(env, job, spec, "queued");
+  await writeStatus(env, job, { unit, by, summary: spec.summary }, "queued");
   return json({ job, started: await startBuild(env) });
 }
 
