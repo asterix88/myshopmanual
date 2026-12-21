@@ -17,10 +17,17 @@ import 'unit_files.dart';
 /// unit's PDFs and follow the server build. Three columns: the server's
 /// units, the picked unit's files, and its build.
 class ManageScreen extends StatefulWidget {
-  const ManageScreen({super.key, this.api});
+  const ManageScreen({super.key, this.api, this.unitId, this.trash = false, this.onPlaceChanged});
 
   /// Tests pass their own server.
   final ManageApi? api;
+
+  /// Where to open, from the web address; see [ManageController.start].
+  final String? unitId;
+  final bool trash;
+
+  /// See [ManageController.onPlaceChanged].
+  final void Function(String? unitId, {required bool trash})? onPlaceChanged;
 
   @override
   State<ManageScreen> createState() => _ManageScreenState();
@@ -38,7 +45,8 @@ class _ManageScreenState extends State<ManageScreen> {
     final store = StoreScope.read(context);
     _c = ManageController(store, widget.api ?? ManageApi(AdminApi(store, _client)))
       ..onMessage = _notify
-      ..start();
+      ..onPlaceChanged = widget.onPlaceChanged
+      ..start(unitId: widget.unitId, trash: widget.trash);
     _stopDrops = watchPdfDrops(
       onDragging: (on) => setState(() => _dragging = on && _c.unit != null && !_c.showTrash),
       onDrop: (files) {

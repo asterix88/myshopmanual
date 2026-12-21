@@ -72,8 +72,16 @@ class ManageController extends ChangeNotifier {
     return [...?current?.files]..sort((a, b) => a.sourcePath.toLowerCase().compareTo(b.sourcePath.toLowerCase()));
   }
 
-  Future<void> start() async {
-    unit = units.firstOrNull;
+  /// Told when the page shows another unit or the trash, so the web
+  /// address can follow (/admin/kelola-manual/PC210-10M0, .../sampah).
+  void Function(String? unitId, {required bool trash})? onPlaceChanged;
+
+  /// Opens on [unitId] (any case) or the trash, as a web address asked;
+  /// otherwise on the first unit.
+  Future<void> start({String? unitId, bool trash = false}) async {
+    final wanted = unitId?.toLowerCase();
+    unit = units.where((u) => u.id.toLowerCase() == wanted).firstOrNull ?? units.firstOrNull;
+    showTrash = trash;
     await Future.wait([_loadBuilds(), _loadTrash(), _loadSpekHapus()]);
   }
 
@@ -82,12 +90,14 @@ class ManageController extends ChangeNotifier {
     showTrash = false;
     spekHapus = null;
     notifyListeners();
+    onPlaceChanged?.call(u.id, trash: false);
     _loadSpekHapus();
   }
 
   void openTrash() {
     showTrash = true;
     notifyListeners();
+    onPlaceChanged?.call(null, trash: true);
     _loadTrash();
   }
 

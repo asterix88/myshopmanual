@@ -135,6 +135,25 @@ void main() {
     store.dispose();
   });
 
+  test('a web address opens a unit or the trash, and follows the page', () async {
+    final server = FakeManageServer();
+    final store = await openStore();
+    final api = ManageApi(AdminApi(store, server.client, base: Uri.parse('https://ai.test')));
+    final places = <String>[];
+    final c = ManageController(store, api)..onPlaceChanged = (id, {required trash}) => places.add(trash ? 'sampah' : id!);
+    await c.start(unitId: 'test1');
+    expect(c.unit!.id, 'TEST1');
+    c.openTrash();
+    c.select(c.units.single);
+    expect(places, ['sampah', 'TEST1']);
+    final opened = ManageController(store, api);
+    await opened.start(trash: true);
+    expect(opened.showTrash, isTrue);
+    c.dispose();
+    opened.dispose();
+    store.dispose();
+  });
+
   testWidgets('the page: tree, files, a failed build and the trash', (tester) async {
     final server = FakeManageServer()
       ..builds = [
