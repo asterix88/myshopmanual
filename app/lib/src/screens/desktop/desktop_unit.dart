@@ -311,7 +311,8 @@ class _DocRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final lastPage = store.lastRead?.fileKey == file.key ? store.lastRead!.page : null;
+    final unitRead = store.lastReadIn(file.unitId);
+    final lastPage = unitRead?.fileKey == file.key ? unitRead!.page : null;
     final note = [
       if (file.folder.isNotEmpty) file.folder.join(' / '),
       if (lastPage != null) 'Terakhir dibuka hlm $lastPage',

@@ -158,7 +158,11 @@ class AppStore extends ChangeNotifier {
   List<String> recentSearches = [];
   static const maxRecentSearches = 5;
   bool _seenInitialized = false;
+  /// The page last read in any manual (Home's continue card).
   LastRead? lastRead;
+
+  /// The page last read per unit id (each unit page's continue card).
+  Map<String, LastRead> unitLastRead = {};
 
   /// When the app was last in use on this phone; the opening animation only
   /// plays after a day or more away.
@@ -220,6 +224,10 @@ class AppStore extends ChangeNotifier {
       _seenInitialized = json['seen_initialized'] as bool? ?? false;
       final lr = json['last_read'];
       lastRead = lr == null ? null : LastRead.fromJson(lr as Map<String, dynamic>);
+      unitLastRead = {
+        for (final e in (json['last_read_units'] as Map<String, dynamic>? ?? {}).entries)
+          e.key: LastRead.fromJson(e.value as Map<String, dynamic>),
+      };
       bookmarks = {
         for (final e in (json['bookmarks'] as Map<String, dynamic>? ?? {}).entries)
           e.key: (e.value as List).cast<int>(),
@@ -422,6 +430,7 @@ class AppStore extends ChangeNotifier {
       local = {};
       bookmarks = {};
       lastRead = null;
+      unitLastRead = {};
       if (kIsWeb) {
         catalog = Catalog.empty;
         await _deleteIfExists(_catalogFile);
@@ -637,6 +646,7 @@ class AppStore extends ChangeNotifier {
       'searches': recentSearches,
       'seen_initialized': _seenInitialized,
       'last_read': lastRead?.toJson(),
+      'last_read_units': {for (final e in unitLastRead.entries) e.key: e.value.toJson()},
       'bookmarks': bookmarks,
       'device_id': _deviceId,
       if (lastActive case final t?) 'last_active': t.toIso8601String(),
@@ -841,6 +851,19 @@ class AppStore extends ChangeNotifier {
 
   void setLastRead(String fileKey, int page, {String? section}) {
     lastRead = LastRead(fileKey: fileKey, page: page, section: section);
+    if (fileByKey(fileKey)?.unitId case final unitId?) unitLastRead[unitId] = lastRead!;
+    _scheduleSave();
+    notifyListeners();
+  }
+
+  /// The page last read in [unitId]'s manuals. Before per-unit reads were
+  /// kept, only [lastRead] was saved: it still counts for its own unit.
+  LastRead? lastReadIn(String unitId) =>
+      unitLastRead[unitId] ?? (lastRead != null && fileByKey(lastRead!.fileKey)?.unitId == unitId ? lastRead : null);
+
+  /// The × on Home's continue card: hides it until the next page is read.
+  void hideLastRead() {
+    lastRead = lastRead?.hide();
     _scheduleSave();
     notifyListeners();
   }

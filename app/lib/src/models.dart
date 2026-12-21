@@ -454,20 +454,31 @@ class LocalManual {
       };
 }
 
+/// The page a manual was left at. [hidden] is set by the card's close
+/// button and cleared by the next page read.
 class LastRead {
-  const LastRead({required this.fileKey, required this.page, this.section});
+  const LastRead({required this.fileKey, required this.page, this.section, this.hidden = false});
 
   factory LastRead.fromJson(Map<String, dynamic> json) => LastRead(
         fileKey: json['file'] as String,
         page: json['page'] as int,
         section: json['section'] as String?,
+        hidden: json['hidden'] as bool? ?? false,
       );
 
   final String fileKey;
   final int page;
   final String? section;
+  final bool hidden;
 
-  Map<String, dynamic> toJson() => {'file': fileKey, 'page': page, 'section': section};
+  LastRead hide() => LastRead(fileKey: fileKey, page: page, section: section, hidden: true);
+
+  Map<String, dynamic> toJson() => {
+        'file': fileKey,
+        'page': page,
+        'section': section,
+        if (hidden) 'hidden': true,
+      };
 }
 
 enum UpdateKind { added, newVersion, withdrawn }
