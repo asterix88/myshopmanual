@@ -19,7 +19,7 @@
 // takes jobs whose job.json exists, so a half-finished upload is never built.
 
 import { requireAdmin, type AuthEnv } from "./auth";
-import { cleanActions, cleanPath, INBOX, JOB_ID, jobSummary, newJobId } from "./manage-rules.ts";
+import { cleanActions, cleanPath, INBOX, JOB_ID, jobSummary, newJobId, UNIT_NAME } from "./manage-rules.ts";
 import { json, readBody } from "./quiz.ts";
 
 export interface ManageEnv extends AuthEnv {
@@ -121,7 +121,7 @@ async function uploadAbort(env: ManageEnv, b: Record<string, unknown>) {
 async function createJob(env: ManageEnv, b: Record<string, unknown>, by: string, restored = false) {
   const job = String(b.job ?? "");
   const unit = String(b.unit ?? "").trim();
-  if (!JOB_ID.test(job) || !/^[\w .&()+-]{1,60}$/.test(unit)) {
+  if (!JOB_ID.test(job) || !UNIT_NAME.test(unit)) {
     return json({ error: "bad_request", message: "Unit atau job tidak valid." }, 400);
   }
   const actions = cleanActions(job, b.actions ?? []);

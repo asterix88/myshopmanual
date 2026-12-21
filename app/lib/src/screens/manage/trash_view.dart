@@ -49,11 +49,17 @@ class TrashView extends StatelessWidget {
               for (final item in items)
                 Container(
                   padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-                  decoration: BoxDecoration(border: Border(top: BorderSide(color: AppColors.divider))),
+                  decoration: BoxDecoration(
+                    border: Border(top: BorderSide(color: AppColors.divider)),
+                  ),
                   child: Row(
                     children: [
                       Expanded(
-                        child: Text(item.name, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                        child: Text(
+                          item.name,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                        ),
                       ),
                       SizedBox(width: 120, child: Text(item.unit, style: small)),
                       SizedBox(width: 80, child: Text(formatSize(item.size), style: small)),
@@ -63,7 +69,7 @@ class TrashView extends StatelessWidget {
                         child: Align(
                           alignment: Alignment.centerRight,
                           child: OutlinedButton(
-                            onPressed: item.path.isEmpty ? null : () => controller.restore(item),
+                            onPressed: item.path.isEmpty || controller.sending ? null : () => controller.restore(item),
                             child: const Text('Pulihkan'),
                           ),
                         ),

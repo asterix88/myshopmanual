@@ -22,7 +22,7 @@ class UnitFiles extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _DropZone(unit: c.unit!.id, onPick: () async => c.addFiles(await pickPdfs())),
-        for (final task in c.uploads) ...[
+        for (final task in c.unitUploads) ...[
           const SizedBox(height: 12),
           _UploadCard(task: task, onClose: () => task.error == null ? c.cancel(task) : c.dismiss(task)),
         ],
@@ -59,7 +59,10 @@ class _DropZone extends StatelessWidget {
                   style: TextStyle(fontSize: 12, color: AppColors.muted),
                   children: [
                     const TextSpan(text: 'atau '),
-                    TextSpan(text: 'pilih file', style: TextStyle(color: AppColors.navy, fontWeight: FontWeight.w600)),
+                    TextSpan(
+                      text: 'pilih file',
+                      style: TextStyle(color: AppColors.navy, fontWeight: FontWeight.w600),
+                    ),
                     TextSpan(text: ' · masuk ke $unit'),
                   ],
                 ),
@@ -92,7 +95,11 @@ class _UploadCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(task.file.name, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                Text(
+                  task.file.name,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                ),
                 const SizedBox(height: 8),
                 Row(
                   children: [
@@ -108,7 +115,10 @@ class _UploadCard extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 12),
-                    Text(line, style: TextStyle(fontSize: 12, color: error == null ? AppColors.muted : AppColors.danger)),
+                    Text(
+                      line,
+                      style: TextStyle(fontSize: 12, color: error == null ? AppColors.muted : AppColors.danger),
+                    ),
                   ],
                 ),
               ],
@@ -130,12 +140,12 @@ class _FileIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        width: 38,
-        height: 38,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(color: AppColors.navySoft, borderRadius: BorderRadius.circular(12)),
-        child: const AppIcon(AppGlyph.document, size: 18),
-      );
+    width: 38,
+    height: 38,
+    alignment: Alignment.center,
+    decoration: BoxDecoration(color: AppColors.navySoft, borderRadius: BorderRadius.circular(12)),
+    child: const AppIcon(AppGlyph.document, size: 18),
+  );
 }
 
 /// FILE, UKURAN, DIPERBARUI and the actions; the file name is the one in
@@ -195,8 +205,7 @@ class _FileTable extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
               child: Text('Belum ada file', style: TextStyle(fontSize: 13, color: AppColors.muted)),
             ),
-          for (final f in files)
-            _FileRow(file: f, onReplace: () => _replace(f), onDelete: () => _delete(context, f)),
+          for (final f in files) _FileRow(file: f, onReplace: () => _replace(f), onDelete: () => _delete(context, f)),
         ],
       ),
     );
@@ -219,7 +228,9 @@ class _FileRow extends StatelessWidget {
     final small = TextStyle(fontSize: 12, color: AppColors.muted);
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
-      decoration: BoxDecoration(border: Border(top: BorderSide(color: AppColors.divider))),
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: AppColors.divider)),
+      ),
       child: Row(
         children: [
           const _FileIcon(),
@@ -228,13 +239,20 @@ class _FileRow extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(parts.last, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                Text(
+                  parts.last,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                ),
                 Text(folder.isEmpty ? '${file.pages} halaman' : '$folder · ${file.pages} halaman', style: small),
               ],
             ),
           ),
           SizedBox(width: 80, child: Text(formatSize(file.pdf.size), style: small)),
-          SizedBox(width: 110, child: Text(file.updatedAt == null ? '-' : shortDate(file.updatedAt!.toLocal()), style: small)),
+          SizedBox(
+            width: 110,
+            child: Text(file.updatedAt == null ? '-' : shortDate(file.updatedAt!.toLocal()), style: small),
+          ),
           SizedBox(
             width: _actionsWidth,
             child: Row(

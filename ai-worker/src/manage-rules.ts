@@ -17,6 +17,10 @@ export function newJobId(now = Date.now()): string {
 
 export const JOB_ID = /^\d{14}-[0-9a-f]{6}$/;
 
+/// A unit folder name: starts with a letter or digit, so "." and ".."
+/// can never name a folder above the unit.
+export const UNIT_NAME = /^[A-Za-z0-9][\w .&()+-]{0,59}$/;
+
 /// A PDF path inside a unit folder ("Shop Manual.pdf", "Diagram/Wiring.pdf"),
 /// or null when it would leave the folder or is not a PDF.
 export function cleanPath(path: unknown): string | null {

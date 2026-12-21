@@ -87,14 +87,14 @@ class _BuildCard extends StatelessWidget {
           if (b?.failed ?? false)
             FilledButton.icon(
               key: const Key('manage-retry'),
-              onPressed: controller.retry,
+              onPressed: controller.sending ? null : controller.retry,
               icon: const AppIcon(AppGlyph.refresh, size: 16, color: Colors.white),
               label: const Text('Coba lagi'),
             )
           else
             OutlinedButton.icon(
               key: const Key('manage-rebuild'),
-              onPressed: (b?.running ?? false) ? null : controller.rebuild,
+              onPressed: (b?.running ?? false) || controller.sending ? null : controller.rebuild,
               icon: const AppIcon(AppGlyph.refresh, size: 16),
               label: const Text('Bangun ulang unit'),
             ),
@@ -117,26 +117,36 @@ class _StepRow extends StatelessWidget {
     _Mark.done => _circle(AppColors.green, const AppIcon(AppGlyph.check, size: 12, color: Colors.white)),
     _Mark.fail => _circle(AppColors.danger, const AppIcon(AppGlyph.close, size: 10, color: Colors.white)),
     _Mark.now => Container(
-        width: 20,
-        height: 20,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: AppColors.orange, width: 2)),
-        child: Container(width: 8, height: 8, decoration: BoxDecoration(color: AppColors.orange, shape: BoxShape.circle)),
+      width: 20,
+      height: 20,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(color: AppColors.orange, width: 2),
       ),
+      child: Container(
+        width: 8,
+        height: 8,
+        decoration: BoxDecoration(color: AppColors.orange, shape: BoxShape.circle),
+      ),
+    ),
     _Mark.todo => Container(
-        width: 20,
-        height: 20,
-        decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: AppColors.border, width: 2)),
+      width: 20,
+      height: 20,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(color: AppColors.border, width: 2),
       ),
+    ),
   };
 
   static Widget _circle(Color color, Widget child) => Container(
-        width: 20,
-        height: 20,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-        child: child,
-      );
+    width: 20,
+    height: 20,
+    alignment: Alignment.center,
+    decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+    child: child,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -151,9 +161,7 @@ class _StepRow extends StatelessWidget {
               children: [
                 _icon(),
                 if (!last)
-                  Expanded(
-                    child: Container(width: 2, color: mark == _Mark.done ? AppColors.green : AppColors.line),
-                  ),
+                  Expanded(child: Container(width: 2, color: mark == _Mark.done ? AppColors.green : AppColors.line)),
               ],
             ),
           ),
@@ -198,7 +206,6 @@ class _SpekHapusCard extends StatefulWidget {
 
 class _SpekHapusCardState extends State<_SpekHapusCard> {
   TextEditingController? _text;
-  bool _saving = false;
 
   @override
   void dispose() {
@@ -206,11 +213,7 @@ class _SpekHapusCardState extends State<_SpekHapusCard> {
     super.dispose();
   }
 
-  Future<void> _save() async {
-    setState(() => _saving = true);
-    await widget.controller.saveSpekHapus(_text!.text);
-    if (mounted) setState(() => _saving = false);
-  }
+  Future<void> _save() => widget.controller.saveSpekHapus(_text!.text);
 
   @override
   Widget build(BuildContext context) {
@@ -236,7 +239,10 @@ class _SpekHapusCardState extends State<_SpekHapusCard> {
               hintText: 'Contoh: Removal of cab*',
               filled: true,
               fillColor: AppColors.field,
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: AppColors.border)),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide(color: AppColors.border),
+              ),
             ),
           ),
           const SizedBox(height: 10),
@@ -244,7 +250,7 @@ class _SpekHapusCardState extends State<_SpekHapusCard> {
             listenable: _text ?? const AlwaysStoppedAnimation(0),
             builder: (context, _) => FilledButton(
               key: const Key('manage-spek-save'),
-              onPressed: _text == null || _saving || _text!.text == saved ? null : _save,
+              onPressed: _text == null || widget.controller.sending || _text!.text == saved ? null : _save,
               child: const Text('Simpan'),
             ),
           ),
@@ -272,7 +278,9 @@ class _HistoryCard extends StatelessWidget {
           for (final b in history)
             Container(
               padding: const EdgeInsets.symmetric(vertical: 8),
-              decoration: BoxDecoration(border: Border(top: BorderSide(color: AppColors.divider))),
+              decoration: BoxDecoration(
+                border: Border(top: BorderSide(color: AppColors.divider)),
+              ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -281,9 +289,16 @@ class _HistoryCard extends StatelessWidget {
                       TextSpan(
                         style: TextStyle(fontSize: 12, color: AppColors.inkSoft),
                         children: [
-                          TextSpan(text: b.by, style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.ink)),
+                          TextSpan(
+                            text: b.by,
+                            style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.ink),
+                          ),
                           TextSpan(text: ' · ${b.summary}'),
-                          if (b.failed) TextSpan(text: ' · gagal', style: TextStyle(color: AppColors.danger)),
+                          if (b.failed)
+                            TextSpan(
+                              text: ' · gagal',
+                              style: TextStyle(color: AppColors.danger),
+                            ),
                         ],
                       ),
                     ),

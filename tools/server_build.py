@@ -80,7 +80,10 @@ def now() -> str:
 
 def queued_jobs(bucket) -> list[Job]:
     """The jobs waiting in inbox/, oldest first (job ids sort by time).
-    A failed job waits for the Kelola manual page to queue it again."""
+    A failed job waits for the Kelola manual page to queue it again. A job
+    still "building" was left by a run that died (timeout, cancelled):
+    runs never overlap (the workflow's concurrency group), so it goes
+    again instead of showing as running forever."""
     jobs = []
     for key in bucket.keys(INBOX):
         path = PurePosixPath(key)
@@ -88,7 +91,7 @@ def queued_jobs(bucket) -> list[Job]:
             continue
         job_id = path.parts[1]
         status = read_json(bucket, f"{STATUS}{job_id}.json")
-        if status and status.get("state") != "queued":
+        if status and status.get("state") in ("failed", "done"):
             continue
         data = json.loads(bucket.read_text(key))
         jobs.append(Job(job_id, data["unit"], data.get("section") or DEFAULT_SECTION,
@@ -329,6 +332,26 @@ class Run:
                 self.bucket.upload(path, OCR_CACHE + path.name)
 
 
+def apply_jobs(bucket, jobs: list[Job], folders: dict[str, Path], built: set[str], fetch) -> list[Job]:
+    """Applies each unit's jobs to its folder. A unit whose job cannot be
+    done (a broken upload, a missing file) fails alone: its jobs are marked
+    failed and it leaves [built], so the other units still go out.
+    Returns the jobs that go on."""
+    failed_units = {}
+    for job in jobs:
+        if job.unit in failed_units:
+            continue
+        try:
+            apply_actions(folders[job.unit], job.actions, fetch)
+        except JobError as e:
+            failed_units[job.unit] = str(e)
+    for job in jobs:
+        if job.unit in failed_units:
+            set_status(bucket, job, "failed", failed_units[job.unit], step="building")
+    built.difference_update(failed_units)
+    return [job for job in jobs if job.unit not in failed_units]
+
+
 def run(bucket, work: Path, extra_units: list[str]) -> int:
     jobs = queued_jobs(bucket)
     if not jobs and not extra_units:
@@ -356,8 +379,9 @@ def run(bucket, work: Path, extra_units: list[str]) -> int:
         for unit in old["units"]:
             if unit["id"] in built:
                 job_run.restore(unit, folders[unit["id"]])
-        for job in jobs:
-            apply_actions(folders[job.unit], job.actions, job_run.fetch_upload)
+        jobs = apply_jobs(bucket, jobs, folders, built, job_run.fetch_upload)
+        if not built:
+            return 1
         job_run.build(sorted(built))
 
         mark("verifying")

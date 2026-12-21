@@ -47,33 +47,39 @@ class _ServerTreeState extends State<ServerTree> {
     final rows = <Widget>[const _Caption('SUSUNAN SERVER')];
     for (final section in _grouped().entries) {
       final sectionUnits = section.value.values.expand((u) => u);
-      rows.add(_FolderRow(
-        label: 'SECTION ${section.key}',
-        depth: 0,
-        open: !_closed.contains(section.key),
-        count: sectionUnits.length,
-        dot: _dotOf(sectionUnits),
-        onTap: () => _toggle(section.key),
-      ));
+      rows.add(
+        _FolderRow(
+          label: 'SECTION ${section.key}',
+          depth: 0,
+          open: !_closed.contains(section.key),
+          count: sectionUnits.length,
+          dot: _dotOf(sectionUnits),
+          onTap: () => _toggle(section.key),
+        ),
+      );
       if (_closed.contains(section.key)) continue;
       for (final folder in section.value.entries) {
         final key = '${section.key}/${folder.key}';
-        rows.add(_FolderRow(
-          label: folder.key,
-          depth: 1,
-          open: !_closed.contains(key),
-          count: folder.value.length,
-          dot: _dotOf(folder.value),
-          onTap: () => _toggle(key),
-        ));
+        rows.add(
+          _FolderRow(
+            label: folder.key,
+            depth: 1,
+            open: !_closed.contains(key),
+            count: folder.value.length,
+            dot: _dotOf(folder.value),
+            onTap: () => _toggle(key),
+          ),
+        );
         if (_closed.contains(key)) continue;
         for (final unit in folder.value) {
-          rows.add(_UnitRow(
-            unit: unit,
-            selected: !_c.showTrash && _c.unit?.id == unit.id,
-            dot: _dotOf([unit]),
-            onTap: () => _c.select(unit),
-          ));
+          rows.add(
+            _UnitRow(
+              unit: unit,
+              selected: !_c.showTrash && _c.unit?.id == unit.id,
+              dot: _dotOf([unit]),
+              onTap: () => _c.select(unit),
+            ),
+          );
         }
       }
     }
@@ -89,7 +95,10 @@ class _ServerTreeState extends State<ServerTree> {
             glyph: AppGlyph.plus,
             label: 'Unit baru',
             strong: true,
-            onTap: () => showDialog<void>(context: context, builder: (_) => _NewUnitDialog(controller: _c)),
+            onTap: () => showDialog<void>(
+              context: context,
+              builder: (_) => _NewUnitDialog(controller: _c),
+            ),
           ),
           _NavRow(
             key: const Key('manage-trash'),
@@ -111,9 +120,12 @@ class _Caption extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
-        child: Text(text, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, letterSpacing: .6, color: AppColors.muted)),
-      );
+    padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
+    child: Text(
+      text,
+      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, letterSpacing: .6, color: AppColors.muted),
+    ),
+  );
 }
 
 /// A tree row: [child] after an indent of [depth] steps.
@@ -133,10 +145,7 @@ class _Row extends StatelessWidget {
       child: InkWell(
         borderRadius: BorderRadius.circular(10),
         onTap: onTap,
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(10.0 + depth * 14, 8, 10, 8),
-          child: child,
-        ),
+        child: Padding(padding: EdgeInsets.fromLTRB(10.0 + depth * 14, 8, 10, 8), child: child),
       ),
     );
   }
@@ -253,7 +262,11 @@ class _NavRow extends StatelessWidget {
             child: Text(
               label,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 13, fontWeight: strong || selected ? FontWeight.w600 : FontWeight.w400, color: color),
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: strong || selected ? FontWeight.w600 : FontWeight.w400,
+                color: color,
+              ),
             ),
           ),
         ],
@@ -268,8 +281,11 @@ class _Dot extends StatelessWidget {
   final Color color;
 
   @override
-  Widget build(BuildContext context) =>
-      Container(width: 8, height: 8, decoration: BoxDecoration(color: color, shape: BoxShape.circle));
+  Widget build(BuildContext context) => Container(
+    width: 8,
+    height: 8,
+    decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+  );
 }
 
 /// Unit baru: a name and the Home folder it goes in (an existing one).
@@ -286,8 +302,7 @@ class _NewUnitDialogState extends State<_NewUnitDialog> {
   final _name = TextEditingController();
   late final List<(String, String)> _folders = {
     for (final u in widget.controller.units) (u.section, u.machine.label),
-  }.toList()
-    ..sort((a, b) => '${a.$1}/${a.$2}'.compareTo('${b.$1}/${b.$2}'));
+  }.toList()..sort((a, b) => '${a.$1}/${a.$2}'.compareTo('${b.$1}/${b.$2}'));
   late (String, String)? _folder = _folders.firstOrNull;
   String? _error;
 
@@ -330,9 +345,7 @@ class _NewUnitDialogState extends State<_NewUnitDialog> {
               initialValue: _folder,
               isExpanded: true,
               decoration: const InputDecoration(labelText: 'Folder'),
-              items: [
-                for (final f in _folders) DropdownMenuItem(value: f, child: Text('SECTION ${f.$1} / ${f.$2}')),
-              ],
+              items: [for (final f in _folders) DropdownMenuItem(value: f, child: Text('SECTION ${f.$1} / ${f.$2}'))],
               onChanged: (f) => setState(() => _folder = f),
             ),
             const SizedBox(height: 10),

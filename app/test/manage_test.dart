@@ -26,6 +26,7 @@ class FakeManageServer {
   final trash = <Map<String, dynamic>>[];
   final restored = <String>[];
   String spekHapus = 'Removal of cab*';
+  bool partsFail = false;
 
   late final client = MockClient((request) async {
     final body = request.headers['content-type'] == 'application/json' && request.body.isNotEmpty
@@ -38,6 +39,8 @@ class FakeManageServer {
         final key = 'inbox/$job/${parts.length}.pdf';
         parts[key] = {};
         answer = {'job': job, 'key': key, 'upload_id': 'u-$key'};
+      case '/admin/manual/upload/part' when partsFail:
+        return http.Response(jsonEncode({'error': 'server', 'message': 'Upload terputus'}), 500);
       case '/admin/manual/upload/part':
         final q = request.url.queryParameters;
         parts[q['key']]![int.parse(q['n']!)] = request.bodyBytes.length;
@@ -127,10 +130,28 @@ void main() {
     ]);
     expect(c.uploads, isEmpty);
 
+    // The last file of a unit stays: the build would refuse an empty unit.
+    final messages = <String>[];
+    c.onMessage = messages.add;
     await c.delete(store.catalog.units.single.files.single);
-    expect(server.jobs.last['actions'], [
-      {'op': 'delete', 'path': 'OMM Test Unit.pdf'},
-    ]);
+    expect(server.jobs, hasLength(1));
+    expect(messages.single, startsWith('File terakhir'));
+    c.dispose();
+    store.dispose();
+  });
+
+  test('a failed upload stays on its own unit with the reason, and builds nothing', () async {
+    final server = FakeManageServer()..partsFail = true;
+    final store = await openStore();
+    final api = ManageApi(AdminApi(store, server.client, base: Uri.parse('https://ai.test')));
+    final c = ManageController(store, api);
+    await c.start();
+    await c.addFiles([MemoryPdf('SM.pdf', Uint8List(10))]);
+    expect(c.unitUploads.single.error, 'Upload terputus');
+    expect(server.jobs, isEmpty);
+    expect(c.addUnit('..', 'TRACK', 'EXCAVATOR'), isNotNull);
+    expect(c.addUnit('PC300-8', 'TRACK', 'EXCAVATOR'), isNull);
+    expect(c.unitUploads, isEmpty); // the new unit's page has no upload cards
     c.dispose();
     store.dispose();
   });
@@ -207,9 +228,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('manage-delete-ok')));
     await settle();
-    expect(server.jobs.last['actions'], [
-      {'op': 'delete', 'path': 'OMM Test Unit.pdf'},
-    ]);
+    expect(server.jobs, hasLength(1)); // only the retry: the last file stays
+    expect(find.textContaining('File terakhir'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('manage-trash')));
     await settle();

@@ -45,9 +45,11 @@ class QueuedJobsTest(unittest.TestCase):
             "build-status/2.json": json.dumps({"state": "failed"}),
             "inbox/3/job.json": job,
             "build-status/3.json": json.dumps({"state": "queued"}),
+            "inbox/4/job.json": job,
+            "build-status/4.json": json.dumps({"state": "verifying"}),  # its run died
         })
         jobs = sb.queued_jobs(bucket)
-        self.assertEqual([j.id for j in jobs], ["1", "3"])
+        self.assertEqual([j.id for j in jobs], ["1", "3", "4"])
         self.assertEqual((jobs[0].section, jobs[0].kelompok), ("TRACK", "EXCAVATOR"))
 
 
@@ -106,6 +108,24 @@ class ApplyActionsTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaises(sb.JobError):
                 sb.apply_actions(Path(tmp), [{"op": "delete", "path": "x.pdf"}], None)
+
+    def test_a_failing_unit_does_not_stop_the_others(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folders = {u: Path(tmp) / u for u in ("PC210", "PC500")}
+            bucket = FakeBucket({})
+            jobs = [
+                sb.Job("j1", "PC500", "TRACK", "", [{"op": "delete", "path": "x.pdf"}]),
+                sb.Job("j2", "PC210", "TRACK", "", [{"op": "settings", "spek_hapus": "Foo"}]),
+                sb.Job("j3", "PC500", "TRACK", "", [{"op": "settings", "spek_hapus": "Bar"}]),
+            ]
+            built = {"PC210", "PC500"}
+            left = sb.apply_jobs(bucket, jobs, folders, built, None)
+            self.assertEqual([j.id for j in left], ["j2"])
+            self.assertEqual(built, {"PC210"})
+            for job in ("j1", "j3"):
+                status = json.loads(bucket.objects[f"build-status/{job}.json"])
+                self.assertEqual((status["state"], status["step"]), ("failed", "building"))
+            self.assertFalse((folders["PC500"] / "spek-hapus.txt").exists())
 
 
 class CatalogChecksTest(unittest.TestCase):
