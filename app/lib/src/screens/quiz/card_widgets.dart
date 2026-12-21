@@ -129,7 +129,7 @@ class _CardBackState extends State<_CardBack> {
                   color: AppColors.viewerBackground,
                   child: Padding(
                     padding: const EdgeInsets.all(10),
-                    child: QuizPicture(api: widget.api, questionId: q.id, height: 236),
+                    child: QuizPicture(api: widget.api, questionId: q.id, imageKey: q.image, height: 236),
                   ),
                 ),
             ],
