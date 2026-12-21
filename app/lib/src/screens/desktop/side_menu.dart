@@ -137,6 +137,7 @@ class DesktopSideMenu extends StatelessWidget {
     AdminPage.errors => AppGlyph.flag,
     AdminPage.quiz => AppGlyph.quiz,
     AdminPage.cetok => AppGlyph.stack,
+    AdminPage.manuals => AppGlyph.upload,
   };
 
   static const _tabs = [

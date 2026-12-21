@@ -49,3 +49,21 @@ export function cleanActions(job: string, raw: unknown): Action[] | string {
   }
   return actions;
 }
+
+/// One line for Riwayat: what a job asked ("Upload SM PC1250.pdf",
+/// "Upload 3 file, hapus 1 file", "Bangun ulang unit").
+export function jobSummary(actions: Action[], restored = false): string {
+  const name = (a: Action) => ("path" in a ? a.path.split("/").pop()! : "");
+  const describe = (op: "put" | "delete", verb: string) => {
+    const list = actions.filter((a) => a.op === op);
+    if (list.length === 0) return null;
+    return list.length === 1 ? `${verb} ${name(list[0])}` : `${verb} ${list.length} file`;
+  };
+  const parts = [
+    describe("put", restored ? "Pulihkan" : "Upload"),
+    describe("delete", "Hapus"),
+    actions.some((a) => a.op === "settings") ? "Ubah pengaturan" : null,
+  ].filter(Boolean) as string[];
+  if (parts.length === 0) return "Bangun ulang unit";
+  return parts.map((p, i) => (i === 0 ? p : p.charAt(0).toLowerCase() + p.slice(1))).join(", ");
+}

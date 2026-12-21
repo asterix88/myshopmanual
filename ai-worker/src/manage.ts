@@ -12,13 +12,14 @@
 //   POST /admin/manual/status          {} -> the latest builds, newest first
 //   POST /admin/manual/trash           {} -> manuals replaced or deleted (30 days)
 //   POST /admin/manual/restore         {key}: puts a trashed manual back
+//   POST /admin/manual/settings        {unit} -> {spek_hapus}
 //
 // Uploads go in parts because a Worker takes at most 100 MB per request and
 // a Shop Manual can be bigger. job.json is written last: the build only
 // takes jobs whose job.json exists, so a half-finished upload is never built.
 
 import { requireAdmin, type AuthEnv } from "./auth";
-import { cleanActions, cleanPath, INBOX, JOB_ID, newJobId } from "./manage-rules.ts";
+import { cleanActions, cleanPath, INBOX, JOB_ID, jobSummary, newJobId } from "./manage-rules.ts";
 import { json, readBody } from "./quiz.ts";
 
 export interface ManageEnv extends AuthEnv {
@@ -50,9 +51,12 @@ async function startBuild(env: ManageEnv): Promise<boolean> {
   return response.ok;
 }
 
-async function writeStatus(env: ManageEnv, job: string, unit: string, by: string, state: string, message = "") {
+interface JobSpec { unit: string; by: string; summary: string }
+
+/// The same shape tools/server_build.py writes (set_status).
+async function writeStatus(env: ManageEnv, job: string, spec: JobSpec, state: string) {
   await env.BUCKET.put(`${STATUS}${job}.json`, JSON.stringify({
-    job, unit, by, state, message, updated_at: new Date().toISOString(),
+    job, ...spec, state, message: "", updated_at: new Date().toISOString(),
   }), { httpMetadata: { contentType: "application/json" } });
 }
 
@@ -114,7 +118,7 @@ async function uploadAbort(env: ManageEnv, b: Record<string, unknown>) {
 }
 
 /// Writes job.json (last, see the top), queues it and starts a build.
-async function createJob(env: ManageEnv, b: Record<string, unknown>, by: string) {
+async function createJob(env: ManageEnv, b: Record<string, unknown>, by: string, restored = false) {
   const job = String(b.job ?? "");
   const unit = String(b.unit ?? "").trim();
   if (!JOB_ID.test(job) || !/^[\w .&()+-]{1,60}$/.test(unit)) {
@@ -132,18 +136,19 @@ async function createJob(env: ManageEnv, b: Record<string, unknown>, by: string)
     section: String(b.section ?? "TRACK").trim().toUpperCase(),
     kelompok: String(b.kelompok ?? "").trim().toUpperCase(),
     by,
+    summary: jobSummary(actions, restored),
     actions,
   };
   await env.BUCKET.put(`${INBOX}${job}/job.json`, JSON.stringify(spec), { httpMetadata: { contentType: "application/json" } });
-  await writeStatus(env, job, unit, by, "queued");
+  await writeStatus(env, job, spec, "queued");
   return json({ job, started: await startBuild(env) });
 }
 
 async function retry(env: ManageEnv, b: Record<string, unknown>, by: string) {
   const job = String(b.job ?? "");
-  const spec = JOB_ID.test(job) ? await readJson<{ unit: string }>(env, `${INBOX}${job}/job.json`) : null;
+  const spec = JOB_ID.test(job) ? await readJson<JobSpec>(env, `${INBOX}${job}/job.json`) : null;
   if (!spec) return json({ error: "not_found", message: "File upload sudah tidak ada, silakan upload lagi." }, 404);
-  await writeStatus(env, job, spec.unit, by, "queued");
+  await writeStatus(env, job, { unit: spec.unit, by, summary: spec.summary ?? "" }, "queued");
   return json({ job, started: await startBuild(env) });
 }
 
@@ -182,7 +187,19 @@ async function restore(env: ManageEnv, b: Record<string, unknown>, by: string) {
   return createJob(env, {
     job, unit: m.unit, section: m.section, kelompok: m.kelompok,
     actions: [{ op: "put", path: m.source_path, object: target }],
-  }, by);
+  }, by, true);
+}
+
+/// A unit's spek-hapus.txt (Sembunyikan dari Standar). Looked up by unit
+/// name because the folder above it (section, kelompok) is spelled as it
+/// was on the PC that moved it to the server.
+async function settings(env: ManageEnv, b: Record<string, unknown>) {
+  const unit = String(b.unit ?? "").toLowerCase();
+  const key = (await listAll(env, "source/"))
+    .map((o) => o.key)
+    .find((k) => k.toLowerCase().endsWith(`/${unit}/spek-hapus.txt`));
+  const object = key ? await env.BUCKET.get(key) : null;
+  return json({ spek_hapus: object ? await object.text() : "" });
 }
 
 /// Handles /admin/manual/*; null for other paths.
@@ -191,7 +208,8 @@ export async function handleManage(request: Request, env: ManageEnv, path: strin
   if (request.method !== "POST") return json({ error: "not_found" }, 404);
   const auth = await requireAdmin(env, request);
   if (auth.error) return auth.error;
-  const by = auth.session.n;
+  // Riwayat shows who asked; the name reads better than the NRP.
+  const by = auth.session.nm || auth.session.n;
   if (path === "/admin/manual/upload/part") return uploadPart(env, request);
   const b = (await readBody(request)) ?? {};
   switch (path) {
@@ -203,6 +221,7 @@ export async function handleManage(request: Request, env: ManageEnv, path: strin
     case "/admin/manual/status": return status(env);
     case "/admin/manual/trash": return trash(env);
     case "/admin/manual/restore": return restore(env, b, by);
+    case "/admin/manual/settings": return settings(env, b);
   }
   return json({ error: "not_found" }, 404);
 }

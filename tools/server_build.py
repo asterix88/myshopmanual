@@ -69,6 +69,7 @@ class Job:
     kelompok: str
     actions: list = field(default_factory=list)
     by: str = ""  # NRP of the admin who asked
+    summary: str = ""  # what was asked, for Riwayat ("Upload SM PC1250.pdf")
 
 
 def now() -> str:
@@ -91,7 +92,8 @@ def queued_jobs(bucket) -> list[Job]:
             continue
         data = json.loads(bucket.read_text(key))
         jobs.append(Job(job_id, data["unit"], data.get("section") or DEFAULT_SECTION,
-                        (data.get("kelompok") or "").upper(), data.get("actions", []), data.get("by", "")))
+                        (data.get("kelompok") or "").upper(), data.get("actions", []),
+                        data.get("by", ""), data.get("summary", "")))
     return jobs
 
 
@@ -109,9 +111,11 @@ def is_setting(key: str) -> bool:
     return path.suffix.lower() == ".xlsx" and APL_FOLDER in (p.upper() for p in path.parts)
 
 
-def set_status(bucket, job: Job, state: str, message: str = "") -> None:
+def set_status(bucket, job: Job, state: str, message: str = "", step: str = "") -> None:
+    """step: for a failed job, the state it failed in (the page marks that step)."""
     bucket.write_text(f"{STATUS}{job.id}.json", json.dumps(
-        {"job": job.id, "unit": job.unit, "by": job.by, "state": state, "message": message, "updated_at": now()}))
+        {"job": job.id, "unit": job.unit, "by": job.by, "summary": job.summary,
+         "state": state, "step": step, "message": message, "updated_at": now()}))
     print(f"[{job.unit}] {job.id}: {state}" + (f" ({message})" if message else ""))
 
 
@@ -339,9 +343,15 @@ def run(bucket, work: Path, extra_units: list[str]) -> int:
     if unknown:
         print(f"unit tidak dikenal: {', '.join(sorted(unknown))}", file=sys.stderr)
         return 1
-    for job in jobs:
-        set_status(bucket, job, "building")
+    step = ""
 
+    def mark(state: str) -> None:
+        nonlocal step
+        step = state
+        for job in jobs:
+            set_status(bucket, job, state)
+
+    mark("building")
     try:
         for unit in old["units"]:
             if unit["id"] in built:
@@ -350,15 +360,13 @@ def run(bucket, work: Path, extra_units: list[str]) -> int:
             apply_actions(folders[job.unit], job.actions, job_run.fetch_upload)
         job_run.build(sorted(built))
 
-        for job in jobs:
-            set_status(bucket, job, "verifying")
+        mark("verifying")
         new = json.loads((job_run.dist / CATALOG).read_text())
         problems = catalog_problems(old, new, built) + pdf_problems(job_run.dist, old, new, built)
         if problems:
             raise JobError("; ".join(problems))
 
-        for job in jobs:
-            set_status(bucket, job, "publishing")
+        mark("publishing")
         uploaded = job_run.publish(old, new, built)
         job_run.save_settings(folders, built)
     except Exception as e:  # every job must end as failed, whatever broke
@@ -368,7 +376,7 @@ def run(bucket, work: Path, extra_units: list[str]) -> int:
             traceback.print_exc()
             message = "build gagal, lihat log GitHub Actions"
         for job in jobs:
-            set_status(bucket, job, "failed", message)
+            set_status(bucket, job, "failed", message, step=step)
         print(f"GAGAL: {message}", file=sys.stderr)
         return 1
 

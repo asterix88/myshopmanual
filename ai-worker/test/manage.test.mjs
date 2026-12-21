@@ -1,7 +1,7 @@
 // Kelola manual: what a job may ask the server build to do.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cleanActions, cleanPath, JOB_ID, newJobId } from "../src/manage-rules.ts";
+import { cleanActions, cleanPath, JOB_ID, jobSummary, newJobId } from "../src/manage-rules.ts";
 
 test("job ids sort by time", () => {
   const a = newJobId(Date.UTC(2026, 11, 21, 9, 0, 0));
@@ -32,4 +32,13 @@ test("actions: put only its own uploads, settings trimmed", () => {
   assert.equal(typeof cleanActions(job, [{ op: "put", path: "a.pdf", object: "inbox/other/1.pdf" }]), "string");
   assert.equal(typeof cleanActions(job, [{ op: "delete", path: "../a.pdf" }]), "string");
   assert.equal(typeof cleanActions(job, "x"), "string");
+});
+
+test("summary says what a job asked, for Riwayat", () => {
+  const put = (path) => ({ op: "put", path, object: "inbox/x/a.pdf" });
+  assert.equal(jobSummary([put("Shop/SM PC1250.pdf")]), "Upload SM PC1250.pdf");
+  assert.equal(jobSummary([put("a.pdf"), put("b.pdf"), { op: "delete", path: "c.pdf" }]), "Upload 2 file, hapus c.pdf");
+  assert.equal(jobSummary([{ op: "settings", spek_hapus: "" }]), "Ubah pengaturan");
+  assert.equal(jobSummary([put("a.pdf")], true), "Pulihkan a.pdf");
+  assert.equal(jobSummary([]), "Bangun ulang unit");
 });

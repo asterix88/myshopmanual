@@ -241,7 +241,11 @@ enum AppGlyph {
   // Nyel AI's photo button: a camera with the lens in the accent.
   camera([_P('M3 8h4l2-3h6l2 3h4v11H3z'), _C(12, 13, 3.5, accent: true)]),
   gallery([_R(3, 4, 18, 16, 2), _C(8.5, 9.5, 1.6, accent: true), _P('M3 16l5-5 5 5 3-3 5 5')]),
-  mic([_R(9, 3, 6, 11, 3), _P('M5 11a7 7 0 0 0 14 0M12 18v3', accent: true)]);
+  mic([_R(9, 3, 6, 11, 3), _P('M5 11a7 7 0 0 0 14 0M12 18v3', accent: true)]),
+  upload([_P('M12 15V4M7 9l5-5 5 5', accent: true), _P('M4 15v5h16v-5')]),
+  folder([_P('M3.5 6.5A1.5 1.5 0 0 1 5 5h4.5l2 2.5H19a1.5 1.5 0 0 1 1.5 1.5v8.5A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5z')]),
+  document([_P('M7 3h7l4 4v14H7z'), _P('M14 3v4h4')]),
+  plus([_P('M12 5v14M5 12h14', width: 2)]);
 
   const AppGlyph(this._parts);
 

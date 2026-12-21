@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../auth.dart';
@@ -8,6 +9,7 @@ import '../theme.dart';
 import 'employees_screen.dart';
 import 'error_reports_screen.dart';
 import 'home_screen.dart' show titleCase;
+import 'manage/manage_screen.dart';
 import 'profile_screen.dart';
 import 'quiz_admin_screen.dart';
 import 'report_screen.dart';
@@ -18,6 +20,8 @@ import 'stats_screen.dart';
 /// The admin pages, in the order the ⋮ menu and the web side menu list them.
 /// [shownTo] decides who sees each one.
 enum AdminPage {
+  // Uploading PDFs needs a computer: only on the web page.
+  manuals('Kelola manual'),
   employees('Kelola karyawan'),
   stats('Statistik pemakaian'),
   errors('Laporan error'),
@@ -33,10 +37,12 @@ enum AdminPage {
   bool shownTo(Session session) => switch (this) {
     AdminPage.quiz => session.managesQuiz,
     AdminPage.quizStats => session.quizAdmin && !session.admin,
+    AdminPage.manuals => session.admin && kIsWeb,
     _ => session.admin,
   };
 
   Future<void> open(BuildContext context) => switch (this) {
+    AdminPage.manuals => _push(context, const ManageScreen()),
     AdminPage.employees => _push(context, const EmployeesScreen()),
     AdminPage.stats => _push(context, const StatsScreen()),
     AdminPage.errors => _push(context, const ErrorReportsScreen()),
