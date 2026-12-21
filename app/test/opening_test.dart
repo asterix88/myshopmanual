@@ -102,7 +102,7 @@ void main() {
     });
     await tester.pumpAndSettle();
     expect(store.introSeen, isTrue);
-    expect(find.text('Dokumen teknis'), findsOneWidget);
+    expect(find.text('Manual'), findsOneWidget);
     await tester.runAsync(() async => store.dispose());
   });
 
@@ -119,7 +119,7 @@ void main() {
     await tester.pumpWidget(MyManualApp(store: store, requireLogin: true, splash: splash, intro: true));
     await tester.pumpAndSettle();
     expect(find.byType(SplashScreen), findsNothing);
-    expect(find.text('Dokumen teknis'), findsOneWidget);
+    expect(find.text('Manual'), findsOneWidget);
     await tester.runAsync(() async => store.dispose());
   });
 

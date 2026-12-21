@@ -311,18 +311,14 @@ class _DocRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final lastPage = store.lastRead?.fileKey == file.key ? store.lastRead!.page : null;
-    final note = [
-      if (file.folder.isNotEmpty) file.folder.join(' / '),
-      if (lastPage != null) 'Terakhir dibuka hlm $lastPage',
-    ].join(' · ');
+    final note = file.folder.join(' / ');
     final cell = TextStyle(fontSize: 13, color: AppColors.inkSoft);
     return Material(
       color: hover ? AppColors.background : Colors.transparent,
       borderRadius: last ? const BorderRadius.vertical(bottom: Radius.circular(16)) : null,
       child: InkWell(
         key: Key('doc-${file.key}'),
-        onTap: () => openViewer(context, file, page: lastPage),
+        onTap: () => openViewer(context, file),
         child: Container(
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
           decoration: BoxDecoration(
@@ -391,7 +387,7 @@ class _DocRow extends StatelessWidget {
                             padding: const EdgeInsets.symmetric(horizontal: 14),
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                           ),
-                          onPressed: () => openViewer(context, file, page: lastPage),
+                          onPressed: () => openViewer(context, file),
                           child: const Text('Buka'),
                         )
                       : Icon(Icons.chevron_right, color: AppColors.faint),

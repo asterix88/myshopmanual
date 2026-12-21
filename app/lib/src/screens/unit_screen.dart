@@ -372,7 +372,6 @@ class _FileCard extends StatelessWidget {
     final hasNewVersion = downloaded && remote != null &&
         remote.pdf.sha256 != store.localManual(file.key)!.file.pdf.sha256;
     final withdrawn = downloaded && remote == null;
-    final lastPage = store.lastRead?.fileKey == file.key ? store.lastRead!.page : null;
     // Not downloaded: still readable straight from the server while online.
     final canRead = downloaded || (store.online == true && remote != null);
     final partial = downloaded || progress != null ? 0 : store.partialBytes(file);
@@ -381,7 +380,7 @@ class _FileCard extends StatelessWidget {
     // phone); one round button on the right downloads, shows progress and,
     // once the manual is on the phone, copies it to the Download folder.
     return AppCard(
-      onTap: canRead ? () => openViewer(context, file, page: lastPage) : null,
+      onTap: canRead ? () => openViewer(context, file) : null,
       padding: const EdgeInsets.fromLTRB(12, 12, 8, 12),
       child: ListenableBuilder(
         listenable: PublicDownloads.instance,
@@ -409,8 +408,6 @@ class _FileCard extends StatelessWidget {
             );
           } else if (withdrawn) {
             status = Text('Sudah ditarik dari server', style: TextStyle(fontSize: 12, color: AppColors.muted));
-          } else if (lastPage != null) {
-            status = Text('Terakhir dibuka: hlm $lastPage', style: TextStyle(fontSize: 12, color: AppColors.muted));
           } else {
             status = Row(
               children: [

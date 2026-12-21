@@ -158,7 +158,12 @@ class AppStore extends ChangeNotifier {
   List<String> recentSearches = [];
   static const maxRecentSearches = 5;
   bool _seenInitialized = false;
+  /// The page last read in any manual (Home's continue card).
   LastRead? lastRead;
+
+  /// The page each manual was left at, by file key: opening a manual
+  /// without a target page continues there.
+  Map<String, int> lastPages = {};
 
   /// When the app was last in use on this phone; the opening animation only
   /// plays after a day or more away.
@@ -220,6 +225,17 @@ class AppStore extends ChangeNotifier {
       _seenInitialized = json['seen_initialized'] as bool? ?? false;
       final lr = json['last_read'];
       lastRead = lr == null ? null : LastRead.fromJson(lr as Map<String, dynamic>);
+      lastPages = {
+        for (final e in (json['last_pages'] as Map<String, dynamic>? ?? {}).entries) e.key: e.value as int,
+      };
+      // Saved before pages were kept per manual.
+      for (final read in [
+        ?lastRead,
+        for (final e in (json['last_read_units'] as Map<String, dynamic>? ?? {}).values)
+          LastRead.fromJson(e as Map<String, dynamic>),
+      ]) {
+        lastPages.putIfAbsent(read.fileKey, () => read.page);
+      }
       bookmarks = {
         for (final e in (json['bookmarks'] as Map<String, dynamic>? ?? {}).entries)
           e.key: (e.value as List).cast<int>(),
@@ -372,7 +388,10 @@ class AppStore extends ChangeNotifier {
     final s = session;
     if (s == null) return;
     await _root.create(recursive: true);
-    final tmp = File('${_sessionFile.path}.tmp');
+    // A name of its own per write: the background update check runs in
+    // another isolate and may renew the session at the same moment, and a
+    // shared .tmp would be renamed away under the other write.
+    final tmp = File('${_sessionFile.path}.${DateTime.now().microsecondsSinceEpoch}.tmp');
     await tmp.writeAsString(jsonEncode(s.toJson()));
     await tmp.rename(_sessionFile.path);
   }
@@ -419,6 +438,7 @@ class AppStore extends ChangeNotifier {
       local = {};
       bookmarks = {};
       lastRead = null;
+      lastPages = {};
       if (kIsWeb) {
         catalog = Catalog.empty;
         await _deleteIfExists(_catalogFile);
@@ -536,7 +556,7 @@ class AppStore extends ChangeNotifier {
   }
 
   /// Cetok Online's parts stock (its own server) for [cetokSection], opened
-  /// from Fitur lainnya on Home. Each section keeps its own copy on the phone.
+  /// from Operasional on Home. Each section keeps its own copy on the phone.
   Cetok get cetok {
     final section = cetokSection;
     return _cetoks.putIfAbsent(
@@ -551,7 +571,7 @@ class AppStore extends ChangeNotifier {
   }
 
   /// Daily Inspection Monitoring (the admin's Google Sheet, through the
-  /// MyManual server), opened from Fitur lainnya on Home.
+  /// MyManual server), opened from Operasional on Home.
   late final Inspection inspection = Inspection(
     cachePath: p.join(_root.path, 'inspection.json'),
     client: _client,
@@ -634,6 +654,7 @@ class AppStore extends ChangeNotifier {
       'searches': recentSearches,
       'seen_initialized': _seenInitialized,
       'last_read': lastRead?.toJson(),
+      'last_pages': lastPages,
       'bookmarks': bookmarks,
       'device_id': _deviceId,
       if (lastActive case final t?) 'last_active': t.toIso8601String(),
@@ -838,6 +859,14 @@ class AppStore extends ChangeNotifier {
 
   void setLastRead(String fileKey, int page, {String? section}) {
     lastRead = LastRead(fileKey: fileKey, page: page, section: section);
+    lastPages[fileKey] = page;
+    _scheduleSave();
+    notifyListeners();
+  }
+
+  /// The × on Home's continue card: hides it until the next page is read.
+  void hideLastRead() {
+    lastRead = lastRead?.hide();
     _scheduleSave();
     notifyListeners();
   }

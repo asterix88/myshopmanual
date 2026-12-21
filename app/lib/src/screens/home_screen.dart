@@ -12,9 +12,9 @@ import '../widgets/entrance.dart';
 import '../widgets/excavator_loader.dart';
 import '../widgets/machine_icon.dart';
 import '../widgets/tool_icons.dart';
-import '../widgets/unit_icon.dart';
 import 'apl_screen.dart';
 import 'cetok_screen.dart';
+import 'continue_reading.dart';
 import 'convert_screen.dart';
 import 'daily_check_screen.dart';
 import 'home_menu.dart';
@@ -23,7 +23,6 @@ import 'machine_screen.dart';
 import 'quiz_hub_screen.dart';
 import 'shell.dart';
 import 'updates_screen.dart';
-import 'viewer_screen.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key, required this.onOpenSearch, this.entrance = false});
@@ -102,11 +101,16 @@ class HomeScreen extends StatelessWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            if (store.lastRead != null) _ContinueReading(lastRead: store.lastRead!),
-                            const QuizHomeCard(),
+                            if (store.lastRead case final read? when !read.hidden)
+                              ContinueReadingCard(read: read, onClose: store.hideLastRead),
                             _MachineFolders(store: store),
+                            const SizedBox(height: 12),
+                            const _ConvertRow(),
                             const SizedBox(height: 20),
-                            ..._toolSections(),
+                            const _HomeLabel('Belajar'),
+                            const QuizHomeCard(),
+                            const _HomeLabel('Operasional'),
+                            const _OperationTiles(),
                           ],
                         ),
                       ),
@@ -422,79 +426,6 @@ String greeting(String? name, [DateTime? now]) {
   return 'Selamat $part, ${first[0].toUpperCase()}${first.substring(1).toLowerCase()}';
 }
 
-class _ContinueReading extends StatelessWidget {
-  const _ContinueReading({required this.lastRead});
-
-  final LastRead lastRead;
-
-  @override
-  Widget build(BuildContext context) {
-    final store = StoreScope.of(context);
-    final file = store.fileByKey(lastRead.fileKey);
-    // A manual read online can only be continued while online.
-    if (file == null || (store.localManual(file.key) == null && store.online != true)) {
-      return const SizedBox.shrink();
-    }
-    final progress = file.pages == 0 ? 0.0 : lastRead.page / file.pages;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 20),
-      child: Material(
-        color: AppColors.header,
-        borderRadius: BorderRadius.circular(16),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: () => openViewer(context, file, page: lastRead.page),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            child: Row(
-              children: [
-                // The unit's machine picture, like in its folder.
-                Container(
-                  width: 52,
-                  height: 40,
-                  padding: const EdgeInsets.all(3),
-                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8)),
-                  child: UnitIcon(unitId: file.unitId, width: 46, height: 34),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Lanjutkan membaca',
-                        style: TextStyle(color: Color(0xFFF5B26B), fontSize: 11, fontWeight: FontWeight.w500),
-                      ),
-                      Text(
-                        [file.title, 'hlm ${lastRead.page}'].join(' · '),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600),
-                      ),
-                      const SizedBox(height: 5),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(2),
-                        child: LinearProgressIndicator(
-                          value: progress,
-                          minHeight: 3,
-                          color: AppColors.orange,
-                          backgroundColor: const Color(0xFF3A5582),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 6),
-                const Icon(Icons.chevron_right, color: AppColors.headerMuted),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// The home screen's folders, two to a row: the kelompok folders of the
 /// NRP's section (EXCAVATOR and BULLDOZER for Track; HD, DT, GRADER for
 /// Wheel), plus LAINNYA when a unit fits none. An NRP with several sections
@@ -520,7 +451,7 @@ class _MachineFolders extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const _HomeLabel('Dokumen teknis'),
+        const _HomeLabel('Manual'),
         for (var i = 0; i < machines.length; i += 2)
           Padding(
             padding: EdgeInsets.only(top: i == 0 ? 0 : 12),
@@ -556,7 +487,7 @@ class _MachineFolders extends StatelessWidget {
   }
 }
 
-/// A Home section title: Dokumen teknis, Monitoring, Fitur lainnya.
+/// A Home section title: Manual, Belajar, Operasional.
 class _HomeLabel extends StatelessWidget {
   const _HomeLabel(this.text);
 
@@ -670,68 +601,69 @@ class _FolderCard extends StatelessWidget {
   }
 }
 
-/// Monitoring (Cetok Online, DIM, Daily Check), then Fitur lainnya
-/// (Konversi satuan, APL), each a row of small cards.
-List<Widget> _toolSections() => const [
-      _HomeLabel('Monitoring'),
-      _TileRow(convert: false),
-      SizedBox(height: 20),
-      _HomeLabel('Fitur lainnya'),
-      _TileRow(convert: true),
-    ];
+/// Konversi satuan as one full-width row under the manual folders.
+class _ConvertRow extends StatelessWidget {
+  const _ConvertRow();
 
-/// Small tool cards in one row of three, icon on top, name below.
-class _TileRow extends StatelessWidget {
-  const _TileRow({required this.convert});
+  @override
+  Widget build(BuildContext context) {
+    return AppCard(
+      key: const Key('tool-convert'),
+      onTap: () => openConvert(context),
+      padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+      child: Row(
+        children: [
+          const SizedBox.square(dimension: 36, child: FittedBox(child: ToolIcon.gauge())),
+          const SizedBox(width: 12),
+          Expanded(child: Text('Konversi satuan', style: homeTitleStyle)),
+          Icon(Icons.chevron_right, color: AppColors.muted),
+        ],
+      ),
+    );
+  }
+}
 
-  final bool convert;
+/// Operasional: Cetok Online, DIM, Daily Check and APL as small cards in
+/// one row of four, icon on top, name below.
+class _OperationTiles extends StatelessWidget {
+  const _OperationTiles();
 
   @override
   Widget build(BuildContext context) {
     final tiles = <Widget>[
-      if (convert)
+      _ToolTile(
+        key: const Key('tool-cetok'),
+        icon: const ToolIcon.box(),
+        title: 'Cetok Online',
+        onTap: () => openCetok(context),
+      ),
+      if (StoreScope.of(context).seesInspection)
         _ToolTile(
-          key: const Key('tool-convert'),
-          icon: const ToolIcon.gauge(),
-          title: 'Konversi satuan',
-          onTap: () => openConvert(context),
+          key: const Key('tool-inspection'),
+          icon: const ToolIcon.clipboard(),
+          title: 'DIM',
+          onTap: () => openInspection(context),
         ),
-      if (convert)
-        _ToolTile(
-          key: const Key('tool-apl'),
-          icon: const ToolIcon.sheet(),
-          title: 'APL',
-          onTap: () => openApl(context),
-        )
-      else ...[
-        _ToolTile(
-          key: const Key('tool-cetok'),
-          icon: const ToolIcon.box(),
-          title: 'Cetok Online',
-          onTap: () => openCetok(context),
-        ),
-        if (StoreScope.of(context).seesInspection)
-          _ToolTile(
-            key: const Key('tool-inspection'),
-            icon: const ToolIcon.clipboard(),
-            title: 'DIM',
-            onTap: () => openInspection(context),
-          ),
-        _ToolTile(
-          key: const Key('tool-daily-check'),
-          icon: const ToolIcon.checklist(),
-          title: 'Daily Check',
-          onTap: () => openDailyCheck(context),
-        ),
-      ],
+      _ToolTile(
+        key: const Key('tool-daily-check'),
+        icon: const ToolIcon.checklist(),
+        title: 'Daily Check',
+        onTap: () => openDailyCheck(context),
+      ),
+      _ToolTile(
+        key: const Key('tool-apl'),
+        icon: const ToolIcon.sheet(),
+        title: 'APL',
+        onTap: () => openApl(context),
+      ),
     ];
-    const perRow = 3;
+    const perRow = 4;
     return IntrinsicHeight(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           for (var i = 0; i < perRow; i++) ...[
-            if (i > 0) const SizedBox(width: 12),
+            if (i > 0) const SizedBox(width: 10),
             Expanded(child: i < tiles.length ? tiles[i] : const SizedBox()),
           ],
         ],

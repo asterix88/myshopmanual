@@ -225,6 +225,7 @@ extension AppStoreDownloads on AppStore {
       }
       bookmarks.remove(key);
       if (lastRead?.fileKey == key) lastRead = null;
+      lastPages.remove(key);
     }
     await _save();
     _changed();
