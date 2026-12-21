@@ -29,7 +29,7 @@ import 'quiz_screen.dart';
 import 'shell.dart';
 
 export 'quiz_hub/home_card.dart' show QuizHomeCard;
-export 'quiz_hub/units_screen.dart' show QuizUnitsScreen;
+export 'quiz_hub/units_screen.dart' show QuizUnitsScreen, quizUnitsRoute;
 
 /// The Quiz page: streak this week, rank, XP, leaderboard and Quiz per unit.
 class QuizHubScreen extends StatefulWidget {
@@ -142,13 +142,13 @@ class _QuizHubScreenState extends State<QuizHubScreen> {
                                 glyph: AppGlyph.trophy,
                                 title: 'Leaderboard',
                                 subtitle: _boardLine(),
-                                onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const LeaderboardScreen())),
+                                onTap: () => Navigator.of(context).push(leaderboardRoute()),
                               ),
                               _HubRow(
                                 glyph: AppGlyph.unit,
                                 title: 'Quiz per unit',
                                 subtitle: '10 soal per model',
-                                onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const QuizUnitsScreen())),
+                                onTap: () => Navigator.of(context).push(quizUnitsRoute()),
                                 last: true,
                               ),
                             ],

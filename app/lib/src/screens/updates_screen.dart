@@ -8,6 +8,10 @@ import '../widgets/app_icons.dart';
 import '../widgets/common.dart';
 import 'shell.dart';
 
+/// The update list as a page, at /update on the web version.
+Route<void> updatesRoute() =>
+    MaterialPageRoute(settings: const RouteSettings(name: '/update'), builder: (_) => const UpdatesScreen());
+
 /// What changed on the server: new manuals, new versions, withdrawn manuals.
 class UpdatesScreen extends StatefulWidget {
   const UpdatesScreen({super.key});

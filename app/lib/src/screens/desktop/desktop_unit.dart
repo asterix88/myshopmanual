@@ -11,6 +11,13 @@ import '../home_screen.dart';
 import '../shell.dart';
 import '../viewer_screen.dart';
 import 'layout.dart';
+import 'web_address.dart';
+
+/// A unit's page, at `/unit/<unit>` on the web version.
+Route<void> desktopUnitRoute(String unitId) => MaterialPageRoute(
+  settings: RouteSettings(name: webPath(['unit', unitId])),
+  builder: (_) => DesktopUnitScreen(unitId: unitId),
+);
 
 /// A unit on a wide screen: its documents as one table (type, pages, size,
 /// date), filtered by type or by a word of the title.

@@ -13,6 +13,10 @@ import '../../widgets/unit_icon.dart';
 import '../quiz_screen.dart';
 import '../shell.dart';
 
+/// Quiz per unit as a page, at /quiz/unit on the web version.
+Route<void> quizUnitsRoute() =>
+    MaterialPageRoute(settings: const RouteSettings(name: '/quiz/unit'), builder: (_) => const QuizUnitsScreen());
+
 /// Quiz per unit: the units with published questions, and how much of each
 /// is mastered.
 class QuizUnitsScreen extends StatefulWidget {

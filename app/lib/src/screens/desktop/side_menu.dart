@@ -4,16 +4,11 @@ import '../../store.dart';
 import '../../theme.dart';
 import '../../widgets/app_icons.dart';
 import '../../widgets/tool_icons.dart';
-import '../apl_screen.dart';
-import '../cetok_screen.dart';
-import '../convert_screen.dart';
 import '../daily_check_screen.dart';
 import '../home_menu.dart';
-import '../inspection_screen.dart';
-import '../quiz_hub/leaderboard_screen.dart';
-import '../quiz_hub_screen.dart';
 import '../shell.dart';
 import 'layout.dart';
+import 'tool_pages.dart';
 
 /// The web page's navy side menu: the five tabs, Fitur lainnya in groups,
 /// the admin pages, and who is logged in.
@@ -58,15 +53,15 @@ class DesktopSideMenu extends StatelessWidget {
   List<_MenuItem> _items(MenuGroup group, AppStore store) => switch (group) {
     MenuGroup.admin => [
       for (final admin in AdminPage.forSession(store.session))
-        if (admin.screen case final screen?)
+        if (ToolPages.admin(admin) case final page?)
           _pageItem(
-            ToolPage('admin/${admin.name}', (_) => screen, width: 1280),
+            page,
             glyph: _adminGlyph(admin),
             label: admin.label,
           )
         else
           _MenuItem(
-            key: Key('side-admin/${admin.name}'),
+            key: Key('side-admin/${admin.slug}'),
             glyph: _adminGlyph(admin),
             label: admin.label,
             sub: true,
@@ -74,29 +69,29 @@ class DesktopSideMenu extends StatelessWidget {
           ),
     ],
     MenuGroup.quiz => [
-      _pageItem(const ToolPage('quiz', _quiz, width: 960), glyph: AppGlyph.flame, label: 'Quiz harian'),
+      _pageItem(ToolPages.quiz, glyph: AppGlyph.flame, label: 'Quiz harian'),
       _pageItem(
-        const ToolPage('quiz/leaderboard', _leaderboard, width: 960),
+        ToolPages.leaderboard,
         glyph: AppGlyph.trophy,
         label: 'Leaderboard',
       ),
     ],
     MenuGroup.tools => [
       _pageItem(
-        const ToolPage('konversi', _convert, width: 720),
+        ToolPages.convert,
         icon: const ToolIcon.gauge(size: 26),
         label: 'Konversi satuan',
       ),
     ],
     MenuGroup.monitoring => [
       _pageItem(
-        const ToolPage('cetok', _cetok, width: 1280),
+        ToolPages.cetok,
         icon: const ToolIcon.box(size: 26),
         label: 'Cetok Online',
       ),
       if (store.seesInspection)
         _pageItem(
-          const ToolPage('dim', _inspection, width: 1280),
+          ToolPages.inspection,
           icon: const ToolIcon.clipboard(size: 26),
           label: 'DIM',
         ),
@@ -107,16 +102,9 @@ class DesktopSideMenu extends StatelessWidget {
         sub: true,
         onTap: () => onAction(openDailyCheck),
       ),
-      _pageItem(const ToolPage('apl', _apl), icon: const ToolIcon.sheet(size: 26), label: 'APL'),
+      _pageItem(ToolPages.apl, icon: const ToolIcon.sheet(size: 26), label: 'APL'),
     ],
   };
-
-  static Widget _quiz(BuildContext _) => const QuizHubScreen();
-  static Widget _leaderboard(BuildContext _) => const LeaderboardScreen();
-  static Widget _convert(BuildContext _) => const ConvertScreen();
-  static Widget _cetok(BuildContext context) => cetokPage(StoreScope.read(context));
-  static Widget _inspection(BuildContext _) => const InspectionScreen();
-  static Widget _apl(BuildContext _) => const AplListScreen();
 
   /// A group's header, and its pages below it while it is open.
   List<Widget> _group(MenuGroup group, AppStore store) => [
@@ -228,7 +216,7 @@ class DesktopSideMenu extends StatelessWidget {
                 children: [
                   InkWell(
                     borderRadius: BorderRadius.circular(10),
-                    onTap: () => onPage(const ToolPage('profil', profileScreen, width: 960)),
+                    onTap: () => onPage(ToolPages.profile),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -357,6 +345,15 @@ enum MenuGroup {
   static const features = [quiz, tools, monitoring];
 
   const MenuGroup(this.label, this.glyph);
+
+  /// The group holding the page with [ToolPage.id]; none for the profile.
+  static MenuGroup? of(String pageId) => switch (pageId.split('/').first) {
+    'quiz' => quiz,
+    'konversi' => tools,
+    'cetok' || 'dim' || 'apl' => monitoring,
+    'admin' => admin,
+    _ => null,
+  };
 
   final String label;
   final AppGlyph glyph;

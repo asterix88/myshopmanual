@@ -16,12 +16,15 @@ enum DesktopTab { home, search, chat, specs, service }
 class ToolPage {
   const ToolPage(this.id, this.build, {this.width = 1040});
 
-  /// Names the page, for the side menu's highlight.
+  /// Names the page, for the side menu's highlight and the address.
   final String id;
   final WidgetBuilder build;
 
   /// The page is centred at most this wide, so phone layouts don't stretch.
   final double width;
+
+  /// The page's web address: app.mymanual.my.id/quiz.
+  String get address => '/$id';
 }
 
 /// Lets pages inside the website layout switch the side menu's tab.

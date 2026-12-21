@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' hide KeepAlive;
+import 'package:flutter_web_plugins/url_strategy.dart';
 import 'package:pdfrx/pdfrx.dart';
 
 import 'src/apl_widget.dart';
@@ -13,6 +14,7 @@ import 'src/platform/runtime.dart';
 import 'src/quiz_reminders.dart';
 import 'src/screens/apl_screen.dart';
 import 'src/screens/desktop/desktop_shell.dart';
+import 'src/screens/desktop/web_address.dart';
 import 'src/screens/intro_screen.dart';
 import 'src/screens/login_screen.dart';
 import 'src/screens/shell.dart';
@@ -26,6 +28,10 @@ import 'src/widgets/system_nav_guard.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // The web version: addresses without '#' (app.mymanual.my.id/cari), and the
+  // one the browser opened with, before Home replaces it.
+  usePathUrlStrategy();
+  WebAddress.keepStart();
   // The web version: browser storage and SQLite first (lib/src/platform/).
   await initPlatform();
   await pdfrxFlutterInitialize();
@@ -257,6 +263,9 @@ class _MyManualAppState extends State<MyManualApp> with WidgetsBindingObserver {
             key: ValueKey(look),
             title: 'MyManual',
             navigatorKey: _navigator,
+            // Pages are opened by the app, not by the browser's address
+            // (the website layout reads it, see WebAddress).
+            initialRoute: '/',
             debugShowCheckedModeBanner: false,
             theme: buildTheme(dark: dark),
             // The phone's font size setting enlarges text up to 115%; beyond

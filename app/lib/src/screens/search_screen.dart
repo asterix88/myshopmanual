@@ -14,6 +14,7 @@ import '../widgets/app_icons.dart';
 import '../widgets/common.dart';
 import '../widgets/rise.dart';
 import 'desktop/layout.dart';
+import 'desktop/web_address.dart';
 import 'search_filters.dart';
 import 'shell.dart';
 import 'viewer_screen.dart';
@@ -200,9 +201,19 @@ class _SearchScreenState extends State<SearchScreen> with WidgetsBindingObserver
     _run();
   }
 
+  /// How many indexes the shown result searched. A search opened with the
+  /// app (an address, /cari?q=) runs again as indexes arrive.
+  int _searchedIndexes = 0;
+
+  /// The Cari tab of the web version shows the search in its address: /cari?q=pump.
+  void _showAddress(String query) {
+    if (isDesktop(context) && !Navigator.canPop(context)) WebAddress.searchQuery.value = query;
+  }
+
   Future<void> _run() async {
     final query = _field.text.trim();
     final session = ++_session;
+    _showAddress(query);
     if (query.isEmpty) {
       _count();
       setState(() {
@@ -211,7 +222,9 @@ class _SearchScreenState extends State<SearchScreen> with WidgetsBindingObserver
       });
       return;
     }
-    final indexes = StoreScope.read(context).searchableIndexes(types: _types, models: _models);
+    final store = StoreScope.read(context);
+    _searchedIndexes = store.searchableIndexes().length;
+    final indexes = store.searchableIndexes(types: _types, models: _models);
     final result = await searchIndexes(indexes, query);
     if (!mounted || session != _session) return;
     setState(() {
@@ -227,6 +240,12 @@ class _SearchScreenState extends State<SearchScreen> with WidgetsBindingObserver
   Widget build(BuildContext context) {
     final store = StoreScope.of(context);
     final result = _result;
+    if (_query.isNotEmpty && store.searchableIndexes().length != _searchedIndexes) {
+      _searchedIndexes = store.searchableIndexes().length;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _run();
+      });
+    }
 
     final preview = _preview;
     final results = SafeArea(
@@ -245,7 +264,7 @@ class _SearchScreenState extends State<SearchScreen> with WidgetsBindingObserver
                   children: [
                     Row(
                       children: [
-                        if (widget.initialQuery != null) ...[
+                        if (widget.initialQuery != null && Navigator.canPop(context)) ...[
                           IconButton(
                             key: const Key('search-back'),
                             tooltip: 'Kembali',

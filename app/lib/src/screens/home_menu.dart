@@ -18,17 +18,20 @@ import 'stats_screen.dart';
 /// The admin pages, in the order the ⋮ menu and the web side menu list them.
 /// [shownTo] decides who sees each one.
 enum AdminPage {
-  employees('Kelola karyawan'),
-  stats('Statistik pemakaian'),
-  errors('Laporan error'),
-  quiz('Kelola soal quiz'),
+  employees('Kelola karyawan', 'karyawan'),
+  stats('Statistik pemakaian', 'statistik'),
+  errors('Laporan error', 'error'),
+  quiz('Kelola soal quiz', 'soal-quiz'),
   // Admins find the quiz numbers in Statistik pemakaian, tab Quiz.
-  quizStats('Statistik quiz'),
-  cetok('Data Cetok Online');
+  quizStats('Statistik quiz', 'statistik-quiz'),
+  cetok('Data Cetok Online', 'data-cetok');
 
-  const AdminPage(this.label);
+  const AdminPage(this.label, this.slug);
 
   final String label;
+
+  /// The page's name in the web version's address: /admin/karyawan.
+  final String slug;
 
   bool shownTo(Session session) => switch (this) {
     AdminPage.quiz => session.managesQuiz,

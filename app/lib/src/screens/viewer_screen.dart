@@ -33,6 +33,7 @@ import '../widgets/common.dart';
 import '../widgets/excavator_loader.dart';
 import 'chat_screen.dart';
 import 'desktop/layout.dart';
+import 'desktop/web_address.dart';
 import 'quiz_admin_screen.dart';
 import 'shell.dart';
 
@@ -155,6 +156,7 @@ class _ViewerScreenState extends State<ViewerScreen> {
     super.initState();
     _page = widget.initialPage ?? 1;
     _livePage.value = _page;
+    _showAddress();
     _resumeServerDrawing = pauseServerDrawing();
     // Known beforehand: no torque value in the chapter, or no text to find
     // one in (a scanned manual). Say so without waiting for the document.
@@ -226,8 +228,12 @@ class _ViewerScreenState extends State<ViewerScreen> {
   /// may not call it directly: it is protected).
   void _update(VoidCallback fn) => setState(fn);
 
+  /// The web version's address names this manual and page: `/baca/<unit>/<id>?hlm=12`.
+  void _showAddress() => WebAddress.cover.value = '${webPath(['baca', ...widget.fileKey.split('/')])}?hlm=$_page';
+
   @override
   void dispose() {
+    WebAddress.cover.value = null;
     _livePage.dispose();
     if (_fullScreen) SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     _savePageSizes();
@@ -330,6 +336,7 @@ class _ViewerScreenState extends State<ViewerScreen> {
     if (page == null || page == _page) return;
     setState(() => _page = page);
     _livePage.value = page;
+    _showAddress();
     // Saving notifies every screen in the stack, so wait until scrolling
     // settles instead of saving on each page that flies past.
     _saveTimer?.cancel();

@@ -177,7 +177,7 @@ class DesktopTopBar extends StatelessWidget {
           const SizedBox(width: 16),
           IconButton(
             tooltip: updates == 0 ? 'Update manual' : 'Update manual, $updates baru',
-            onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const UpdatesScreen())),
+            onPressed: () => Navigator.of(context).push(updatesRoute()),
             icon: Badge(
               isLabelVisible: updates > 0,
               label: Text('$updates'),
@@ -310,9 +310,7 @@ class _UnitCard extends StatelessWidget {
     final updates = store.unseenUpdates.where((u) => keys.contains(u.file.key)).length;
     return AppCard(
       key: Key('desktop-unit-${unit.id}'),
-      onTap: () => Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => DesktopUnitScreen(unitId: unit.id)),
-      ),
+      onTap: () => Navigator.of(context).push(desktopUnitRoute(unit.id)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -387,7 +385,7 @@ class _UpdatesCard extends StatelessWidget {
                   child: Text('Update manual', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: AppColors.ink)),
                 ),
                 TextButton(
-                  onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const UpdatesScreen())),
+                  onPressed: () => Navigator.of(context).push(updatesRoute()),
                   child: const Text('Semua'),
                 ),
               ],

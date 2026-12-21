@@ -15,6 +15,12 @@ import '../shell.dart';
 import 'avatar_picker_screen.dart';
 import 'leaderboard_widgets.dart';
 
+/// The leaderboard as a page, at /quiz/leaderboard on the web version.
+Route<void> leaderboardRoute() => MaterialPageRoute(
+  settings: const RouteSettings(name: '/quiz/leaderboard'),
+  builder: (_) => const LeaderboardScreen(),
+);
+
 /// The department's board this week or month: podium for the top three,
 /// then the rest, with the mechanic's own row (tap it to change avatar).
 class LeaderboardScreen extends StatefulWidget {
