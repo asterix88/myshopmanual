@@ -23,7 +23,7 @@ void main() {
     final server = FakeManageServer()
       ..spekHapus = 'Removal of cab*\nAir conditioner'
       ..builds = [
-        {'job': '20261221030000-aaaaaa', 'unit': 'CAT395', 'by': 'Anas', 'summary': 'Upload Service Manual 395.pdf', 'state': 'failed', 'step': 'verifying', 'message': 'Service Manual 395.pdf: 0 halaman terbaca', 'updated_at': '2026-12-21T03:00:00Z'},
+        {'job': '20261221030000-aaaaaa', 'unit': 'CAT395', 'by': 'Anas', 'summary': 'Upload Service Manual 395.pdf', 'state': 'failed', 'step': 'verifying', 'message': 'Service Manual 395.pdf: terbaca 0 dari 1766 halaman. Tidak ada yang diterbitkan', 'updated_at': '2026-12-21T03:00:00Z'},
         {'job': '20261221020000-bbbbbb', 'unit': 'PC1250-11', 'by': 'Anas', 'summary': 'Upload SM PC1250.pdf', 'state': 'building', 'updated_at': '2026-12-21T02:10:00Z'},
         {'job': '20261220020000-cccccc', 'unit': 'PC1250-11', 'by': 'Anas', 'summary': 'Ubah pengaturan', 'state': 'done', 'updated_at': '2026-12-20T07:40:00Z'},
         {'job': '20261219020000-dddddd', 'unit': 'PC1250-11', 'by': 'Rudi Hartono', 'summary': 'Hapus OMM lama.pdf', 'state': 'done', 'updated_at': '2026-12-19T01:15:00Z'},

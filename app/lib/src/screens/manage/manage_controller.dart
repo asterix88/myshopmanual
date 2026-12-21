@@ -109,7 +109,7 @@ class ManageController extends ChangeNotifier {
     final id = name.trim();
     // Same rule as the server (ai-worker/src/manage-rules.ts UNIT_NAME).
     if (!RegExp(r'^[A-Za-z0-9][\w .&()+-]{0,59}$').hasMatch(id)) {
-      return 'Diawali huruf atau angka; boleh spasi dan . - & ( ) +';
+      return 'Harus diawali huruf atau angka. Tanda yang boleh: spasi . - & ( ) +';
     }
     if (units.any((u) => u.id.toLowerCase() == id.toLowerCase())) return 'Unit $id sudah ada';
     final created = Unit(id: id, name: id, kind: '', files: const [], section: section, kelompok: kelompok);
@@ -140,20 +140,22 @@ class ManageController extends ChangeNotifier {
   Future<void> delete(ManualFile file) async {
     // The build refuses a unit left without manuals (server_build.py).
     if (files.length == 1) {
-      onMessage?.call('File terakhir tidak bisa dihapus. Pakai Ganti untuk menggantinya');
+      onMessage?.call('Unit tidak bisa tanpa file. Untuk memperbarui file ini, gunakan Ganti');
       return;
     }
-    await _run([DeleteFile(file.sourcePath)], '${file.sourcePath.split('/').last} masuk tempat sampah');
+    await _run([
+      DeleteFile(file.sourcePath),
+    ], '${file.sourcePath.split('/').last} dihapus. Bisa dipulihkan dari Tempat sampah selama 30 hari');
   }
 
   Future<void> saveSpekHapus(String text) async {
-    if (await _run([SaveSettings(text)], 'Pengaturan disimpan, unit dibangun ulang')) {
+    if (await _run([SaveSettings(text)], 'Pengaturan disimpan. ${unit!.id} dibangun ulang')) {
       spekHapus = text;
       _changed();
     }
   }
 
-  Future<void> rebuild() => _run(const [], 'Unit dibangun ulang');
+  Future<void> rebuild() => _run(const [], '${unit!.id} sedang dibangun ulang');
 
   Future<void> retry() async {
     final failed = latestOf(unit!.id);
@@ -166,7 +168,7 @@ class ManageController extends ChangeNotifier {
 
   Future<void> restore(TrashItem item) => _guard(() async {
     await api.restore(item);
-    onMessage?.call('${item.name} dipulihkan ke ${item.unit}');
+    onMessage?.call('${item.name} dikembalikan ke ${item.unit}, sedang diproses');
     await Future.wait([_loadBuilds(), _loadTrash()]);
   });
 
@@ -210,13 +212,13 @@ class ManageController extends ChangeNotifier {
         task.error = e.message;
       } catch (_) {
         // The browser could not read the file (moved or deleted meanwhile).
-        task.error = 'File tidak bisa dibaca, silakan pilih lagi';
+        task.error = 'File tidak terbaca. Silakan pilih lagi';
       }
       _changed();
     }
     if (job != null && puts.isNotEmpty) {
       final count = puts.length == 1 ? (puts.single as PutFile).path.split('/').last : '${puts.length} file';
-      await _run(puts, '$count terupload, unit sedang diproses', unitOf: target, job: job);
+      await _run(puts, '$count terupload. ${target.id} sedang diproses', unitOf: target, job: job);
     }
   }
 
@@ -230,7 +232,7 @@ class ManageController extends ChangeNotifier {
         UnitPlace(target.id, target.section, target.kelompok),
         actions,
       );
-      onMessage?.call(started ? done : 'Tersimpan. Proses dimulai saat server siap');
+      onMessage?.call(started ? done : 'Tersimpan, tapi build belum mulai. Jalankan Build manual di GitHub Actions');
       await _loadBuilds();
     });
   }

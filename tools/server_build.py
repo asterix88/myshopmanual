@@ -144,7 +144,7 @@ def safe_path(folder: Path, rel: str) -> Path:
     """folder/rel for a PDF path from a job, refusing anything that leaves folder."""
     path = PurePosixPath(rel)
     if path.is_absolute() or ".." in path.parts or path.suffix.lower() != ".pdf" or not path.name:
-        raise JobError(f"path tidak valid: {rel}")
+        raise JobError(f"Nama file tidak valid: {rel}")
     return folder.joinpath(*path.parts)
 
 
@@ -158,12 +158,12 @@ def apply_actions(folder: Path, actions: list[dict], fetch) -> None:
         elif op == "delete":
             target = safe_path(folder, action["path"])
             if not target.exists():
-                raise JobError(f"file tidak ada: {action['path']}")
+                raise JobError(f"{action['path']} tidak ditemukan di unit ini")
             target.unlink()
         elif op == "settings":
             write_settings(folder, action)
         else:
-            raise JobError(f"perintah tidak dikenal: {op}")
+            raise JobError(f"Perintah tidak dikenal: {op}")
 
 
 def write_settings(folder: Path, action: dict) -> None:
@@ -188,14 +188,14 @@ def catalog_problems(old: dict, new: dict, built: set[str]) -> list[str]:
         if unit_id in built:
             continue
         if unit_id not in new_units:
-            problems.append(f"unit {unit_id} hilang dari katalog")
+            problems.append(f"Unit {unit_id} ikut hilang dari katalog")
         elif catalog_paths({"units": [unit]}) != catalog_paths({"units": [new_units[unit_id]]}):
-            problems.append(f"unit {unit_id} ikut berubah")
+            problems.append(f"File unit {unit_id} ikut berubah")
     for unit_id in built:
         if not new_units.get(unit_id, {}).get("files") and old_units.get(unit_id, {}).get("files"):
-            problems.append(f"unit {unit_id} jadi kosong")
+            problems.append(f"Unit {unit_id} jadi tanpa file")
     if len(new.get("apl", [])) < len(old.get("apl", [])):
-        problems.append(f"APL berkurang dari {len(old['apl'])} menjadi {len(new.get('apl', []))}")
+        problems.append(f"Jumlah APL berkurang dari {len(old['apl'])} menjadi {len(new.get('apl', []))}")
     return problems
 
 
@@ -211,18 +211,19 @@ def pdf_problems(dist: Path, old: dict, new: dict, built: set[str]) -> list[str]
             continue
         for f in unit["files"]:
             key = f["pdf"]["path"]
+            name = f.get("source_path") or key
             if before.get(key) == f["pdf"]["sha256"]:
                 continue
             try:
                 with pymupdf.open(dist / key) as doc:
                     if doc.page_count != f["pages"] or doc.page_count == 0:
-                        problems.append(f"{key}: {doc.page_count} halaman, seharusnya {f['pages']}")
+                        problems.append(f"{name}: terbaca {doc.page_count} dari {f['pages']} halaman")
                         continue
                     text = sum(len(page.get_text()) for page in doc)
                     if f["searchable"] and text == 0:
-                        problems.append(f"{key}: teks hilang")
+                        problems.append(f"{name}: teks hilang setelah diproses")
             except Exception as e:  # a broken file must stop the publish
-                problems.append(f"{key}: tidak bisa dibuka ({e})")
+                problems.append(f"{name}: hasil proses tidak bisa dibuka ({e})")
     return problems
 
 
@@ -290,7 +291,7 @@ class Run:
         try:
             pymupdf.open(target).close()
         except Exception:
-            raise JobError(f"{target.name} rusak atau bukan PDF") from None
+            raise JobError(f"{target.name} rusak atau bukan PDF. Silakan upload ulang") from None
 
     def build(self, units: list[str]) -> None:
         subprocess.run([sys.executable, str(TOOLS / "build_packages.py"), str(self.source), str(self.dist),
@@ -388,7 +389,8 @@ def run(bucket, work: Path, extra_units: list[str]) -> int:
         new = json.loads((job_run.dist / CATALOG).read_text())
         problems = catalog_problems(old, new, built) + pdf_problems(job_run.dist, old, new, built)
         if problems:
-            raise JobError("; ".join(problems))
+            # Nothing was published: the app still shows the manuals as before.
+            raise JobError("; ".join(problems) + ". Tidak ada yang diterbitkan")
 
         mark("publishing")
         uploaded = job_run.publish(old, new, built)
@@ -398,7 +400,7 @@ def run(bucket, work: Path, extra_units: list[str]) -> int:
             message = str(e)
         else:
             traceback.print_exc()
-            message = "build gagal, lihat log GitHub Actions"
+            message = "Build berhenti karena error server. Detail di GitHub Actions > Build manual"
         for job in jobs:
             set_status(bucket, job, "failed", message, step=step)
         print(f"GAGAL: {message}", file=sys.stderr)

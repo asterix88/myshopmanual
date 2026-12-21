@@ -350,7 +350,7 @@ class _NewUnitDialogState extends State<_NewUnitDialog> {
             ),
             const SizedBox(height: 10),
             Text(
-              'Unit muncul di aplikasi setelah PDF pertama selesai diproses',
+              'Unit tersimpan dan muncul di aplikasi setelah PDF pertama selesai diproses',
               style: TextStyle(fontSize: 12, color: AppColors.muted),
             ),
           ],

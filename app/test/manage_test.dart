@@ -135,7 +135,7 @@ void main() {
     c.onMessage = messages.add;
     await c.delete(store.catalog.units.single.files.single);
     expect(server.jobs, hasLength(1));
-    expect(messages.single, startsWith('File terakhir'));
+    expect(messages.single, startsWith('Unit tidak bisa tanpa file'));
     c.dispose();
     store.dispose();
   });
@@ -229,7 +229,7 @@ void main() {
     await tester.tap(find.byKey(const Key('manage-delete-ok')));
     await settle();
     expect(server.jobs, hasLength(1)); // only the retry: the last file stays
-    expect(find.textContaining('File terakhir'), findsOneWidget);
+    expect(find.textContaining('Unit tidak bisa tanpa file'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('manage-trash')));
     await settle();

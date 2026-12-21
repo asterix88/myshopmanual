@@ -226,7 +226,10 @@ class _SpekHapusCardState extends State<_SpekHapusCard> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const Text('Sembunyikan dari Standar', style: _titleStyle),
-          Text('spek-hapus.txt · satu judul per baris', style: TextStyle(fontSize: 12, color: AppColors.muted)),
+          Text(
+            'Satu judul per baris. Akhiri dengan * untuk semua judul berawalan sama',
+            style: TextStyle(fontSize: 12, color: AppColors.muted),
+          ),
           const SizedBox(height: 10),
           TextField(
             key: const Key('manage-spek-hapus'),

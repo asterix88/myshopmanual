@@ -50,24 +50,26 @@ class _DropZone extends StatelessWidget {
         children: [
           const AppIcon(AppGlyph.upload, size: 26),
           const SizedBox(width: 14),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('Tarik PDF ke sini', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-              Text.rich(
-                TextSpan(
-                  style: TextStyle(fontSize: 12, color: AppColors.muted),
-                  children: [
-                    const TextSpan(text: 'atau '),
-                    TextSpan(
-                      text: 'pilih file',
-                      style: TextStyle(color: AppColors.navy, fontWeight: FontWeight.w600),
-                    ),
-                    TextSpan(text: ' · masuk ke $unit'),
-                  ],
+          Flexible(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Tarik PDF ke sini', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                Text.rich(
+                  TextSpan(
+                    style: TextStyle(fontSize: 12, color: AppColors.muted),
+                    children: [
+                      const TextSpan(text: 'atau '),
+                      TextSpan(
+                        text: 'pilih file',
+                        style: TextStyle(color: AppColors.navy, fontWeight: FontWeight.w600),
+                      ),
+                      TextSpan(text: ' · masuk ke $unit. Nama file yang sama menggantikan file lama'),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ],
       ),
@@ -166,7 +168,7 @@ class _FileTable extends StatelessWidget {
       context: context,
       builder: (context) => AlertDialog(
         title: Text('Hapus $name?'),
-        content: const Text('File masuk tempat sampah dan bisa dipulihkan selama 30 hari'),
+        content: const Text('File hilang dari aplikasi dan disimpan di Tempat sampah selama 30 hari'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Batal')),
           FilledButton(

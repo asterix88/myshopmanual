@@ -33,7 +33,7 @@ export function cleanPath(path: unknown): string | null {
 
 /// The actions of a job as the build reads them; a message when one is wrong.
 export function cleanActions(job: string, raw: unknown): Action[] | string {
-  if (!Array.isArray(raw) || raw.length > 200) return "Daftar perubahan tidak valid.";
+  if (!Array.isArray(raw) || raw.length > 200) return "Daftar perubahan tidak valid";
   const actions: Action[] = [];
   for (const a of raw as Record<string, unknown>[]) {
     if (a?.op === "settings") {
@@ -49,7 +49,7 @@ export function cleanActions(job: string, raw: unknown): Action[] | string {
     if (a?.op === "delete") actions.push({ op: "delete", path });
     else if (a?.op === "put" && String(a.object ?? "").startsWith(`${INBOX}${job}/`)) {
       actions.push({ op: "put", path, object: String(a.object) });
-    } else return "Perubahan tidak dikenal.";
+    } else return "Perubahan tidak dikenal";
   }
   return actions;
 }
