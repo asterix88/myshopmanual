@@ -161,8 +161,9 @@ class AppStore extends ChangeNotifier {
   /// The page last read in any manual (Home's continue card).
   LastRead? lastRead;
 
-  /// The page last read per unit id (each unit page's continue card).
-  Map<String, LastRead> unitLastRead = {};
+  /// The page each manual was left at, by file key: opening a manual
+  /// without a target page continues there.
+  Map<String, int> lastPages = {};
 
   /// When the app was last in use on this phone; the opening animation only
   /// plays after a day or more away.
@@ -224,10 +225,17 @@ class AppStore extends ChangeNotifier {
       _seenInitialized = json['seen_initialized'] as bool? ?? false;
       final lr = json['last_read'];
       lastRead = lr == null ? null : LastRead.fromJson(lr as Map<String, dynamic>);
-      unitLastRead = {
-        for (final e in (json['last_read_units'] as Map<String, dynamic>? ?? {}).entries)
-          e.key: LastRead.fromJson(e.value as Map<String, dynamic>),
+      lastPages = {
+        for (final e in (json['last_pages'] as Map<String, dynamic>? ?? {}).entries) e.key: e.value as int,
       };
+      // Saved before pages were kept per manual.
+      for (final read in [
+        ?lastRead,
+        for (final e in (json['last_read_units'] as Map<String, dynamic>? ?? {}).values)
+          LastRead.fromJson(e as Map<String, dynamic>),
+      ]) {
+        lastPages.putIfAbsent(read.fileKey, () => read.page);
+      }
       bookmarks = {
         for (final e in (json['bookmarks'] as Map<String, dynamic>? ?? {}).entries)
           e.key: (e.value as List).cast<int>(),
@@ -430,7 +438,7 @@ class AppStore extends ChangeNotifier {
       local = {};
       bookmarks = {};
       lastRead = null;
-      unitLastRead = {};
+      lastPages = {};
       if (kIsWeb) {
         catalog = Catalog.empty;
         await _deleteIfExists(_catalogFile);
@@ -646,7 +654,7 @@ class AppStore extends ChangeNotifier {
       'searches': recentSearches,
       'seen_initialized': _seenInitialized,
       'last_read': lastRead?.toJson(),
-      'last_read_units': {for (final e in unitLastRead.entries) e.key: e.value.toJson()},
+      'last_pages': lastPages,
       'bookmarks': bookmarks,
       'device_id': _deviceId,
       if (lastActive case final t?) 'last_active': t.toIso8601String(),
@@ -851,15 +859,10 @@ class AppStore extends ChangeNotifier {
 
   void setLastRead(String fileKey, int page, {String? section}) {
     lastRead = LastRead(fileKey: fileKey, page: page, section: section);
-    if (fileByKey(fileKey)?.unitId case final unitId?) unitLastRead[unitId] = lastRead!;
+    lastPages[fileKey] = page;
     _scheduleSave();
     notifyListeners();
   }
-
-  /// The page last read in [unitId]'s manuals. Before per-unit reads were
-  /// kept, only [lastRead] was saved: it still counts for its own unit.
-  LastRead? lastReadIn(String unitId) =>
-      unitLastRead[unitId] ?? (lastRead != null && fileByKey(lastRead!.fileKey)?.unitId == unitId ? lastRead : null);
 
   /// The × on Home's continue card: hides it until the next page is read.
   void hideLastRead() {

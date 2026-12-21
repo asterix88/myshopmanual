@@ -1,4 +1,4 @@
-// Home's continue card (with its ×) and a unit page's 'Terakhir dibuka', for the mockup:
+// Home's continue card (with its ×) and a unit page, for mockups:
 //   SHOTS_THEME=dark flutter test tool/continue_shot_test.dart --update-goldens
 import 'dart:io';
 

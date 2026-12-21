@@ -46,7 +46,9 @@ part 'viewer/torque.dart';
 /// downloaded manual opens from the phone; any other is read from the server.
 /// With [torque] the torque values of a component's remove & install
 /// chapter are marked.
+/// Opens [file] at [page], or without one where it was last left.
 Future<void> openViewer(BuildContext context, ManualFile file, {int? page, String? query, TorqueScan? torque}) {
+  page ??= StoreScope.of(context).lastPages[file.key];
   Diagnostics.log('open ${file.key} p${page ?? 1}');
   // On the website layout the manual takes the whole window, side menu too.
   return Navigator.of(context, rootNavigator: isDesktop(context)).push(

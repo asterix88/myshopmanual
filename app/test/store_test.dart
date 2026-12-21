@@ -210,7 +210,7 @@ void main() {
       expect(store.online, isFalse);
       expect(store.units.single.files.single.key, file.key);
       expect(store.lastRead?.page, 3);
-      expect(store.lastReadIn(file.unitId)?.page, 3);
+      expect(store.lastPages[file.key], 3);
       store.hideLastRead();
       expect(store.lastRead?.hidden, isTrue);
       // Reading again brings the card back.
@@ -222,7 +222,7 @@ void main() {
       expect(store.isDownloaded(file.key), isFalse);
       expect(File(store.pdfPath(file)).existsSync(), isFalse);
       expect(store.lastRead, isNull);
-      expect(store.lastReadIn(file.unitId), isNull);
+      expect(store.lastPages, isEmpty);
       store.dispose();
     });
 
