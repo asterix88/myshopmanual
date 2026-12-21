@@ -21,92 +21,102 @@ class DesktopSideMenu extends StatelessWidget {
   const DesktopSideMenu({
     super.key,
     required this.current,
+    required this.page,
     required this.onSelect,
-    required this.onTool,
+    required this.onPage,
+    required this.onAction,
     required this.openGroups,
     required this.onGroup,
     required this.onClose,
   });
 
+  /// The tab in view, unless [page] is open.
   final DesktopTab current;
+
+  /// The id of the open [ToolPage], if any.
+  final String? page;
   final ValueChanged<DesktopTab> onSelect;
-  final void Function(Future<void> Function(BuildContext)) onTool;
+  final ValueChanged<ToolPage> onPage;
+
+  /// Runs what is not a page (Daily Check's site, a dialog) on the page in view.
+  final void Function(Future<void> Function(BuildContext)) onAction;
   final Set<MenuGroup> openGroups;
   final ValueChanged<MenuGroup> onGroup;
   final VoidCallback onClose;
 
-  Future<void> _push(BuildContext context, Widget page) =>
-      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
+  _MenuItem _pageItem(ToolPage tool, {AppGlyph? glyph, Widget? icon, required String label}) => _MenuItem(
+    key: Key('side-${tool.id}'),
+    glyph: glyph,
+    tool: icon,
+    label: label,
+    sub: true,
+    selected: page == tool.id,
+    onTap: () => onPage(tool),
+  );
 
   /// The pages of each Fitur lainnya group.
   List<_MenuItem> _items(MenuGroup group, AppStore store) => switch (group) {
     MenuGroup.admin => [
-      for (final page in AdminPage.forSession(store.session))
-        _MenuItem(
-          key: Key('side-admin-${page.name}'),
-          glyph: _adminGlyph(page),
-          label: page.label,
-          sub: true,
-          onTap: () => onTool(page.open),
-        ),
+      for (final admin in AdminPage.forSession(store.session))
+        if (admin.screen case final screen?)
+          _pageItem(
+            ToolPage('admin/${admin.name}', (_) => screen, width: 1280),
+            glyph: _adminGlyph(admin),
+            label: admin.label,
+          )
+        else
+          _MenuItem(
+            key: Key('side-admin/${admin.name}'),
+            glyph: _adminGlyph(admin),
+            label: admin.label,
+            sub: true,
+            onTap: () => onAction(admin.open),
+          ),
     ],
     MenuGroup.quiz => [
-      _MenuItem(
-        key: const Key('side-quiz'),
-        glyph: AppGlyph.flame,
-        label: 'Quiz harian',
-        sub: true,
-        onTap: () => onTool((c) => _push(c, const QuizHubScreen())),
-      ),
-      _MenuItem(
-        key: const Key('side-leaderboard'),
+      _pageItem(const ToolPage('quiz', _quiz, width: 960), glyph: AppGlyph.flame, label: 'Quiz harian'),
+      _pageItem(
+        const ToolPage('quiz/leaderboard', _leaderboard, width: 960),
         glyph: AppGlyph.trophy,
         label: 'Leaderboard',
-        sub: true,
-        onTap: () => onTool((c) => _push(c, const LeaderboardScreen())),
       ),
     ],
     MenuGroup.tools => [
-      _MenuItem(
-        key: const Key('side-convert'),
-        tool: const ToolIcon.gauge(size: 26),
+      _pageItem(
+        const ToolPage('konversi', _convert, width: 720),
+        icon: const ToolIcon.gauge(size: 26),
         label: 'Konversi satuan',
-        sub: true,
-        onTap: () => onTool(openConvert),
       ),
     ],
     MenuGroup.monitoring => [
-      _MenuItem(
-        key: const Key('side-cetok'),
-        tool: const ToolIcon.box(size: 26),
+      _pageItem(
+        const ToolPage('cetok', _cetok, width: 1280),
+        icon: const ToolIcon.box(size: 26),
         label: 'Cetok Online',
-        sub: true,
-        onTap: () => onTool(openCetok),
       ),
       if (store.seesInspection)
-        _MenuItem(
-          key: const Key('side-inspection'),
-          tool: const ToolIcon.clipboard(size: 26),
+        _pageItem(
+          const ToolPage('dim', _inspection, width: 1280),
+          icon: const ToolIcon.clipboard(size: 26),
           label: 'DIM',
-          sub: true,
-          onTap: () => onTool(openInspection),
         ),
       _MenuItem(
         key: const Key('side-daily-check'),
         tool: const ToolIcon.checklist(size: 26),
         label: 'Daily Check',
         sub: true,
-        onTap: () => onTool(openDailyCheck),
+        onTap: () => onAction(openDailyCheck),
       ),
-      _MenuItem(
-        key: const Key('side-apl'),
-        tool: const ToolIcon.sheet(size: 26),
-        label: 'APL',
-        sub: true,
-        onTap: () => onTool(openApl),
-      ),
+      _pageItem(const ToolPage('apl', _apl), icon: const ToolIcon.sheet(size: 26), label: 'APL'),
     ],
   };
+
+  static Widget _quiz(BuildContext _) => const QuizHubScreen();
+  static Widget _leaderboard(BuildContext _) => const LeaderboardScreen();
+  static Widget _convert(BuildContext _) => const ConvertScreen();
+  static Widget _cetok(BuildContext context) => cetokPage(StoreScope.read(context));
+  static Widget _inspection(BuildContext _) => const InspectionScreen();
+  static Widget _apl(BuildContext _) => const AplListScreen();
 
   /// A group's header, and its pages below it while it is open.
   List<Widget> _group(MenuGroup group, AppStore store) => [
@@ -142,7 +152,7 @@ class DesktopSideMenu extends StatelessWidget {
   static const _tabs = [
     (DesktopTab.home, AppGlyph.home, 'Home'),
     (DesktopTab.search, AppGlyph.search, 'Cari'),
-    (DesktopTab.chat, AppGlyph.nyel, 'nyel AI'),
+    (DesktopTab.chat, AppGlyph.nyel, 'Nyel AI'),
     (DesktopTab.specs, AppGlyph.standar, 'Standar'),
     (DesktopTab.service, AppGlyph.servis, 'Servis'),
   ];
@@ -195,7 +205,7 @@ class DesktopSideMenu extends StatelessWidget {
                     key: Key('side-${tab.name}'),
                     glyph: glyph,
                     label: label,
-                    selected: tab == current,
+                    selected: page == null && tab == current,
                     onTap: () => onSelect(tab),
                   ),
                 const _SectionLabel('FITUR LAINNYA'),
@@ -218,7 +228,7 @@ class DesktopSideMenu extends StatelessWidget {
                 children: [
                   InkWell(
                     borderRadius: BorderRadius.circular(10),
-                    onTap: () => onTool(openProfile),
+                    onTap: () => onPage(const ToolPage('profil', profileScreen, width: 960)),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [

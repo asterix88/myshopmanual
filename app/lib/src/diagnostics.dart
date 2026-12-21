@@ -101,10 +101,9 @@ class Diagnostics {
     }
   }
 
-  /// Everything known about recent problems, as text to copy and send.
-  static Future<String> report() async {
+  /// The phone's RAM and why Android last closed the app.
+  static Future<String> _phoneInfo() async {
     final out = StringBuffer();
-    out.writeln('Versi: ${appVersion.isEmpty ? 'lokal' : appVersionText}${buildCommit.isEmpty ? '' : ' ($buildCommit)'}');
     try {
       final memory = (await _channel.invokeMapMethod<String, Object?>('memory')) ?? const {};
       out.writeln('RAM HP: ${memory['totalMb']} MB, tersedia ${memory['availMb']} MB, '
@@ -120,6 +119,15 @@ class Diagnostics {
     } on Object catch (e) {
       out.writeln('Info sistem tidak tersedia: $e');
     }
+    return out.toString();
+  }
+
+  /// Everything known about recent problems, as text to copy and send.
+  static Future<String> report() async {
+    final out = StringBuffer();
+    out.writeln('Versi: ${appVersion.isEmpty ? 'lokal' : appVersionText}${buildCommit.isEmpty ? '' : ' ($buildCommit)'}');
+    // RAM and Android's exit reasons come from the phone; a browser has neither.
+    out.write(kIsWeb ? 'Perangkat: browser (versi web)\n' : await _phoneInfo());
     out.writeln('\nCatatan aplikasi:');
     try {
       final lines = (_file?.readAsLinesSync() ?? const <String>[]);

@@ -5,12 +5,15 @@ import '../theme.dart';
 
 /// White rounded card used for every grouped list, like the company app.
 class AppCard extends StatelessWidget {
-  const AppCard({super.key, required this.child, this.padding, this.onTap, this.color});
+  const AppCard({super.key, required this.child, this.padding, this.onTap, this.color, this.selected = false});
 
   final Widget child;
   final EdgeInsetsGeometry? padding;
   final VoidCallback? onTap;
   final Color? color;
+
+  /// Outlined in navy, e.g. the search result shown in the preview beside it.
+  final bool selected;
 
   @override
   Widget build(BuildContext context) {
@@ -23,7 +26,10 @@ class AppCard extends StatelessWidget {
       ),
       child: Material(
         color: color ?? AppColors.surface,
-        borderRadius: BorderRadius.circular(16),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: selected ? BorderSide(color: AppColors.navy, width: 1.5) : BorderSide.none,
+        ),
         clipBehavior: Clip.antiAlias,
         child: onTap == null ? content : InkWell(onTap: onTap, child: content),
       ),

@@ -481,6 +481,7 @@ class _SearchScreenState extends State<SearchScreen> with WidgetsBindingObserver
           return Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: AppCard(
+              selected: _preview?.fileKey == key && isDesktop(context),
               child: InkWell(
                 onTap: () {
                   store.addRecentSearch(_query);

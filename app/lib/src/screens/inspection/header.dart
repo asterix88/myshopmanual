@@ -47,12 +47,16 @@ class _Header extends StatelessWidget {
         children: [
           Row(
             children: [
-              IconButton(
-                onPressed: () => Navigator.of(context).maybePop(),
-                icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
-                color: Colors.white,
-                tooltip: 'Kembali',
-              ),
+              // A first page (the web side menu opens it) has nothing to go back to.
+              if (Navigator.canPop(context))
+                IconButton(
+                  onPressed: () => Navigator.of(context).maybePop(),
+                  icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
+                  color: Colors.white,
+                  tooltip: 'Kembali',
+                )
+              else
+                const SizedBox(width: 8),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,

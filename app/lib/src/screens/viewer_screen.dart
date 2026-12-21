@@ -469,7 +469,7 @@ class _ViewerScreenState extends State<ViewerScreen> {
                   if (desktop)
                     IconButton(
                       key: const Key('viewer-ai-toggle'),
-                      tooltip: aiPanel ? 'Tutup nyel AI' : 'nyel AI',
+                      tooltip: aiPanel ? 'Tutup Nyel AI' : 'Nyel AI',
                       onPressed: () => setState(() => _aiOpen = !aiPanel),
                       icon: const AppIcon(AppGlyph.nyel, color: Colors.white, size: 22),
                     ),

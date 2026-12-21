@@ -24,7 +24,8 @@ class ResponsiveHome extends StatelessWidget {
 
 /// The web page on a wide screen: a navy side menu in place of the phone's
 /// bottom bar, and the page beside it. Each tab keeps its own page stack,
-/// so a unit or Cetok opened from the menu keeps the menu in view.
+/// so a unit opened from Home keeps the menu in view. A Fitur lainnya or
+/// admin page opens in a slot of its own, in place of the tab.
 class DesktopShell extends StatefulWidget {
   const DesktopShell({super.key});
 
@@ -36,6 +37,11 @@ class _DesktopShellState extends State<DesktopShell> {
   DesktopTab _tab = DesktopTab.home;
   int _aiAsks = 0;
 
+  /// The Fitur lainnya, admin or profile page in view, over [_tab].
+  ToolPage? _toolPage;
+  /// A new key per page, so the next page starts a fresh page stack.
+  var _toolNavigator = GlobalKey<NavigatorState>();
+
   /// The side menu starts hidden; the ☰ button shows and hides it.
   bool _menuOpen = false;
 
@@ -44,17 +50,31 @@ class _DesktopShellState extends State<DesktopShell> {
   final _navigators = {for (final t in DesktopTab.values) t: GlobalKey<NavigatorState>()};
 
   void _select(DesktopTab tab) {
-    if (tab == _tab) {
+    if (tab == _tab && _toolPage == null) {
       // The tab's first page again, like a website's menu link.
       _navigators[tab]!.currentState?.popUntil((route) => route.isFirst);
       return;
     }
-    setState(() => _tab = tab);
+    setState(() {
+      _tab = tab;
+      _toolPage = null;
+    });
   }
 
-  /// Cetok, DIM, Daily Check and Konversi open over the current tab.
-  void _openTool(Future<void> Function(BuildContext) open) {
-    final context = _navigators[_tab]!.currentContext;
+  void _openPage(ToolPage page) {
+    if (page.id == _toolPage?.id) {
+      _toolNavigator.currentState?.popUntil((route) => route.isFirst);
+      return;
+    }
+    setState(() {
+      _toolPage = page;
+      _toolNavigator = GlobalKey<NavigatorState>();
+    });
+  }
+
+  /// Daily Check and the Cetok data dialog run on the page in view.
+  void _runAction(Future<void> Function(BuildContext) open) {
+    final context = (_toolPage == null ? _navigators[_tab]! : _toolNavigator).currentContext;
     if (context != null) open(context);
   }
 
@@ -66,13 +86,27 @@ class _DesktopShellState extends State<DesktopShell> {
     DesktopTab.service => const _Column(width: 1040, child: ServiceScreen()),
   };
 
+  /// The open [ToolPage] with its own page stack; a new page starts a new stack.
+  Widget _toolSlot() {
+    final page = _toolPage;
+    if (page == null) return const SizedBox.shrink();
+    return _Column(
+      width: page.width,
+      child: Navigator(
+        key: _toolNavigator,
+        onGenerateRoute: (_) => PageRouteBuilder<void>(pageBuilder: (context, _, _) => page.build(context)),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final store = StoreScope.of(context);
     if (store.aiAsks != _aiAsks) {
-      // "Tanya nyel AI" on a page: show the chat with the question in it.
+      // "Tanya Nyel AI" on a page: show the chat with the question in it.
       _aiAsks = store.aiAsks;
       _tab = DesktopTab.chat;
+      _toolPage = null;
     }
     return DesktopNav(
       select: _select,
@@ -83,8 +117,10 @@ class _DesktopShellState extends State<DesktopShell> {
             if (_menuOpen)
               DesktopSideMenu(
                 current: _tab,
+                page: _toolPage?.id,
                 onSelect: _select,
-                onTool: _openTool,
+                onPage: _openPage,
+                onAction: _runAction,
                 openGroups: _openGroups,
                 onGroup: (group) => setState(() {
                   if (!_openGroups.remove(group)) _openGroups.add(group);
@@ -95,7 +131,7 @@ class _DesktopShellState extends State<DesktopShell> {
               DesktopMenuRail(onOpen: () => setState(() => _menuOpen = true)),
             Expanded(
               child: IndexedStack(
-                index: _tab.index,
+                index: _toolPage == null ? _tab.index : DesktopTab.values.length,
                 children: [
                   for (final tab in DesktopTab.values)
                     ExcludeFocus(
@@ -108,6 +144,7 @@ class _DesktopShellState extends State<DesktopShell> {
                         ),
                       ),
                     ),
+                  _toolSlot(),
                 ],
               ),
             ),

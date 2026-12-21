@@ -11,6 +11,7 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
@@ -153,8 +154,11 @@ class _QuizHubScreenState extends State<QuizHubScreen> {
                             ],
                           ),
                         ),
-                        const SizedBox(height: 20),
-                        QuizReminderSettings(home: home),
+                        // Reminders are phone notifications; a browser can't show them.
+                        if (!kIsWeb) ...[
+                          const SizedBox(height: 20),
+                          QuizReminderSettings(home: home),
+                        ],
                         const SizedBox(height: 12),
                         Text(
                           'Rekor streak ${home.bestStreak} hari · Total ${home.xpTotal} XP',
