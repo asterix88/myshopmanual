@@ -10,6 +10,7 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -243,6 +244,8 @@ class _InspectionScreenState extends State<InspectionScreen> {
                   _dropKeyboard();
                   _setView(v);
                 },
+                loading: data.loading,
+                onRefresh: data.refresh,
               ),
               if (data.healthProblem != null) _Bar(text: 'Admin: ${data.healthProblem}', danger: true),
               if (data.pendingCount > 0)
