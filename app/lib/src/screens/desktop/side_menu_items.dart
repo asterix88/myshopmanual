@@ -31,11 +31,11 @@ class _MenuItem extends StatelessWidget {
           hoverColor: const Color(0x14FFFFFF),
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+            padding: EdgeInsets.symmetric(horizontal: 10, vertical: sub ? 3 : 4),
             child: Row(
               children: [
                 SizedBox.square(
-                  dimension: sub ? 26 : 30,
+                  dimension: sub ? 24 : 30,
                   child: glyph != null
                       ? Center(
                           child: AppIcon(
@@ -91,7 +91,7 @@ class _GroupHeader extends StatelessWidget {
         hoverColor: const Color(0x14FFFFFF),
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
           child: Row(
             children: [
               SizedBox.square(
@@ -107,7 +107,12 @@ class _GroupHeader extends StatelessWidget {
                   style: TextStyle(fontSize: 13, fontWeight: open ? FontWeight.w600 : FontWeight.w400, color: color),
                 ),
               ),
-              AppIcon(open ? AppGlyph.chevronDown : AppGlyph.chevronRight, size: 18, color: const Color(0xFF8FA2BF)),
+              AnimatedRotation(
+                turns: open ? 0.25 : 0,
+                duration: _motion,
+                curve: Curves.easeOutCubic,
+                child: const AppIcon(AppGlyph.chevronRight, size: 18, color: Color(0xFF8FA2BF)),
+              ),
             ],
           ),
         ),
@@ -145,7 +150,7 @@ class _SectionLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 18, 12, 6),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
       child: Text(
         text,
         style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 0.6, color: Color(0xFF8FA2BF)),
@@ -154,9 +159,13 @@ class _SectionLabel extends StatelessWidget {
   }
 }
 
+/// How long the menu and its groups take to open or close.
+const _motion = Duration(milliseconds: 220);
+
 /// Grows and shrinks the menu between its two widths. The whole menu stays
-/// laid out at full width while it moves, so nothing inside reflows; the rail
-/// takes over once it has closed.
+/// laid out at full width while it moves, so nothing inside reflows: its
+/// names fade in once there is room for them and fade out before the rail
+/// of icons takes over.
 class _Slide extends StatefulWidget {
   const _Slide({required this.open, required this.panel, required this.rail});
 
@@ -168,32 +177,75 @@ class _Slide extends StatefulWidget {
   State<_Slide> createState() => _SlideState();
 }
 
-class _SlideState extends State<_Slide> {
-  late bool _rail = !widget.open;
+class _SlideState extends State<_Slide> with SingleTickerProviderStateMixin {
+  late final _controller = AnimationController(vsync: this, duration: _motion, value: widget.open ? 1 : 0);
+  late final _width = CurvedAnimation(
+    parent: _controller,
+    curve: Curves.easeOutCubic,
+    reverseCurve: Curves.easeInCubic,
+  );
+  late final _names = CurvedAnimation(
+    parent: _controller,
+    curve: const Interval(0.35, 1, curve: Curves.easeOut),
+  );
 
   @override
   void didUpdateWidget(_Slide old) {
     super.didUpdateWidget(old);
-    if (widget.open) _rail = false;
+    if (widget.open != old.open) widget.open ? _controller.forward() : _controller.reverse();
+  }
+
+  @override
+  void dispose() {
+    _width.dispose();
+    _names.dispose();
+    _controller.dispose();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 200),
-      curve: Curves.easeOutCubic,
-      width: widget.open ? DesktopSideMenu.openWidth : DesktopSideMenu.railWidth,
-      color: AppColors.header,
-      clipBehavior: Clip.hardEdge,
-      onEnd: () => setState(() => _rail = !widget.open),
-      child: _rail
-          ? widget.rail(context)
-          : OverflowBox(
-              alignment: Alignment.topLeft,
-              minWidth: DesktopSideMenu.openWidth,
-              maxWidth: DesktopSideMenu.openWidth,
-              child: widget.panel(context),
-            ),
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, _) => Container(
+        width: DesktopSideMenu.railWidth + (DesktopSideMenu.openWidth - DesktopSideMenu.railWidth) * _width.value,
+        decoration: const BoxDecoration(color: AppColors.header),
+        clipBehavior: Clip.hardEdge,
+        child: _controller.isDismissed
+            ? widget.rail(context)
+            : OverflowBox(
+                alignment: Alignment.topLeft,
+                minWidth: DesktopSideMenu.openWidth,
+                maxWidth: DesktopSideMenu.openWidth,
+                child: FadeTransition(opacity: _names, child: widget.panel(context)),
+              ),
+      ),
+    );
+  }
+}
+
+/// A group's pages: slide open below its header, and close the same way.
+class _Expand extends StatelessWidget {
+  const _Expand({required this.open, required this.child});
+
+  final bool open;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRect(
+      child: AnimatedAlign(
+        duration: _motion,
+        curve: Curves.easeOutCubic,
+        alignment: Alignment.topCenter,
+        heightFactor: open ? 1 : 0,
+        child: AnimatedOpacity(
+          duration: _motion,
+          opacity: open ? 1 : 0,
+          // Closed pages take no keyboard focus.
+          child: ExcludeFocus(excluding: !open, child: child),
+        ),
+      ),
     );
   }
 }
@@ -222,7 +274,7 @@ class _RailItem extends StatelessWidget {
             onTap: onTap,
             child: SizedBox(
               width: DesktopSideMenu.railWidth - 24,
-              height: 44,
+              height: 38,
               child: Center(
                 child: AppIcon(
                   glyph,
@@ -283,7 +335,7 @@ class _HoverLabelState extends State<_HoverLabel> {
   }
 }
 
-/// Who is logged in, with the way to the profile and Keluar.
+/// Who is logged in: tap for the profile; the icon beside it logs out.
 class _UserBox extends StatelessWidget {
   const _UserBox({required this.session, required this.onProfile});
 
@@ -293,45 +345,46 @@ class _UserBox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.fromLTRB(8, 14, 8, 0),
+      padding: const EdgeInsets.only(top: 10),
       decoration: const BoxDecoration(
         border: Border(top: BorderSide(color: Color(0x24FFFFFF))),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      child: Row(
         children: [
-          InkWell(
-            borderRadius: BorderRadius.circular(10),
-            onTap: onProfile,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  session.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Colors.white),
+          Expanded(
+            child: InkWell(
+              borderRadius: BorderRadius.circular(10),
+              onTap: onProfile,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      session.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Colors.white),
+                    ),
+                    Text(
+                      ['NRP ${session.nrp}', if (session.sections.isNotEmpty) session.sections.join(', ')].join(' · '),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 12, color: AppColors.headerMuted),
+                    ),
+                  ],
                 ),
-                Text(
-                  ['NRP ${session.nrp}', if (session.sections.isNotEmpty) session.sections.join(', ')].join(' · '),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 12, color: AppColors.headerMuted),
-                ),
-              ],
+              ),
             ),
           ),
-          const SizedBox(height: 10),
-          OutlinedButton(
-            key: const Key('side-logout'),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: Colors.white,
-              side: const BorderSide(color: Color(0x4DFFFFFF)),
-              minimumSize: const Size.fromHeight(40),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          _HoverLabel(
+            label: 'Keluar',
+            child: IconButton(
+              key: const Key('side-logout'),
+              onPressed: () => confirmLogout(context),
+              hoverColor: const Color(0x14FFFFFF),
+              icon: AppIcon(AppGlyph.logout, size: 20, color: AppColors.headerMuted, accent: AppColors.orange),
             ),
-            onPressed: () => confirmLogout(context),
-            child: const Text('Keluar'),
           ),
         ],
       ),

@@ -58,8 +58,9 @@ class _DesktopShellState extends State<DesktopShell> with WidgetsBindingObserver
   /// The side menu starts hidden; the ☰ button shows and hides it.
   bool _menuOpen = false;
 
-  /// Open groups of Fitur lainnya.
-  final Set<MenuGroup> _openGroups = {MenuGroup.monitoring};
+  /// The Fitur lainnya group showing its pages: one at a time, so the menu
+  /// fits a laptop screen. It starts with the group of the page in view.
+  MenuGroup? _openGroup;
   final _navigators = {for (final t in DesktopTab.values) t: GlobalKey<NavigatorState>()};
   late final _observers = {for (final t in DesktopTab.values) t: AddressObserver(_addressChanged)};
 
@@ -110,7 +111,7 @@ class _DesktopShellState extends State<DesktopShell> with WidgetsBindingObserver
     setState(() {
       _toolPage = page;
       // Opened from an address: the menu shows where the page is.
-      if (MenuGroup.of(page.id) case final group?) _openGroups.add(group);
+      if (MenuGroup.of(page.id) case final group?) _openGroup = group;
       _toolNavigator = GlobalKey<NavigatorState>();
       _toolObserver = AddressObserver(_addressChanged);
     });
@@ -283,14 +284,12 @@ class _DesktopShellState extends State<DesktopShell> with WidgetsBindingObserver
               onSelect: _select,
               onPage: _openPage,
               onAction: _runAction,
-              openGroups: _openGroups,
-              onGroup: (group) => setState(() {
-                if (!_openGroups.remove(group)) _openGroups.add(group);
-              }),
+              openGroup: _openGroup,
+              onGroup: (group) => setState(() => _openGroup = group == _openGroup ? null : group),
               open: _menuOpen,
               onToggle: () => setState(() => _menuOpen = !_menuOpen),
               onRailGroup: (group) => setState(() {
-                _openGroups.add(group);
+                _openGroup = group;
                 _menuOpen = true;
               }),
             ),
