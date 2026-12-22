@@ -5,13 +5,12 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../models.dart';
-import '../platform/io.dart';
-import '../platform/runtime.dart';
 import '../public_downloads.dart';
 import '../store.dart';
 import '../theme.dart';
 import '../widgets/app_icons.dart';
 import '../widgets/common.dart';
+import '../widgets/doc_preview.dart';
 import '../widgets/unit_icon.dart';
 import 'shell.dart';
 import 'viewer_screen.dart';
@@ -323,40 +322,6 @@ class _UnitScreenState extends State<UnitScreen> {
   }
 }
 
-/// Page 1 of the manual in a rounded square, or its icon until the preview
-/// has been fetched; the same size for every file.
-class _DocPreview extends StatelessWidget {
-  const _DocPreview({required this.path, required this.glyph});
-
-  final String? path;
-  final AppGlyph glyph;
-
-  static const double size = 56;
-
-  @override
-  Widget build(BuildContext context) {
-    final path = this.path;
-    if (path == null) return DocTile(glyph, size: size);
-    return Container(
-      width: size,
-      height: size,
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: imageFile(
-        File(path),
-        fit: BoxFit.cover,
-        cacheWidth: 192,
-        gaplessPlayback: true,
-        errorBuilder: (_, _, _) => DocTile(glyph, size: size),
-      ),
-    );
-  }
-}
-
 class _FileCard extends StatelessWidget {
   const _FileCard({required this.file, required this.unit});
 
@@ -440,7 +405,7 @@ class _FileCard extends StatelessWidget {
           }
           return Row(
             children: [
-              _DocPreview(path: store.readyThumbPath(remote ?? file), glyph: docGlyph(file)),
+              DocPreview(path: store.readyThumbPath(remote ?? file), glyph: docGlyph(file)),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
