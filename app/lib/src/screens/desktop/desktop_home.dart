@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../models.dart';
@@ -99,7 +101,7 @@ class DesktopHome extends StatelessWidget {
           maxCrossAxisExtent: 220,
           mainAxisSpacing: 16,
           crossAxisSpacing: 16,
-          childAspectRatio: 1.05,
+          childAspectRatio: 0.95,
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
           children: [
@@ -321,9 +323,17 @@ class _UnitCard extends StatelessWidget {
                   child: Container(
                     color: AppColors.field,
                     padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+                    // Every machine the same width, standing on the same line.
                     child: LayoutBuilder(
-                      builder: (context, box) =>
-                          UnitIcon(unitId: unit.id, width: box.maxWidth, height: box.maxHeight),
+                      builder: (context, box) => Center(
+                        child: UnitIcon(
+                          unitId: unit.id,
+                          width: math.min(box.maxWidth, box.maxHeight * UnitIcon.tallestAspect),
+                          height: box.maxHeight,
+                          fit: BoxFit.fitWidth,
+                          alignment: Alignment.bottomCenter,
+                        ),
+                      ),
                     ),
                   ),
                 ),
