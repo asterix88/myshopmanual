@@ -1,4 +1,3 @@
-import 'dart:math' as math;
 
 import 'package:sqlite3/common.dart';
 
@@ -41,14 +40,19 @@ class SearchResult {
 
 /// Turns what the mechanic typed into an FTS5 query: every word must match,
 /// and the last word also matches as a prefix so results show while typing.
-String toFtsQuery(String text) {
+/// With [everyWordPrefix], every word may be the start of a longer one
+/// ("hydrau oil" finds "hydraulic oil").
+String toFtsQuery(String text, {bool everyWordPrefix = false}) {
   final words = text
       .split(RegExp(r'\s+'))
       .map((w) => w.replaceAll('"', ''))
       .where((w) => w.isNotEmpty)
       .toList();
   if (words.isEmpty) return '';
-  final terms = [for (final w in words.take(words.length - 1)) '"$w"', '"${words.last}"*'];
+  final terms = [
+    for (final w in words.take(words.length - 1)) everyWordPrefix ? '"$w"*' : '"$w"',
+    '"${words.last}"*',
+  ];
   return terms.join(' ');
 }
 
@@ -261,19 +265,9 @@ RegExp? queryPattern(String text) {
       .map(RegExp.escape)
       .toList();
   if (words.isEmpty) return null;
-  return RegExp(words.join(r'[^A-Za-z0-9]*'), caseSensitive: false);
-}
-
-/// Each word of [text] on its own, for pages where the index found the
-/// words apart from each other.
-RegExp? wordsPattern(String text) {
-  final words = text
-      .split(RegExp(r'[^A-Za-z0-9]+'))
-      .where((w) => w.isNotEmpty)
-      .map(RegExp.escape)
-      .toList();
-  if (words.isEmpty) return null;
-  return RegExp(words.join('|'), caseSensitive: false);
+  // Each word may be only part of a longer one ("hydrau oil" marks
+  // "hydraulic oil"), but the words must follow each other in order.
+  return RegExp(words.join(r'[A-Za-z0-9]*[^A-Za-z0-9]*'), caseSensitive: false);
 }
 
 /// A page of one manual that matches a search, and how often the words
@@ -281,42 +275,31 @@ RegExp? wordsPattern(String text) {
 typedef PageMatch = ({int page, int count});
 
 /// The pages of one manual matching a search, and the pattern that marks
-/// the matches on them: the words together, or each word apart when the
-/// manual has them only apart.
+/// the matches on them.
 typedef PageSearch = ({List<PageMatch> pages, RegExp? pattern});
 
 /// Every page of one manual's index that matches [text], in page order.
 /// Used by the viewer, so a manual read online is searched in full without
 /// fetching its pages first.
 Future<PageSearch> searchPagesInIndex(String indexPath, String text) {
-  final query = toFtsQuery(text);
+  final query = toFtsQuery(text, everyWordPrefix: true);
   if (query.isEmpty) return Future.value((pages: const <PageMatch>[], pattern: null));
   return runInBackground(() => searchPagesInIndexSync(indexPath, query, text), files: [indexPath]);
 }
 
-/// Like Xodo, pages with the words together ("starting system") come
-/// first: when there are any, pages that only have the words apart are
-/// left out, since nothing on them could be marked as the phrase.
+/// Like Xodo, only pages with the words together and in order ("u frame",
+/// not "u" and "frame" apart) count, so every counted match can be marked.
 PageSearch searchPagesInIndexSync(String indexPath, String ftsQuery, String text) {
   final phrase = queryPattern(text);
-  final words = wordsPattern(text);
   final db = openIndex(indexPath);
   try {
-    final rows = db.select('SELECT page, text FROM pages WHERE pages MATCH ?', [ftsQuery]);
-    /// Pages with their number of [pattern] matches; with [keepEmpty]
-    /// also those with none (counted once).
-    List<PageMatch> count(RegExp? pattern, {required bool keepEmpty}) {
-      final pages = <PageMatch>[];
-      for (final row in rows) {
-        final n = pattern?.allMatches(row['text'] as String).length ?? 1;
-        if (n > 0 || keepEmpty) pages.add((page: row['page'] as int, count: math.max(1, n)));
-      }
-      return pages..sort((a, b) => a.page.compareTo(b.page));
+    final pages = <PageMatch>[];
+    for (final row in db.select('SELECT page, text FROM pages WHERE pages MATCH ?', [ftsQuery])) {
+      // No pattern when the words have no plain letters; trust the index then.
+      final n = phrase?.allMatches(row['text'] as String).length ?? 1;
+      if (n > 0) pages.add((page: row['page'] as int, count: n));
     }
-
-    final together = count(phrase, keepEmpty: false);
-    if (together.isNotEmpty) return (pages: together, pattern: phrase);
-    return (pages: count(words, keepEmpty: true), pattern: words);
+    return (pages: pages..sort((a, b) => a.page.compareTo(b.page)), pattern: phrase);
   } on SqliteException {
     return (pages: const <PageMatch>[], pattern: null);
   } finally {

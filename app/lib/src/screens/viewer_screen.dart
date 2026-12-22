@@ -559,11 +559,11 @@ class _ViewerScreenState extends State<ViewerScreen> {
               // Full screen keeps only the Nyel AI button.
               const Positioned(left: 0, top: 0, child: SizedBox.shrink())
             else if (_searching && _matchCount > 0)
-              Positioned(left: 16, bottom: 24, child: _matchPill())
+              Positioned(left: _matchPillLeft, bottom: _matchPillBottom, child: _matchPill())
             else if (!_searching && (_torque?.isNotEmpty ?? false))
               Positioned(
-                left: 16,
-                bottom: 24,
+                left: _matchPillLeft,
+                bottom: _matchPillBottom,
                 child: _matchPill(prev: _prevTorque, next: _nextTorque),
               ),
             if (!aiPanel) Positioned(right: 16, bottom: 16, child: _AiButton(onPressed: () => _askAi(file))),

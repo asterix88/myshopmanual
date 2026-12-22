@@ -140,6 +140,12 @@ void main() {
     await tester.tap(find.byTooltip('Hasil sebelumnya'));
     await pumpUntil(tester, find.text('3/3'));
 
+    step('tap just beside the next button');
+    // The button is drawn 40 px wide but takes taps around it too.
+    final pill = tester.getRect(find.byKey(const Key('match-pill')));
+    await tester.tapAt(pill.bottomRight - const Offset(3, 3));
+    await pumpUntil(tester, find.text('1/3'));
+
     step('no match');
     // Tapping the pill closed the keyboard, and on a device the text input
     // does not reconnect reliably, so submit through the field itself.
