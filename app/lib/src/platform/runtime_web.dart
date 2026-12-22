@@ -8,15 +8,18 @@ import 'package:pdfrx/pdfrx.dart';
 import 'package:sqlite3/wasm.dart';
 import 'package:web/web.dart' as web;
 
+import '../pdf_ready.dart';
 import 'io_web.dart';
 
 late final WasmSqlite3 _sqlite;
 
 /// Loads the saved files and SQLite (web/sqlite3.wasm).
 Future<void> initPlatform() async {
+  // SQLite downloads while the saved files load. From the site's root
+  // (<base href>), whatever page address the browser opened.
+  final sqlite = WasmSqlite3.loadFromUrl(Uri.parse(web.document.baseURI).resolve('sqlite3.wasm'));
   await WebFs.init();
-  // From the site's root (<base href>), whatever page address the browser opened.
-  _sqlite = await WasmSqlite3.loadFromUrl(Uri.parse(web.document.baseURI).resolve('sqlite3.wasm'));
+  _sqlite = await sqlite;
   _sqlite.registerVirtualFileSystem(_WebFsVfs(), makeDefault: true);
 }
 
@@ -182,8 +185,10 @@ PdfDocumentRef localPdf(String path) =>
     PdfDocumentRefByLoader((_) => openLocalPdf(path), key: PdfDocumentRefKey(path));
 
 /// Opens a PDF saved in the browser's files.
-Future<PdfDocument> openLocalPdf(String path) async =>
-    PdfDocument.openData(await WebFs.load(path), sourceName: path);
+Future<PdfDocument> openLocalPdf(String path) async {
+  await pdfReady;
+  return PdfDocument.openData(await WebFs.load(path), sourceName: path);
+}
 
 /// The sha256 of a file, as hex, by the browser's own code (fast, and the
 /// page keeps drawing meanwhile).

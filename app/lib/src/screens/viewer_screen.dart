@@ -22,6 +22,7 @@ import '../diagnostics.dart';
 import '../models.dart';
 import '../page_image.dart';
 import '../page_sizes.dart';
+import '../pdf_ready.dart';
 import '../platform/io.dart';
 import '../remote_pdf.dart';
 import '../search.dart';
@@ -527,7 +528,8 @@ class _ViewerScreenState extends State<ViewerScreen> {
     return Stack(
           children: [
             Positioned.fill(
-              child: _online && kIsWeb
+              child: AfterPdfReady(
+                child: _online && kIsWeb
                   ? PdfViewer.uri(
                       store.pdfUri(file),
                       headers: store.sessionHeaders,
@@ -553,6 +555,7 @@ class _ViewerScreenState extends State<ViewerScreen> {
                       initialPageNumber: widget.initialPage ?? 1,
                       params: _viewerParams,
                     ),
+              ),
             ),
             // On the left: the Nyel AI button has the right corner.
             if (full)
