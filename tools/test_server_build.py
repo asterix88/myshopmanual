@@ -147,23 +147,29 @@ class ApplyActionsTest(unittest.TestCase):
             with self.assertRaises(sb.JobError):
                 sb.apply_actions(Path(tmp), [{"op": "delete", "path": "x.pdf"}], None)
 
-    def test_a_failing_unit_does_not_stop_the_others(self):
+    def test_a_failing_job_fails_alone_and_changes_nothing(self):
         with tempfile.TemporaryDirectory() as tmp:
-            folders = {u: Path(tmp) / u for u in ("PC210", "PC500")}
+            folders = {u: Path(tmp) / u for u in ("PC210", "PC500", "D85")}
+            (folders["PC500"]).mkdir()
+            (folders["PC500"] / "a.pdf").write_text("a")
             bucket = FakeBucket({})
             jobs = [
-                sb.Job("j1", "PC500", "TRACK", "", [{"op": "delete", "path": "x.pdf"}]),
+                # deletes a.pdf, then fails: a.pdf must stay for j3
+                sb.Job("j1", "PC500", "TRACK", "", [{"op": "delete", "path": "a.pdf"},
+                                                    {"op": "delete", "path": "x.pdf"}]),
                 sb.Job("j2", "PC210", "TRACK", "", [{"op": "settings", "spek_hapus": "Foo"}]),
                 sb.Job("j3", "PC500", "TRACK", "", [{"op": "settings", "spek_hapus": "Bar"}]),
+                sb.Job("j4", "D85", "TRACK", "", [{"op": "delete", "path": "x.pdf"}]),
             ]
-            built = {"PC210", "PC500"}
+            built = {"PC210", "PC500", "D85"}
             left = sb.apply_jobs(bucket, jobs, folders, built, None)
-            self.assertEqual([j.id for j in left], ["j2"])
-            self.assertEqual(built, {"PC210"})
-            for job in ("j1", "j3"):
+            self.assertEqual([j.id for j in left], ["j2", "j3"])
+            self.assertEqual(built, {"PC210", "PC500"})  # D85 has nothing left to build
+            for job in ("j1", "j4"):
                 status = json.loads(bucket.objects[f"build-status/{job}.json"])
                 self.assertEqual((status["state"], status["step"]), ("failed", "building"))
-            self.assertFalse((folders["PC500"] / "spek-hapus.txt").exists())
+            self.assertTrue((folders["PC500"] / "a.pdf").exists())
+            self.assertEqual((folders["PC500"] / "spek-hapus.txt").read_text(), "Bar\n")
 
 
 class CatalogChecksTest(unittest.TestCase):

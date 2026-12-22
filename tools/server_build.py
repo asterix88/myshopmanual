@@ -177,21 +177,38 @@ def safe_path(folder: Path, rel: str, suffix: str = ".pdf") -> Path:
 
 def apply_actions(folder: Path, actions: list[dict], fetch, suffix: str = ".pdf") -> None:
     """Changes a unit (or APL model) folder as a job asks; fetch(object,
-    target) downloads an upload."""
+    target) downloads an upload. All or nothing: every upload is fetched
+    and checked and every path looked at before the folder changes, so a
+    job that cannot be done leaves it as it was for the other jobs."""
     folder.mkdir(parents=True, exist_ok=True)
-    for action in actions:
-        op = action.get("op")
-        if op == "put":
-            fetch(action["object"], safe_path(folder, action["path"], suffix))
-        elif op == "delete":
-            target = safe_path(folder, action["path"], suffix)
-            if not target.exists():
-                raise JobError(f"{action['path']} tidak ditemukan")
-            target.unlink()
-        elif op == "settings" and suffix == ".pdf":
-            write_settings(folder, action)
-        else:
-            raise JobError(f"Perintah tidak dikenal: {op}")
+    with tempfile.TemporaryDirectory() as staging:
+        steps, puts = [], set()
+        for n, action in enumerate(actions):
+            op = action.get("op")
+            if op == "put":
+                target = safe_path(folder, action["path"], suffix)
+                staged = Path(staging) / str(n) / target.name  # the name shows in fetch's messages
+                staged.parent.mkdir()
+                fetch(action["object"], staged)
+                steps.append((op, target, staged))
+                puts.add(target)
+            elif op == "delete":
+                target = safe_path(folder, action["path"], suffix)
+                if not target.exists() and target not in puts:
+                    raise JobError(f"{action['path']} tidak ditemukan")
+                steps.append((op, target, None))
+            elif op == "settings" and suffix == ".pdf":
+                steps.append((op, None, action))
+            else:
+                raise JobError(f"Perintah tidak dikenal: {op}")
+        for op, target, what in steps:
+            if op == "put":
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(what, target)
+            elif op == "delete":
+                target.unlink(missing_ok=True)
+            else:
+                write_settings(folder, what)
 
 
 def write_settings(folder: Path, action: dict) -> None:
@@ -417,36 +434,19 @@ class Run:
 
 
 def apply_jobs(bucket, jobs: list[Job], folders: dict[str, Path], built: set[str], fetch) -> list[Job]:
-    """Applies each folder's jobs to it. A folder whose job cannot be done
-    (a broken upload, a missing file) fails alone: its jobs are marked
-    failed and its unit leaves [built], so the others still go out. An APL
-    folder goes back as it was (every build reads all APL folders).
+    """Applies each job to its folder. A job that cannot be done (a broken
+    upload, a missing file) fails alone and changes nothing; a unit whose
+    jobs all failed leaves [built], so the others still go out.
     Returns the jobs that go on."""
-    failed = {}
-    before = {}  # APL folder -> its copy from before the jobs
+    left = []
     for job in jobs:
-        key = job.folder_key
-        if key in failed:
-            continue
-        folder = folders[key]
-        if job.apl and key not in before:
-            before[key] = folder.with_name(folder.name + ".before")
-            shutil.copytree(folder, before[key])
         try:
-            apply_actions(folder, job.actions, fetch, job.suffix)
+            apply_actions(folders[job.folder_key], job.actions, fetch, job.suffix)
+            left.append(job)
         except JobError as e:
-            failed[key] = str(e)
-    for key, copy in before.items():
-        if key in failed:
-            shutil.rmtree(folders[key])
-            copy.rename(folders[key])
-        else:
-            shutil.rmtree(copy)
-    for job in jobs:
-        if job.folder_key in failed:
-            set_status(bucket, job, "failed", failed[job.folder_key], step="building")
-    built.difference_update(failed)
-    return [job for job in jobs if job.folder_key not in failed]
+            set_status(bucket, job, "failed", str(e), step="building")
+    built.difference_update({job.unit for job in jobs if not job.apl} - {job.unit for job in left if not job.apl})
+    return left
 
 
 def run(bucket, work: Path, extra_units: list[str]) -> int:
