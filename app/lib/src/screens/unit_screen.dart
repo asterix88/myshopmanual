@@ -36,7 +36,6 @@ class UnitScreen extends StatefulWidget {
 class _UnitScreenState extends State<UnitScreen> {
   bool _editing = false;
   final Set<String> _selected = {};
-  final _filter = TextEditingController();
   final _focusKey = GlobalKey();
 
   @override
@@ -57,15 +56,6 @@ class _UnitScreenState extends State<UnitScreen> {
   }
 
   @override
-  void dispose() {
-    _filter.dispose();
-    super.dispose();
-  }
-
-  /// Shown when the folder holds this many manuals or more.
-  static const _filterFrom = 6;
-
-  @override
   Widget build(BuildContext context) {
     final store = StoreScope.of(context);
     final unit = store.units.where((u) => u.id == widget.unitId).firstOrNull;
@@ -74,15 +64,10 @@ class _UnitScreenState extends State<UnitScreen> {
     }
     final all = store.filesOf(unit);
     final inFolder = all.where((f) => _startsWith(f.folder, widget.folder)).toList();
-    final query = _filter.text.trim().toLowerCase();
-    // Typing a name lists the matching manuals of this folder and every
-    // folder inside it, without the folders themselves.
-    final files = query.isEmpty
-        ? all.where((f) => _sameList(f.folder, widget.folder)).toList()
-        : inFolder.where((f) => f.title.toLowerCase().contains(query)).toList();
-    final subfolders = query.isEmpty ? _subfolders(all, widget.folder) : const <(String, List<ManualFile>)>[];
+    final files = all.where((f) => _sameList(f.folder, widget.folder)).toList();
+    final subfolders = _subfolders(all, widget.folder);
     final onPhone = files.where((f) => store.isDownloaded(f.key)).toList();
-    final atTop = widget.folder.isEmpty && query.isEmpty && !_editing;
+    final atTop = widget.folder.isEmpty && !_editing;
     // CAT units always show their 7 SIS books, also the ones not uploaded yet.
     final slots = atTop && isCat(unit) ? catSlots(files) : null;
 
@@ -108,34 +93,6 @@ class _UnitScreenState extends State<UnitScreen> {
               Padding(
                 padding: const EdgeInsets.only(bottom: 12),
                 child: _SummaryCard(unit: unit, count: inFolder.length),
-              ),
-            if (!_editing && inFolder.length >= _filterFrom)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 14),
-                child: TextField(
-                  controller: _filter,
-                  onChanged: (_) => setState(() {}),
-                  textInputAction: TextInputAction.search,
-                  style: const TextStyle(fontSize: 13),
-                  decoration: InputDecoration(
-                    isDense: true,
-                    filled: true,
-                    fillColor: AppColors.surface,
-                    hintText: widget.folder.isEmpty ? 'Cari file di ${unit.name}' : 'Cari file di ${widget.folder.last}',
-                    prefixIcon: Icon(Icons.search, size: 20, color: AppColors.muted),
-                    suffixIcon: query.isEmpty
-                        ? null
-                        : IconButton(
-                            tooltip: 'Hapus',
-                            icon: const Icon(Icons.close, size: 18),
-                            onPressed: () => setState(_filter.clear),
-                          ),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(16),
-                      borderSide: BorderSide.none,
-                    ),
-                  ),
-                ),
               ),
             if (!_editing)
               for (final (name, inside) in subfolders)
@@ -178,9 +135,7 @@ class _UnitScreenState extends State<UnitScreen> {
                       : _FileCard(file: file, unit: unit),
                 ),
             if (files.isEmpty && subfolders.isEmpty && slots == null)
-              query.isEmpty
-                  ? const EmptyState(icon: Icons.folder_off_outlined, title: 'Folder ini kosong')
-                  : const EmptyState(icon: Icons.search_off, title: 'Tidak ada file dengan nama itu'),
+              const EmptyState(icon: Icons.folder_off_outlined, title: 'Folder ini kosong'),
           ],
         ),
         floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
