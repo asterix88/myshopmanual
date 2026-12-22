@@ -342,10 +342,14 @@ class Run:
             else:
                 import pymupdf
 
-                pymupdf.open(target).close()
+                with pymupdf.open(target) as doc:
+                    locked = doc.needs_pass
         except Exception:
             kind = "Excel" if target.suffix.lower() == ".xlsx" else "PDF"
             raise JobError(f"{target.name} rusak atau bukan {kind}") from None
+        # Opens, but no page can be read without the password.
+        if target.suffix.lower() == ".pdf" and locked:
+            raise JobError(f"{target.name} dikunci password")
 
     def build(self, units: list[str]) -> None:
         """build_packages.py on [units]; with none, only the APL sheets."""

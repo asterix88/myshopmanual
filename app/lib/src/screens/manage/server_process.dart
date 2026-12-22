@@ -284,22 +284,30 @@ class _HistoryCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Expanded(
-                    child: Text.rich(
-                      TextSpan(
-                        style: TextStyle(fontSize: 12, color: AppColors.inkSoft),
-                        children: [
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text.rich(
                           TextSpan(
-                            text: b.by,
-                            style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.ink),
+                            style: TextStyle(fontSize: 12, color: AppColors.inkSoft),
+                            children: [
+                              TextSpan(
+                                text: b.by,
+                                style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.ink),
+                              ),
+                              TextSpan(text: ' · ${b.summary}'),
+                              if (b.failed)
+                                TextSpan(
+                                  text: ' · gagal',
+                                  style: TextStyle(color: AppColors.danger),
+                                ),
+                            ],
                           ),
-                          TextSpan(text: ' · ${b.summary}'),
-                          if (b.failed)
-                            TextSpan(
-                              text: ' · gagal',
-                              style: TextStyle(color: AppColors.danger),
-                            ),
-                        ],
-                      ),
+                        ),
+                        // Why it failed, once a newer build has the Proses server card.
+                        if (b.failed && b.message.isNotEmpty && b != history.first)
+                          Text(b.message, style: TextStyle(fontSize: 12, color: AppColors.danger)),
+                      ],
                     ),
                   ),
                   const SizedBox(width: 8),

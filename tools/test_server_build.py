@@ -125,6 +125,23 @@ class ApplyActionsTest(unittest.TestCase):
                 with self.assertRaises(sb.JobError):
                     sb.apply_actions(folder, [{"op": "delete", "path": bad}], None, ".xlsx")
 
+    def test_a_password_locked_pdf_fails_its_job(self):
+        import pymupdf
+
+        with tempfile.TemporaryDirectory() as tmp:
+            locked = Path(tmp) / "locked.pdf"
+            doc = pymupdf.open()
+            doc.new_page()
+            doc.save(locked, encryption=pymupdf.PDF_ENCRYPT_AES_256, user_pw="a", owner_pw="b")
+
+            class Bucket:
+                def download(self, key, target):
+                    Path(target).write_bytes(Path(key).read_bytes())
+
+            run = sb.Run(Bucket(), Path(tmp) / "work")
+            with self.assertRaisesRegex(sb.JobError, "dikunci password"):
+                run.fetch_upload(str(locked), Path(tmp) / "SM.pdf")
+
     def test_deleting_a_missing_file_fails(self):
         with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaises(sb.JobError):
