@@ -5,6 +5,8 @@ import '../simplex.dart';
 import '../theme.dart';
 import '../units.dart';
 import '../widgets/common.dart' show cardShadow;
+import 'desktop/layout.dart';
+import 'desktop/top_bar.dart';
 import 'shell.dart';
 
 Future<void> openConvert(BuildContext context) =>
@@ -169,37 +171,60 @@ class _ConvertScreenState extends State<ConvertScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final wide = isDesktop(context);
+    final tabs = [
+      for (final (i, label) in [...unitKinds.map((k) => k.label), 'SimpleX'].indexed)
+        _KindTab(key: Key('convert-tab-$i'), label: label, selected: i == _tab, onTap: () => _setTab(i)),
+    ];
+    final (:calculator, :table) = _tab == 2 ? _simplex(wide: wide) : _units(wide: wide);
     return Scaffold(
-      appBar: AppBar(title: const Text('Konversi Satuan')),
-      body: Column(
-        children: [
-          Container(
-            color: AppColors.surface,
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-            child: Row(
-              children: [
-                for (final (i, label) in [...unitKinds.map((k) => k.label), 'SimpleX'].indexed) ...[
-                  if (i > 0) const SizedBox(width: 8),
-                  Expanded(
-                    child: _KindTab(
-                      key: Key('convert-tab-$i'),
-                      label: label,
-                      selected: i == _tab,
-                      onTap: () => _setTab(i),
-                    ),
+      appBar: const PageBar(title: 'Konversi Satuan'),
+      body: wide
+          // The web on a PC: tabs from the left, the calculator beside its
+          // table, both in view without scrolling.
+          ? PageWidth(
+              child: ListView(
+                padding: const EdgeInsets.all(24),
+                children: [
+                  Row(
+                    children: [
+                      for (final tab in tabs) Padding(padding: const EdgeInsets.only(right: 8), child: SizedBox(width: 140, child: tab)),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: calculator)),
+                      const SizedBox(width: 24),
+                      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: table)),
+                    ],
                   ),
                 ],
+              ),
+            )
+          : Column(
+              children: [
+                Container(
+                  color: AppColors.surface,
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                  child: Row(
+                    children: [
+                      for (final (i, tab) in tabs.indexed) ...[
+                        if (i > 0) const SizedBox(width: 8),
+                        Expanded(child: tab),
+                      ],
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+                    children: [...calculator, ...table],
+                  ),
+                ),
               ],
             ),
-          ),
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-              children: _tab == 2 ? _simplex() : _units(),
-            ),
-          ),
-        ],
-      ),
     );
   }
 
@@ -238,11 +263,13 @@ class _ConvertScreenState extends State<ConvertScreen> {
 
   // ---- Tekanan / Torsi ----
 
-  List<Widget> _units() {
+  /// The calculator and, below it on a phone or beside it on a PC, the
+  /// table of every unit.
+  ({List<Widget> calculator, List<Widget> table}) _units({required bool wide}) {
     final value = parseNumber(_text.text);
     double? valueIn(UnitDef u) => value == null ? null : convertUnit(value, _from, u);
     final options = [for (final u in _kind.units) (u, u.symbol)];
-    return [
+    final calculator = [
       _FromCard(
         input: _input(),
         unit: Builder(
@@ -267,7 +294,9 @@ class _ConvertScreenState extends State<ConvertScreen> {
         ),
         note: '1 ${_from.symbol} = ${formatValue(convertUnit(1, _from, _to))} ${_to.symbol}',
       ),
-      const _CapsLabel('SEMUA SATUAN', padding: EdgeInsets.fromLTRB(4, 24, 4, 8)),
+    ];
+    final table = [
+      _CapsLabel('SEMUA SATUAN', padding: EdgeInsets.fromLTRB(4, wide ? 0 : 24, 4, 8)),
       Material(
         color: AppColors.surface,
         borderRadius: BorderRadius.circular(16),
@@ -313,11 +342,12 @@ class _ConvertScreenState extends State<ConvertScreen> {
         ),
       ),
     ];
+    return (calculator: calculator, table: table);
   }
 
   // ---- SimpleX ----
 
-  List<Widget> _simplex() {
+  ({List<Widget> calculator, List<Widget> table}) _simplex({required bool wide}) {
     final factor = _series.factor(_system);
     final rows = _series.rows(_system);
     final maxPressure = _series.maxPressure(_system);
@@ -338,7 +368,7 @@ class _ConvertScreenState extends State<ConvertScreen> {
     }
     final fromUnit = _fromTorque ? _system.torque : _system.pressure;
     final toUnit = _fromTorque ? _system.pressure : _system.torque;
-    return [
+    final calculator = [
       Padding(
         padding: const EdgeInsets.fromLTRB(4, 0, 0, 8),
         child: Row(
@@ -402,7 +432,9 @@ class _ConvertScreenState extends State<ConvertScreen> {
         note: '${_fromTorque ? 'Pressure' : 'Torque'} · Torque factor ${factor.toStringAsFixed(4)}',
         warning: over ? 'Melebihi kapasitas (maks ${groupDigits(maxPressure)} ${_system.pressure})' : null,
       ),
-      const SizedBox(height: 16),
+    ];
+    final table = [
+      if (!wide) const SizedBox(height: 16),
       _ChartCard(
         title: 'TABEL ${_series.name}',
         open: _tableOpen,
@@ -443,6 +475,7 @@ class _ConvertScreenState extends State<ConvertScreen> {
         ),
       ),
     ];
+    return (calculator: calculator, table: table);
   }
 }
 

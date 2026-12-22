@@ -80,16 +80,16 @@ class _QuizAdminScreenState extends State<QuizAdminScreen> {
         appBar: QuizBar(
           title: 'Kelola soal quiz',
           trailing: TextButton.icon(
-            style: TextButton.styleFrom(foregroundColor: Colors.white),
+            style: TextButton.styleFrom(foregroundColor: QuizBar.foreground(context)),
             onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => QuizJobScreen(client: widget.client))),
-            icon: const AppIcon(AppGlyph.sparkle, color: Colors.white, size: 18),
+            icon: AppIcon(AppGlyph.sparkle, color: QuizBar.foreground(context), size: 18),
             label: const Text('Buat draf kuis', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
           ),
           bottom: TabBar(
             isScrollable: true,
             tabAlignment: TabAlignment.start,
-            labelColor: Colors.white,
-            unselectedLabelColor: const Color(0xB3FFFFFF),
+            labelColor: QuizBar.foreground(context),
+            unselectedLabelColor: QuizBar.foreground(context).withValues(alpha: .7),
             indicatorColor: AppColors.orange,
             labelStyle: const TextStyle(fontFamily: 'Poppins', fontSize: 13, fontWeight: FontWeight.w600),
             tabs: [for (final t in _tabs) Tab(text: t.$2)],

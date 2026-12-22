@@ -14,6 +14,9 @@ import '../widgets/app_icons.dart';
 import '../widgets/common.dart';
 import '../widgets/excavator_loader.dart';
 import '../widgets/tool_icons.dart';
+import 'desktop/apl_table.dart';
+import 'desktop/layout.dart';
+import 'desktop/top_bar.dart';
 import 'desktop/web_address.dart';
 import 'search_screen.dart';
 import 'shell.dart' show StoreScope;
@@ -67,7 +70,7 @@ class _AplListScreenState extends State<AplListScreen> {
         message: sections.length == 1 ? 'APL section ${sections.single} akan tampil di sini' : 'APL akan tampil di sini',
       );
     }
-    return Scaffold(appBar: AppBar(title: Text(widget.pickFor == null ? 'APL' : 'Pilih APL')), body: body);
+    return Scaffold(appBar: PageBar(title: widget.pickFor == null ? 'APL' : 'Pilih APL'), body: body);
   }
 
   Future<void> _pick(AppStore store, AplEntry e) async {
@@ -87,6 +90,16 @@ class _AplListScreenState extends State<AplListScreen> {
     final groups = <String, List<AplEntry>>{};
     for (final e in list) {
       groups.putIfAbsent(e.group.isEmpty ? 'LAINNYA' : e.group, () => []).add(e);
+    }
+    if (isDesktop(context)) {
+      return PageWidth(
+        child: ListView(
+          padding: const EdgeInsets.all(24),
+          children: [
+            AplTable(groups: groups, read: read, onOpen: (e) => Navigator.of(context).push(aplDocRoute(e, store))),
+          ],
+        ),
+      );
     }
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),

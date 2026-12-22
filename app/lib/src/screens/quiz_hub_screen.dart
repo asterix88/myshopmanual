@@ -21,6 +21,8 @@ import '../theme.dart';
 import '../widgets/app_icons.dart';
 import '../widgets/common.dart';
 import '../widgets/quiz_widgets.dart';
+import 'desktop/layout.dart';
+import 'desktop/top_bar.dart';
 import 'quiz_admin_screen.dart';
 import 'quiz_hub/leaderboard_screen.dart';
 import 'quiz_hub/reminder_settings.dart';
@@ -90,7 +92,7 @@ class _QuizHubScreenState extends State<QuizHubScreen> {
             ? IconButton(
                 tooltip: 'Kelola soal',
                 onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const QuizAdminScreen())),
-                icon: const AppIcon(AppGlyph.pencil, color: Colors.white, size: 20),
+                icon: AppIcon(AppGlyph.pencil, color: QuizBar.foreground(context), size: 20),
               )
             : null,
       ),
@@ -103,74 +105,102 @@ class _QuizHubScreenState extends State<QuizHubScreen> {
                   message: 'Periksa koneksi internet',
                   action: FilledButton(onPressed: _load, child: const Text('Coba lagi')),
                 ))
-          : RefreshIndicator(
-              onRefresh: _load,
-              child: ListView(
-                padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom + 8),
-                children: [
-                  _StreakHeader(home: home),
-                  Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        AppCard(
-                          child: IntrinsicHeight(
-                            child: Row(
-                              children: [
-                                _HubStat(home.rankWeek > 0 ? '${home.rankWeek}' : '-', 'Peringkat'),
-                                VerticalDivider(width: 1, indent: 12, endIndent: 12, color: AppColors.line),
-                                _HubStat('${home.xpWeek}', 'XP minggu'),
-                                VerticalDivider(width: 1, indent: 12, endIndent: 12, color: AppColors.line),
-                                _HubStat('${home.mastered}', 'Dikuasai'),
-                              ],
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        AppCard(
-                          child: Column(
-                            children: [
-                              if (!home.done && home.questions > 0)
-                                _HubRow(
-                                  glyph: AppGlyph.quiz,
-                                  title: home.daily == 'lanjutkan' ? 'Lanjutkan quiz harian' : 'Mulai quiz harian',
-                                  subtitle: '10 soal · ${quizMotivation(home.day.isEmpty ? quizDayOf(DateTime.now()) : home.day)}',
-                                  onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const QuizPlayScreen())),
-                                ),
-                              _HubRow(
-                                glyph: AppGlyph.trophy,
-                                title: 'Leaderboard',
-                                subtitle: _boardLine(),
-                                onTap: () => Navigator.of(context).push(leaderboardRoute()),
-                              ),
-                              _HubRow(
-                                glyph: AppGlyph.unit,
-                                title: 'Quiz per unit',
-                                subtitle: '10 soal per model',
-                                onTap: () => Navigator.of(context).push(quizUnitsRoute()),
-                                last: true,
-                              ),
-                            ],
-                          ),
-                        ),
-                        // Reminders are phone notifications; a browser can't show them.
-                        if (!kIsWeb) ...[
-                          const SizedBox(height: 20),
-                          QuizReminderSettings(home: home),
+          : RefreshIndicator(onRefresh: _load, child: isDesktop(context) ? _wide(home) : _narrow(home)),
+    );
+  }
+
+  /// Phone: the navy streak header, then the cards below it.
+  Widget _narrow(QuizHome home) {
+    return ListView(
+      padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom + 8),
+      children: [
+        _StreakHeader(home: home, onDark: true),
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              AppCard(child: _Stats(home: home)),
+              const SizedBox(height: 12),
+              _rows(home),
+              // Reminders are phone notifications; a browser can't show them.
+              if (!kIsWeb) ...[
+                const SizedBox(height: 20),
+                QuizReminderSettings(home: home),
+              ],
+              const SizedBox(height: 12),
+              _Record(home: home),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// The web on a PC: streak and numbers on the left, where to go next on
+  /// the right.
+  Widget _wide(QuizHome home) {
+    return PageWidth(
+      child: ListView(
+        padding: const EdgeInsets.all(24),
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    AppCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _StreakHeader(home: home, onDark: false),
+                          Divider(height: 1, color: AppColors.divider),
+                          _Stats(home: home),
                         ],
-                        const SizedBox(height: 12),
-                        Text(
-                          'Rekor streak ${home.bestStreak} hari · Total ${home.xpTotal} XP',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(fontSize: 12, color: AppColors.muted),
-                        ),
-                      ],
+                      ),
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 12),
+                    _Record(home: home),
+                  ],
+                ),
               ),
+              const SizedBox(width: 24),
+              Expanded(child: _rows(home)),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _rows(QuizHome home) {
+    return AppCard(
+      child: Column(
+        children: [
+          if (!home.done && home.questions > 0)
+            _HubRow(
+              glyph: AppGlyph.quiz,
+              title: home.daily == 'lanjutkan' ? 'Lanjutkan quiz harian' : 'Mulai quiz harian',
+              subtitle: '10 soal · ${quizMotivation(home.day.isEmpty ? quizDayOf(DateTime.now()) : home.day)}',
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const QuizPlayScreen())),
             ),
+          _HubRow(
+            glyph: AppGlyph.trophy,
+            title: 'Leaderboard',
+            subtitle: _boardLine(),
+            onTap: () => Navigator.of(context).push(leaderboardRoute()),
+          ),
+          _HubRow(
+            glyph: AppGlyph.unit,
+            title: 'Quiz per unit',
+            subtitle: '10 soal per model',
+            onTap: () => Navigator.of(context).push(quizUnitsRoute()),
+            last: true,
+          ),
+        ],
+      ),
     );
   }
 
@@ -191,31 +221,36 @@ String titleCaseWords(String s) =>
     s.toLowerCase().split(' ').map((w) => w.isEmpty ? w : '${w[0].toUpperCase()}${w.substring(1)}').join(' ');
 
 class _StreakHeader extends StatelessWidget {
-  const _StreakHeader({required this.home});
+  const _StreakHeader({required this.home, required this.onDark});
 
   final QuizHome home;
+
+  /// On the phone's navy band; otherwise at the top of a white card.
+  final bool onDark;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      color: AppColors.navyFill,
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 18),
+      color: onDark ? AppColors.navyFill : null,
+      padding: EdgeInsets.fromLTRB(16, onDark ? 4 : 16, 16, 18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Flame(size: 48, look: home.streak > 0 ? FlameLook.done : FlameLook.off, onDark: true, live: true),
+              Flame(size: 48, look: home.streak > 0 ? FlameLook.done : FlameLook.off, onDark: onDark, live: true),
               const SizedBox(width: 12),
               Flexible(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Streak ${home.streak} hari',
-                        style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: Colors.white)),
+                    Text(
+                      'Streak ${home.streak} hari',
+                      style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: onDark ? Colors.white : AppColors.ink),
+                    ),
                     Text(
                       home.done ? 'Quiz hari ini selesai' : 'Belum quiz hari ini',
-                      style: const TextStyle(fontSize: 12, color: Color(0xBFFFFFFF)),
+                      style: TextStyle(fontSize: 12, color: onDark ? const Color(0xBFFFFFFF) : AppColors.muted),
                     ),
                   ],
                 ),
@@ -223,9 +258,46 @@ class _StreakHeader extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 14),
-          StreakWeek(day: home.day, lastDaily: home.lastDaily, streak: home.streak, onDark: true, size: 30),
+          StreakWeek(day: home.day, lastDaily: home.lastDaily, streak: home.streak, onDark: onDark, size: 30),
         ],
       ),
+    );
+  }
+}
+
+/// Peringkat, XP minggu and Dikuasai side by side.
+class _Stats extends StatelessWidget {
+  const _Stats({required this.home});
+
+  final QuizHome home;
+
+  @override
+  Widget build(BuildContext context) {
+    return IntrinsicHeight(
+      child: Row(
+        children: [
+          _HubStat(home.rankWeek > 0 ? '${home.rankWeek}' : '-', 'Peringkat'),
+          VerticalDivider(width: 1, indent: 12, endIndent: 12, color: AppColors.line),
+          _HubStat('${home.xpWeek}', 'XP minggu'),
+          VerticalDivider(width: 1, indent: 12, endIndent: 12, color: AppColors.line),
+          _HubStat('${home.mastered}', 'Dikuasai'),
+        ],
+      ),
+    );
+  }
+}
+
+class _Record extends StatelessWidget {
+  const _Record({required this.home});
+
+  final QuizHome home;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      'Rekor streak ${home.bestStreak} hari · Total ${home.xpTotal} XP',
+      textAlign: TextAlign.center,
+      style: TextStyle(fontSize: 12, color: AppColors.muted),
     );
   }
 }

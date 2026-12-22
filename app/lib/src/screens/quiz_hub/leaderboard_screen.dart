@@ -9,6 +9,7 @@ import 'package:http/http.dart' as http;
 import '../../quiz.dart';
 import '../../theme.dart';
 import '../../widgets/common.dart';
+import '../desktop/top_bar.dart';
 import '../quiz_hub_screen.dart';
 import '../quiz_screen.dart';
 import '../shell.dart';
@@ -95,77 +96,79 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
         trailing: Container(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
           decoration: BoxDecoration(
-            border: Border.all(color: Colors.white30),
+            border: Border.all(color: QuizBar.foreground(context).withValues(alpha: .3)),
             borderRadius: BorderRadius.circular(8),
           ),
-          child: Text(periodLabel, style: const TextStyle(fontSize: 11, color: Color(0xD9FFFFFF))),
+          child: Text(periodLabel, style: TextStyle(fontSize: 11, color: QuizBar.foreground(context).withValues(alpha: .85))),
         ),
       ),
-      body: RefreshIndicator(
-        onRefresh: _load,
-        child: ListView(
-          padding: EdgeInsets.only(bottom: 16 + MediaQuery.paddingOf(context).bottom),
-          children: [
-            Container(
-              color: AppColors.navyFill,
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
-              child: Column(
-                children: [
-                  if (dept.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: Text(
-                        [titleCaseWords(dept), if ((board?.count ?? 0) > 0) '${board!.count} mekanik'].join(' · '),
-                        style: const TextStyle(fontSize: 12, color: Color(0xBFFFFFFF)),
+      body: PageWidth(
+        child: RefreshIndicator(
+          onRefresh: _load,
+          child: ListView(
+            padding: EdgeInsets.only(bottom: 16 + MediaQuery.paddingOf(context).bottom),
+            children: [
+              Container(
+                color: AppColors.navyFill,
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
+                child: Column(
+                  children: [
+                    if (dept.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Text(
+                          [titleCaseWords(dept), if ((board?.count ?? 0) > 0) '${board!.count} mekanik'].join(' · '),
+                          style: const TextStyle(fontSize: 12, color: Color(0xBFFFFFFF)),
+                        ),
                       ),
+                    _PeriodTabs(
+                      month: _month,
+                      onChanged: (m) {
+                        setState(() => _month = m);
+                        if (!_boards.containsKey(m)) _load();
+                      },
                     ),
-                  _PeriodTabs(
-                    month: _month,
-                    onChanged: (m) {
-                      setState(() => _month = m);
-                      if (!_boards.containsKey(m)) _load();
-                    },
-                  ),
-                  const SizedBox(height: 8),
-                  if (board != null && board.rows.isNotEmpty) Podium(rows: board.rows.take(3).toList(), onMe: _changeAvatar),
-                  const SizedBox(height: 16),
-                ],
-              ),
-            ),
-            if (board == null && _error != null)
-              EmptyState(
-                icon: Icons.cloud_off_outlined,
-                title: 'Gagal memuat leaderboard',
-                message: 'Periksa koneksi internet',
-                action: FilledButton(onPressed: _load, child: const Text('Coba lagi')),
-              )
-            else if (board == null)
-              const Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator()))
-            else if (board.rows.isEmpty)
-              const EmptyState(
-                icon: Icons.emoji_events_outlined,
-                title: 'Belum ada XP periode ini',
-                message: 'Selesaikan satu quiz',
-              )
-            else ...[
-              if (board.me != null) RaceCard(board: board),
-              const SizedBox(height: 12),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: AppCard(
-                  child: Column(
-                    children: [
-                      for (final r in [
-                        ...board.rows.skip(3),
-                        if (board.me != null && board.me!.rank > board.rows.length) board.me!,
-                      ])
-                        BoardRowTile(row: r, onMe: _changeAvatar),
-                    ],
-                  ),
+                    const SizedBox(height: 8),
+                    if (board != null && board.rows.isNotEmpty) Podium(rows: board.rows.take(3).toList(), onMe: _changeAvatar),
+                    const SizedBox(height: 16),
+                  ],
                 ),
               ),
+              if (board == null && _error != null)
+                EmptyState(
+                  icon: Icons.cloud_off_outlined,
+                  title: 'Gagal memuat leaderboard',
+                  message: 'Periksa koneksi internet',
+                  action: FilledButton(onPressed: _load, child: const Text('Coba lagi')),
+                )
+              else if (board == null)
+                const Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator()))
+              else if (board.rows.isEmpty)
+                const EmptyState(
+                  icon: Icons.emoji_events_outlined,
+                  title: 'Belum ada XP periode ini',
+                  message: 'Selesaikan satu quiz',
+                )
+              else ...[
+                if (board.me != null) RaceCard(board: board),
+                const SizedBox(height: 12),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: AppCard(
+                    child: Column(
+                      children: [
+                        for (final r in [
+                          ...board.rows.skip(3),
+                          if (board.me != null && board.me!.rank > board.rows.length) board.me!,
+                        ])
+                          BoardRowTile(row: r, onMe: _changeAvatar),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );

@@ -9,14 +9,13 @@ import '../../widgets/app_icons.dart';
 import '../../widgets/common.dart';
 import '../../widgets/excavator_loader.dart';
 import '../../widgets/unit_icon.dart';
-import '../home_menu.dart';
 import '../home_screen.dart';
 import '../quiz_hub_screen.dart';
 import '../shell.dart';
 import '../updates_screen.dart';
 import '../viewer_screen.dart';
 import 'desktop_unit.dart';
-import 'layout.dart';
+import 'top_bar.dart';
 
 /// Home on a wide screen: every unit with its picture at once (no Excavator
 /// / Bulldozer folder to open first), with Quiz and the latest manual
@@ -24,18 +23,17 @@ import 'layout.dart';
 class DesktopHome extends StatelessWidget {
   const DesktopHome({super.key});
 
+  /// The page width from which Quiz and updates get their own column.
+  static const _sideColumnFrom = 1320.0;
+
   @override
   Widget build(BuildContext context) {
     final store = StoreScope.of(context);
-    final wide = MediaQuery.sizeOf(context).width >= 1180;
     final main = <Widget>[
       if (store.lastRead != null) _ContinueCard(lastRead: store.lastRead!),
       ..._unitGroups(context, store),
     ];
-    final side = <Widget>[
-      const QuizHomeCard(),
-      _UpdatesCard(store: store),
-    ];
+    const side = [QuizHomeCard(), _UpdatesCard()];
     return Scaffold(
       body: Column(
         children: [
@@ -46,26 +44,39 @@ class DesktopHome extends StatelessWidget {
           Expanded(
             child: RefreshIndicator(
               onRefresh: store.refresh,
-              child: ListView(
-                padding: const EdgeInsets.all(24),
-                children: [
-                  if (wide)
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: main)),
-                        const SizedBox(width: 24),
-                        SizedBox(
-                          width: 320,
-                          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: side),
-                        ),
-                      ],
-                    )
-                  else ...[
-                    ...main,
-                    ...side,
-                  ],
-                ],
+              // Quiz and updates sit beside the units only on a big screen, so
+              // opening the side menu never squeezes the unit cards.
+              child: LayoutBuilder(
+                builder: (context, box) => ListView(
+                  padding: const EdgeInsets.all(24),
+                  children: box.maxWidth >= _sideColumnFrom
+                      ? [
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: main)),
+                              const SizedBox(width: 24),
+                              const SizedBox(
+                                width: 320,
+                                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: side),
+                              ),
+                            ],
+                          ),
+                        ]
+                      : [
+                          ...main,
+                          const IntrinsicHeight(
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Expanded(child: QuizHomeCard()),
+                                SizedBox(width: 16),
+                                Expanded(child: _UpdatesCard()),
+                              ],
+                            ),
+                          ),
+                        ],
+                ),
               ),
             ),
           ),
@@ -97,100 +108,20 @@ class DesktopHome extends StatelessWidget {
           padding: const EdgeInsets.only(bottom: 12),
           child: Text(titleCase(machine.label), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: AppColors.ink)),
         ),
-        GridView.extent(
-          maxCrossAxisExtent: 220,
-          mainAxisSpacing: 16,
-          crossAxisSpacing: 16,
-          childAspectRatio: 0.95,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
+        // Cards keep one size whatever the page width; more of them fit a
+        // row on a wider page.
+        Wrap(
+          spacing: 16,
+          runSpacing: 16,
           children: [
             for (final unit in units)
-              if (unit.machine == machine) _UnitCard(unit: unit, store: store),
+              if (unit.machine == machine)
+                SizedBox.fromSize(size: _UnitCard.size, child: _UnitCard(unit: unit, store: store)),
           ],
         ),
         const SizedBox(height: 28),
       ],
     ];
-  }
-}
-
-/// White bar over a page: title (or [leading]), search box that opens Cari,
-/// the update bell and the ⋮ menu.
-class DesktopTopBar extends StatelessWidget {
-  const DesktopTopBar({super.key, this.title, this.leading});
-
-  final String? title;
-  final Widget? leading;
-
-  @override
-  Widget build(BuildContext context) {
-    final store = StoreScope.of(context);
-    final updates = store.unseenUpdates.length;
-    return Container(
-      height: 64,
-      padding: const EdgeInsets.symmetric(horizontal: 24),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        border: Border(bottom: BorderSide(color: AppColors.line)),
-      ),
-      child: Row(
-        children: [
-          if (leading != null)
-            leading!
-          else if (title != null)
-            Text(title!, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: AppColors.ink)),
-          const SizedBox(width: 24),
-          Expanded(
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 560),
-                child: Material(
-                  color: AppColors.background,
-                  borderRadius: BorderRadius.circular(12),
-                  child: InkWell(
-                    key: const Key('top-search'),
-                    borderRadius: BorderRadius.circular(12),
-                    onTap: () => DesktopNav.maybeOf(context)?.select(DesktopTab.search),
-                    child: SizedBox(
-                      height: 42,
-                      child: Row(
-                        children: [
-                          const SizedBox(width: 14),
-                          AppIcon(AppGlyph.search, size: 18, color: AppColors.muted),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              'Cari part number, kode error, komponen',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(fontSize: 13, color: AppColors.muted),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 16),
-          IconButton(
-            tooltip: updates == 0 ? 'Update manual' : 'Update manual, $updates baru',
-            onPressed: () => Navigator.of(context).push(updatesRoute()),
-            icon: Badge(
-              isLabelVisible: updates > 0,
-              label: Text('$updates'),
-              backgroundColor: const Color(0xFFE8541E),
-              child: AppIcon(AppGlyph.bell, size: 24, color: AppColors.ink),
-            ),
-          ),
-          HomeMenu(iconColor: AppColors.ink),
-        ],
-      ),
-    );
   }
 }
 
@@ -302,6 +233,9 @@ class _ContinueCard extends StatelessWidget {
 class _UnitCard extends StatelessWidget {
   const _UnitCard({required this.unit, required this.store});
 
+  /// Five fit a row beside the open side menu on a 1280 px screen.
+  static const size = Size(176, 196);
+
   final Unit unit;
   final AppStore store;
 
@@ -375,12 +309,11 @@ class _UnitCard extends StatelessWidget {
 }
 
 class _UpdatesCard extends StatelessWidget {
-  const _UpdatesCard({required this.store});
-
-  final AppStore store;
+  const _UpdatesCard();
 
   @override
   Widget build(BuildContext context) {
+    final store = StoreScope.of(context);
     final updates = store.unseenUpdates.take(5).toList();
     return Padding(
       padding: EdgeInsets.zero,

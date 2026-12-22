@@ -1,5 +1,5 @@
 // Locked manuals on the web desktop layout:
-// ignore_for_file: use_build_context_synchronously
+// ignore_for_file: use_build_context_synchronously, invalid_use_of_visible_for_testing_member
 //   flutter test tool/password_desktop_shot_test.dart --update-goldens
 import 'dart:io';
 import 'dart:typed_data';
@@ -24,8 +24,8 @@ import 'screenshot_test.dart' show loadFonts;
 
 void main() {
   testWidgets('locked manuals, web desktop', (tester) async {
-    debugDesktopLayout = true;
-    addTearDown(() => debugDesktopLayout = null);
+    debugWebLayout = true;
+    addTearDown(() => debugWebLayout = null);
     tester.view.devicePixelRatio = 2;
     tester.view.physicalSize = const Size(2880, 1800);
     addTearDown(tester.view.reset);
