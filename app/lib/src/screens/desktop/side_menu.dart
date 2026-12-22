@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../auth.dart';
 import '../../store.dart';
 import '../../theme.dart';
 import '../../widgets/app_icons.dart';
@@ -10,8 +11,11 @@ import '../shell.dart';
 import 'layout.dart';
 import 'tool_pages.dart';
 
+part 'side_menu_items.dart';
+
 /// The web page's navy side menu: the five tabs, Fitur lainnya in groups,
-/// the admin pages, and who is logged in.
+/// the admin pages, and who is logged in. Closed, it shrinks to a rail of
+/// icons, with the ☰ button in the same place.
 class DesktopSideMenu extends StatelessWidget {
   const DesktopSideMenu({
     super.key,
@@ -22,7 +26,9 @@ class DesktopSideMenu extends StatelessWidget {
     required this.onAction,
     required this.openGroups,
     required this.onGroup,
-    required this.onClose,
+    required this.open,
+    required this.onToggle,
+    required this.onRailGroup,
   });
 
   /// The tab in view, unless [page] is open.
@@ -37,7 +43,16 @@ class DesktopSideMenu extends StatelessWidget {
   final void Function(Future<void> Function(BuildContext)) onAction;
   final Set<MenuGroup> openGroups;
   final ValueChanged<MenuGroup> onGroup;
-  final VoidCallback onClose;
+
+  /// Whether the whole menu shows; otherwise a narrow rail of icons.
+  final bool open;
+  final VoidCallback onToggle;
+
+  /// A group's icon on the rail: opens the menu at that group.
+  final ValueChanged<MenuGroup> onRailGroup;
+
+  static const double openWidth = 240;
+  static const double railWidth = 74;
 
   _MenuItem _pageItem(ToolPage tool, {AppGlyph? glyph, Widget? icon, required String label}) => _MenuItem(
     key: Key('side-${tool.id}'),
@@ -54,11 +69,7 @@ class DesktopSideMenu extends StatelessWidget {
     MenuGroup.admin => [
       for (final admin in AdminPage.forSession(store.session))
         if (ToolPages.admin(admin) case final page?)
-          _pageItem(
-            page,
-            glyph: _adminGlyph(admin),
-            label: admin.label,
-          )
+          _pageItem(page, glyph: _adminGlyph(admin), label: admin.label)
         else
           _MenuItem(
             key: Key('side-admin/${admin.slug}'),
@@ -70,31 +81,12 @@ class DesktopSideMenu extends StatelessWidget {
     ],
     MenuGroup.quiz => [
       _pageItem(ToolPages.quiz, glyph: AppGlyph.flame, label: 'Quiz harian'),
-      _pageItem(
-        ToolPages.leaderboard,
-        glyph: AppGlyph.trophy,
-        label: 'Leaderboard',
-      ),
+      _pageItem(ToolPages.leaderboard, glyph: AppGlyph.trophy, label: 'Leaderboard'),
     ],
-    MenuGroup.tools => [
-      _pageItem(
-        ToolPages.convert,
-        icon: const ToolIcon.gauge(size: 26),
-        label: 'Konversi satuan',
-      ),
-    ],
+    MenuGroup.tools => [_pageItem(ToolPages.convert, icon: const ToolIcon.gauge(size: 26), label: 'Konversi satuan')],
     MenuGroup.monitoring => [
-      _pageItem(
-        ToolPages.cetok,
-        icon: const ToolIcon.box(size: 26),
-        label: 'Cetok Online',
-      ),
-      if (store.seesInspection)
-        _pageItem(
-          ToolPages.inspection,
-          icon: const ToolIcon.clipboard(size: 26),
-          label: 'DIM',
-        ),
+      _pageItem(ToolPages.cetok, icon: const ToolIcon.box(size: 26), label: 'Cetok Online'),
+      if (store.seesInspection) _pageItem(ToolPages.inspection, icon: const ToolIcon.clipboard(size: 26), label: 'DIM'),
       _MenuItem(
         key: const Key('side-daily-check'),
         tool: const ToolIcon.checklist(size: 26),
@@ -148,20 +140,22 @@ class DesktopSideMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return _Slide(open: open, panel: _panel, rail: _rail);
+  }
+
+  Widget _panel(BuildContext context) {
     final store = StoreScope.of(context);
     final session = store.session;
-    return Container(
-      width: 240,
-      color: AppColors.header,
+    return Padding(
       padding: const EdgeInsets.fromLTRB(12, 16, 12, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(0, 0, 8, 16),
+            padding: const EdgeInsets.only(bottom: 16),
             child: Row(
               children: [
-                _MenuButton(key: const Key('side-close'), color: Colors.white, onTap: onClose),
+                _MenuButton(key: const Key('side-close'), onTap: onToggle),
                 const SizedBox(width: 6),
                 Container(
                   width: 34,
@@ -206,128 +200,53 @@ class DesktopSideMenu extends StatelessWidget {
               ],
             ),
           ),
-          if (session != null)
-            Container(
-              padding: const EdgeInsets.fromLTRB(8, 14, 8, 0),
-              decoration: const BoxDecoration(
-                border: Border(top: BorderSide(color: Color(0x24FFFFFF))),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  InkWell(
-                    borderRadius: BorderRadius.circular(10),
-                    onTap: () => onPage(ToolPages.profile),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          session.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Colors.white),
-                        ),
-                        Text(
-                          [
-                            'NRP ${session.nrp}',
-                            if (session.sections.isNotEmpty) session.sections.join(', '),
-                          ].join(' · '),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 12, color: AppColors.headerMuted),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  OutlinedButton(
-                    key: const Key('side-logout'),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: Colors.white,
-                      side: const BorderSide(color: Color(0x4DFFFFFF)),
-                      minimumSize: const Size.fromHeight(40),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                    ),
-                    onPressed: () => confirmLogout(context),
-                    child: const Text('Keluar'),
-                  ),
-                ],
-              ),
-            ),
+          if (session != null) _UserBox(session: session, onProfile: () => onPage(ToolPages.profile)),
         ],
       ),
     );
   }
-}
 
-class _MenuItem extends StatelessWidget {
-  const _MenuItem({
-    super.key,
-    this.glyph,
-    this.tool,
-    required this.label,
-    this.selected = false,
-    this.sub = false,
-    required this.onTap,
-  });
-
-  /// An item inside a Fitur lainnya group: smaller icon and text.
-  final bool sub;
-  final AppGlyph? glyph;
-  final Widget? tool;
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
+  /// The closed menu: the same icons in the same rows, names on hover.
+  Widget _rail(BuildContext context) {
+    final session = StoreScope.of(context).session;
+    final pageGroup = page == null ? null : MenuGroup.of(page!);
+    _RailItem groupItem(MenuGroup group) => _RailItem(
+      key: Key('rail-group-${group.name}'),
+      glyph: group.glyph,
+      label: group.label,
+      selected: group == pageGroup,
+      onTap: () => onRailGroup(group),
+    );
     return Padding(
-      padding: const EdgeInsets.only(bottom: 2),
-      child: Material(
-        color: selected ? const Color(0x1FFFFFFF) : Colors.transparent,
-        borderRadius: BorderRadius.circular(12),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(12),
-          hoverColor: const Color(0x14FFFFFF),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-            child: Row(
+      padding: const EdgeInsets.fromLTRB(12, 16, 12, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: _MenuButton(key: const Key('side-open'), onTap: onToggle),
+          ),
+          Expanded(
+            child: ListView(
               children: [
-                SizedBox.square(
-                  dimension: sub ? 26 : 30,
-                  child: glyph != null
-                      ? Center(
-                          child: AppIcon(
-                            glyph!,
-                            size: sub ? 20 : 22,
-                            color: selected ? Colors.white : AppColors.headerMuted,
-                            accent: AppColors.orange,
-                          ),
-                        )
-                      : tool,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    label,
-                    style: TextStyle(
-                      fontSize: sub ? 12.5 : 13,
-                      fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-                      color: selected ? Colors.white : AppColors.headerMuted,
-                    ),
+                for (final (tab, glyph, label) in _tabs)
+                  _RailItem(
+                    key: Key('rail-${tab.name}'),
+                    glyph: glyph,
+                    label: label,
+                    selected: page == null && tab == current,
+                    onTap: () => onSelect(tab),
                   ),
-                ),
-                if (selected)
-                  Container(
-                    width: 6,
-                    height: 6,
-                    decoration: BoxDecoration(color: AppColors.orange, shape: BoxShape.circle),
-                  ),
+                const _SectionLabel(''),
+                for (final group in MenuGroup.features) groupItem(group),
+                if (AdminPage.forSession(session).isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  groupItem(MenuGroup.admin),
+                ],
               ],
             ),
           ),
-        ),
+        ],
       ),
     );
   }
@@ -358,108 +277,4 @@ enum MenuGroup {
 
   final String label;
   final AppGlyph glyph;
-}
-
-/// A Fitur lainnya group: tap to show or hide its pages.
-class _GroupHeader extends StatelessWidget {
-  const _GroupHeader({super.key, required this.group, required this.open, required this.onTap});
-
-  final MenuGroup group;
-  final bool open;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = open ? Colors.white : AppColors.headerMuted;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 2),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        hoverColor: const Color(0x14FFFFFF),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-          child: Row(
-            children: [
-              SizedBox.square(
-                dimension: 30,
-                child: Center(
-                  child: AppIcon(group.glyph, size: 22, color: color, accent: AppColors.orange),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  group.label,
-                  style: TextStyle(fontSize: 13, fontWeight: open ? FontWeight.w600 : FontWeight.w400, color: color),
-                ),
-              ),
-              AppIcon(open ? AppGlyph.chevronDown : AppGlyph.chevronRight, size: 18, color: const Color(0xFF8FA2BF)),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// The ☰ button that shows or hides the side menu.
-class _MenuButton extends StatelessWidget {
-  const _MenuButton({super.key, required this.color, required this.onTap});
-
-  final Color color;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return IconButton(
-      tooltip: 'Menu',
-      onPressed: onTap,
-      icon: AppIcon(AppGlyph.menu, size: 24, color: color),
-    );
-  }
-}
-
-/// The hidden side menu: a narrow white strip with the ☰ button and the logo.
-class DesktopMenuRail extends StatelessWidget {
-  const DesktopMenuRail({super.key, required this.onOpen});
-
-  final VoidCallback onOpen;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 64,
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        border: Border(right: BorderSide(color: AppColors.line)),
-      ),
-      padding: const EdgeInsets.only(top: 10),
-      child: Column(
-        children: [
-          _MenuButton(key: const Key('side-open'), color: AppColors.header, onTap: onOpen),
-          const SizedBox(height: 10),
-          SizedBox.square(dimension: 30, child: Image.asset('assets/images/logo.png')),
-        ],
-      ),
-    );
-  }
-}
-
-/// A caps heading in the side menu, such as FITUR LAINNYA.
-class _SectionLabel extends StatelessWidget {
-  const _SectionLabel(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 18, 12, 6),
-      child: Text(
-        text,
-        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 0.6, color: Color(0xFF8FA2BF)),
-      ),
-    );
-  }
 }
