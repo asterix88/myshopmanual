@@ -16,6 +16,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../cetok.dart';
+import '../store.dart';
 import '../theme.dart';
 import 'cetok/add_form.dart';
 import 'cetok/history_tab.dart';
@@ -30,16 +31,14 @@ import 'shell.dart';
 /// Opens Cetok Online of the section in use; with [search] the search box
 /// gets the keyboard. A section without its own Cetok yet gets
 /// "Fitur sedang dalam tahap pengembangan".
-Future<void> openCetok(BuildContext context, {bool search = false}) {
-  final store = StoreScope.read(context);
-  return Navigator.of(context).push(
-    MaterialPageRoute(
-      builder: (_) => store.cetokSite == null
-          ? CetokUnavailableScreen(section: store.cetokSection)
-          : CetokScreen(focusSearch: search),
-    ),
-  );
-}
+Future<void> openCetok(BuildContext context, {bool search = false}) => Navigator.of(context).push(
+  MaterialPageRoute(builder: (_) => cetokPage(StoreScope.read(context), search: search)),
+);
+
+/// The Cetok Online page of the section in use.
+Widget cetokPage(AppStore store, {bool search = false}) => store.cetokSite == null
+    ? CetokUnavailableScreen(section: store.cetokSection)
+    : CetokScreen(focusSearch: search);
 
 /// Cetok Online inside MyManual: Stok (look up and open a part), Ambil,
 /// Transfer, Input and Riwayat, using the same database functions as the website.
@@ -172,11 +171,15 @@ class _Header extends StatelessWidget {
         children: [
           Row(
             children: [
-              IconButton(
-                tooltip: 'Kembali',
-                onPressed: () => Navigator.of(context).maybePop(),
-                icon: const Icon(Icons.arrow_back, color: Colors.white),
-              ),
+              // A first page (the web side menu opens it) has nothing to go back to.
+              if (Navigator.canPop(context))
+                IconButton(
+                  tooltip: 'Kembali',
+                  onPressed: () => Navigator.of(context).maybePop(),
+                  icon: const Icon(Icons.arrow_back, color: Colors.white),
+                )
+              else
+                const SizedBox(width: 8),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,

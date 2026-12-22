@@ -14,6 +14,8 @@ class _Header extends StatelessWidget {
     required this.onSearch,
     required this.view,
     required this.onView,
+    required this.loading,
+    required this.onRefresh,
   });
 
   final String subtitle;
@@ -28,6 +30,11 @@ class _Header extends StatelessWidget {
   /// Waktu, Jadwal or Model: the three icons next to the search box.
   final _View view;
   final ValueChanged<_View> onView;
+
+  /// Reads the sheet again. A button on the web version, where a mouse
+  /// can't pull the list down; the app pulls.
+  final bool loading;
+  final VoidCallback onRefresh;
 
   Future<void> _openSheet(BuildContext context) async {
     if (sheetUrl.isEmpty) return;
@@ -47,12 +54,16 @@ class _Header extends StatelessWidget {
         children: [
           Row(
             children: [
-              IconButton(
-                onPressed: () => Navigator.of(context).maybePop(),
-                icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
-                color: Colors.white,
-                tooltip: 'Kembali',
-              ),
+              // A first page (the web side menu opens it) has nothing to go back to.
+              if (Navigator.canPop(context))
+                IconButton(
+                  onPressed: () => Navigator.of(context).maybePop(),
+                  icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
+                  color: Colors.white,
+                  tooltip: 'Kembali',
+                )
+              else
+                const SizedBox(width: 8),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -67,6 +78,19 @@ class _Header extends StatelessWidget {
                   ],
                 ),
               ),
+              if (kIsWeb)
+                IconButton(
+                  key: const Key('inspection-refresh'),
+                  tooltip: 'Muat ulang',
+                  onPressed: loading ? null : onRefresh,
+                  icon: loading
+                      ? const SizedBox.square(
+                          dimension: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                        )
+                      : const Icon(Icons.refresh_rounded, size: 22),
+                  color: Colors.white,
+                ),
               if (sheetUrl.isNotEmpty)
                 Material(
                   color: Colors.white.withValues(alpha: 0.14),

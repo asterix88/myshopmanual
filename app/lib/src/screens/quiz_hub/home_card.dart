@@ -174,7 +174,7 @@ class _QuizHomeCardState extends State<QuizHomeCard> {
               const SizedBox(height: 12),
               Divider(height: 1, color: AppColors.divider),
               InkWell(
-                onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const LeaderboardScreen())),
+                onTap: () => Navigator.of(context).push(leaderboardRoute()),
                 child: Padding(
                   padding: const EdgeInsets.only(top: 12),
                   child: Row(

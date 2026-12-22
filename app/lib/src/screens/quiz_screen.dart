@@ -54,11 +54,15 @@ class QuizBar extends StatelessWidget implements PreferredSizeWidget {
       foregroundColor: Colors.white,
       systemOverlayStyle: SystemUiOverlayStyle.light.copyWith(statusBarColor: Colors.transparent),
       titleTextStyle: const TextStyle(fontFamily: 'Poppins', fontSize: 17, fontWeight: FontWeight.w600, color: Colors.white),
-      leading: IconButton(
-        tooltip: close ? 'Tutup' : 'Kembali',
-        onPressed: onLeading ?? () => Navigator.maybePop(context),
-        icon: close ? const AppIcon(AppGlyph.close, color: Colors.white, size: 22) : const BackButtonIcon(),
-      ),
+      // No back button on a first page, e.g. Quiz opened from the web side menu.
+      automaticallyImplyLeading: false,
+      leading: onLeading != null || Navigator.canPop(context)
+          ? IconButton(
+              tooltip: close ? 'Tutup' : 'Kembali',
+              onPressed: onLeading ?? () => Navigator.maybePop(context),
+              icon: close ? const AppIcon(AppGlyph.close, color: Colors.white, size: 22) : const BackButtonIcon(),
+            )
+          : null,
       title: Text(title),
       actions: [if (trailing != null) Padding(padding: const EdgeInsets.only(right: 16), child: trailing)],
       bottom: bottom,

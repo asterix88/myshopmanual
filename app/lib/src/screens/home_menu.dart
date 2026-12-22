@@ -21,18 +21,21 @@ import 'stats_screen.dart';
 /// [shownTo] decides who sees each one.
 enum AdminPage {
   // Uploading PDFs needs a computer: only on the web page.
-  manuals('Kelola manual'),
-  employees('Kelola karyawan'),
-  stats('Statistik pemakaian'),
-  errors('Laporan error'),
-  quiz('Kelola soal quiz'),
+  manuals('Kelola manual', 'kelola-manual'),
+  employees('Kelola karyawan', 'karyawan'),
+  stats('Statistik pemakaian', 'statistik'),
+  errors('Laporan error', 'error'),
+  quiz('Kelola soal quiz', 'soal-quiz'),
   // Admins find the quiz numbers in Statistik pemakaian, tab Quiz.
-  quizStats('Statistik quiz'),
-  cetok('Data Cetok Online');
+  quizStats('Statistik quiz', 'statistik-quiz'),
+  cetok('Data Cetok Online', 'data-cetok');
 
-  const AdminPage(this.label);
+  const AdminPage(this.label, this.slug);
 
   final String label;
+
+  /// The page's name in the web version's address: /admin/karyawan.
+  final String slug;
 
   bool shownTo(Session session) => switch (this) {
     AdminPage.quiz => session.managesQuiz,
@@ -41,14 +44,20 @@ enum AdminPage {
     _ => session.admin,
   };
 
-  Future<void> open(BuildContext context) => switch (this) {
-    AdminPage.manuals => _push(context, const ManageScreen()),
-    AdminPage.employees => _push(context, const EmployeesScreen()),
-    AdminPage.stats => _push(context, const StatsScreen()),
-    AdminPage.errors => _push(context, const ErrorReportsScreen()),
-    AdminPage.quiz => _push(context, const QuizAdminScreen()),
-    AdminPage.quizStats => _push(context, const QuizStatsScreen()),
-    AdminPage.cetok => showDialog<void>(context: context, builder: (_) => const _CetokDataDialog()),
+  /// The admin page itself; Data Cetok Online is a dialog, not a page.
+  Widget? get screen => switch (this) {
+    AdminPage.manuals => const ManageScreen(),
+    AdminPage.employees => const EmployeesScreen(),
+    AdminPage.stats => const StatsScreen(),
+    AdminPage.errors => const ErrorReportsScreen(),
+    AdminPage.quiz => const QuizAdminScreen(),
+    AdminPage.quizStats => const QuizStatsScreen(),
+    AdminPage.cetok => null,
+  };
+
+  Future<void> open(BuildContext context) => switch (screen) {
+    final page? => _push(context, page),
+    null => showDialog<void>(context: context, builder: (_) => const _CetokDataDialog()),
   };
 
   /// The pages this session may open.
@@ -128,12 +137,16 @@ class _ProfileItem extends StatelessWidget {
   }
 }
 
-/// Opens the profile page, which has Keluar.
+/// The profile page, which has Keluar.
+Widget profileScreen(BuildContext context) {
+  final session = StoreScope.read(context).session!;
+  return ProfileScreen(session: session, onLogout: () => confirmLogout(context, leave: true));
+}
+
+/// Opens the profile page.
 Future<void> openProfile(BuildContext context) {
-  final store = StoreScope.read(context);
-  final session = store.session;
-  if (session == null) return Future.value();
-  return _push(context, ProfileScreen(session: session, onLogout: () => confirmLogout(context, leave: true)));
+  if (StoreScope.read(context).session == null) return Future.value();
+  return _push(context, profileScreen(context));
 }
 
 /// Asks, then logs out. [leave] closes the pages opened over Home first.

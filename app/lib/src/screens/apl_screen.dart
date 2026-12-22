@@ -14,6 +14,7 @@ import '../widgets/app_icons.dart';
 import '../widgets/common.dart';
 import '../widgets/excavator_loader.dart';
 import '../widgets/tool_icons.dart';
+import 'desktop/web_address.dart';
 import 'search_screen.dart';
 import 'shell.dart' show StoreScope;
 
@@ -106,9 +107,7 @@ class _AplListScreenState extends State<AplListScreen> {
                 padding: const EdgeInsets.all(14),
                 onTap: widget.pickFor != null
                     ? () => _pick(store, e)
-                    : () => Navigator.of(context).push(
-                          MaterialPageRoute(builder: (_) => AplDocScreen(entry: e, read: read)),
-                        ),
+                    : () => Navigator.of(context).push(aplDocRoute(e, store)),
                 child: Row(
                   children: [
                     AplPreview(entry: e, read: read),
@@ -206,6 +205,12 @@ class _Empty extends StatelessWidget {
   Widget build(BuildContext context) =>
       Center(child: Text(text, style: TextStyle(fontSize: 13, color: AppColors.muted)));
 }
+
+/// An APL sheet as a page, at `/apl/<id>` on the web version.
+Route<void> aplDocRoute(AplEntry entry, AppStore store) => MaterialPageRoute(
+  settings: RouteSettings(name: webPath(['apl', entry.id])),
+  builder: (_) => AplDocScreen(entry: entry, read: store.readApl),
+);
 
 /// One APL file, drawn like the Excel sheet: column letters, row numbers,
 /// gridlines, the file's own fills and merged cells. Drag to move, pinch to

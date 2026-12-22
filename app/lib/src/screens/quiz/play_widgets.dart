@@ -191,9 +191,7 @@ class _ErrorView extends StatelessWidget {
               )
             else if (code == 'done' || (code == 'empty' && unit == null))
               FilledButton(
-                onPressed: () => Navigator.of(context).pushReplacement(
-                  MaterialPageRoute(builder: (_) => const QuizUnitsScreen()),
-                ),
+                onPressed: () => Navigator.of(context).pushReplacement(quizUnitsRoute()),
                 child: const Text('Quiz per unit'),
               ),
           ],

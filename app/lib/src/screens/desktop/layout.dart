@@ -10,6 +10,23 @@ bool isDesktop(BuildContext context) => kIsWeb && MediaQuery.sizeOf(context).wid
 /// Tabs of the side menu, in the order of the phone's bottom bar.
 enum DesktopTab { home, search, chat, specs, service }
 
+/// A page from Fitur lainnya, Admin or the profile in the side menu. It takes
+/// the place of the tab's page, with its own page stack, until a tab is
+/// picked again.
+class ToolPage {
+  const ToolPage(this.id, this.build, {this.width = 1040});
+
+  /// Names the page, for the side menu's highlight and the address.
+  final String id;
+  final WidgetBuilder build;
+
+  /// The page is centred at most this wide, so phone layouts don't stretch.
+  final double width;
+
+  /// The page's web address: app.mymanual.my.id/quiz.
+  String get address => '/$id';
+}
+
 /// Lets pages inside the website layout switch the side menu's tab.
 class DesktopNav extends InheritedWidget {
   const DesktopNav({super.key, required this.select, required this.current, required super.child});

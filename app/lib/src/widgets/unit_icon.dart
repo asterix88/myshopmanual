@@ -5,12 +5,25 @@ import '../theme.dart';
 /// A picture of the machine when the app has one for this model code,
 /// otherwise the code on an orange tile.
 class UnitIcon extends StatelessWidget {
-  const UnitIcon({super.key, required this.unitId, this.width = 82, this.height = 56});
+  const UnitIcon({
+    super.key,
+    required this.unitId,
+    this.width = 82,
+    this.height = 56,
+    this.fit = BoxFit.contain,
+    this.alignment = Alignment.center,
+  });
 
   /// The unit folder name, like PC500LC-10.
   final String unitId;
   final double width;
   final double height;
+  final BoxFit fit;
+  final Alignment alignment;
+
+  /// Width to height of the tallest picture (pc210.png, 480 x 360). Pictures
+  /// this wide in a box fit in its height, so all of them can have one width.
+  static const tallestAspect = 4 / 3;
 
   /// Letters and the first number of the unit id, which picks the picture:
   /// PC500-10 and PC500LC-10 are both a PC500.
@@ -33,7 +46,7 @@ class UnitIcon extends StatelessWidget {
       return SizedBox(
         width: width,
         height: height,
-        child: Image.asset('assets/units/${model.toLowerCase()}.png', fit: BoxFit.contain),
+        child: Image.asset('assets/units/${model.toLowerCase()}.png', fit: fit, alignment: alignment),
       );
     }
     return Container(

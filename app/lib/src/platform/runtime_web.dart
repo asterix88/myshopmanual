@@ -15,7 +15,8 @@ late final WasmSqlite3 _sqlite;
 /// Loads the saved files and SQLite (web/sqlite3.wasm).
 Future<void> initPlatform() async {
   await WebFs.init();
-  _sqlite = await WasmSqlite3.loadFromUrl(Uri.base.resolve('sqlite3.wasm'));
+  // From the site's root (<base href>), whatever page address the browser opened.
+  _sqlite = await WasmSqlite3.loadFromUrl(Uri.parse(web.document.baseURI).resolve('sqlite3.wasm'));
   _sqlite.registerVirtualFileSystem(_WebFsVfs(), makeDefault: true);
 }
 

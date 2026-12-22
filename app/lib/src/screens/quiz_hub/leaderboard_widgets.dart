@@ -301,7 +301,7 @@ class RaceCard extends StatelessWidget {
                   ),
                   FilledButton(
                     style: FilledButton.styleFrom(minimumSize: const Size(0, 36), padding: const EdgeInsets.symmetric(horizontal: 14)),
-                    onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const QuizUnitsScreen())),
+                    onPressed: () => Navigator.of(context).push(quizUnitsRoute()),
                     child: const Text('Quiz unit', style: TextStyle(fontSize: 13)),
                   ),
                 ],
