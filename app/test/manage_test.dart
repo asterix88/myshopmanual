@@ -157,6 +157,30 @@ void main() {
     store.dispose();
   });
 
+  test('a locked PDF waits for its password, which goes with the job', () async {
+    final server = FakeManageServer();
+    final store = await openStore();
+    final api = ManageApi(AdminApi(store, server.client, base: Uri.parse('https://ai.test')));
+    final c = ManageController(store, api);
+    await c.start();
+    final locked = Uint8List.fromList('%PDF-1.7 ... trailer << /Root 1 0 R /Encrypt 9 0 R >>'.codeUnits);
+    await c.addFiles([MemoryFile('Training.pdf', locked), MemoryFile('OMM.pdf', Uint8List(4))]);
+    // The open one is sent at once; the locked one waits on its card.
+    expect(server.jobs.single['actions'], [
+      {'op': 'put', 'path': 'OMM.pdf', 'object': server.parts.keys.single},
+    ]);
+    final waiting = c.folderUploads.single;
+    expect((waiting.file.name, waiting.waitsForPassword), ('Training.pdf', true));
+
+    await c.unlock(waiting, 'trainer');
+    expect(server.jobs.last['actions'], [
+      {'op': 'put', 'path': 'Training.pdf', 'object': server.parts.keys.last, 'password': 'trainer'},
+    ]);
+    expect(c.uploads, isEmpty);
+    c.dispose();
+    store.dispose();
+  });
+
   test('a web address opens a unit or the trash, and follows the page', () async {
     final server = FakeManageServer();
     final store = await openStore();

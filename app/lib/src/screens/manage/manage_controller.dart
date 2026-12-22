@@ -21,6 +21,13 @@ class UploadTask {
   double progress = 0;
   bool cancelled = false;
   String? error;
+
+  /// A PDF locked with a password waits for it (typed on its card) before
+  /// it is sent; the server opens it with [password] to build the index.
+  bool locked = false;
+  String? password;
+
+  bool get waitsForPassword => locked && password == null;
 }
 
 /// A row of the file table: a unit's manual or an APL model's sheet.
@@ -232,11 +239,26 @@ class ManageController extends ChangeNotifier {
       onMessage?.call(target.apl ? 'APL hanya menerima file Excel (.xlsx)' : 'Unit hanya menerima file PDF');
     }
     final into = target.apl || subfolder.isEmpty ? '' : '$subfolder/';
-    return _uploadAndBuild([for (final f in taken) UploadTask(target, f, '$into${f.name}')]);
+    return _start([for (final f in taken) UploadTask(target, f, '$into${f.name}')]);
   }
 
   /// Ganti: [file] puts a new version in place of [old].
-  Future<void> replace(FolderFile old, PickedFile file) => _uploadAndBuild([UploadTask(folder!, file, old.path)]);
+  Future<void> replace(FolderFile old, PickedFile file) => _start([UploadTask(folder!, file, old.path)]);
+
+  /// Sends the picked files; a locked PDF waits on its card for [unlock].
+  Future<void> _start(List<UploadTask> tasks) async {
+    for (final task in tasks) {
+      task.locked = FileKind.of(task.file.name) == FileKind.pdf && await isLockedPdf(task.file);
+    }
+    uploads.addAll(tasks.where((t) => t.locked));
+    await _uploadAndBuild(tasks.where((t) => !t.locked).toList());
+  }
+
+  /// The password of a locked PDF was typed: it is sent now.
+  Future<void> unlock(UploadTask task, String password) {
+    task.password = password;
+    return _uploadAndBuild([task]);
+  }
 
   /// The uploads of the picked folder.
   List<UploadTask> get folderUploads => [
@@ -295,7 +317,7 @@ class ManageController extends ChangeNotifier {
   /// then builds the folder with the files that arrived.
   Future<void> _uploadAndBuild(List<UploadTask> tasks) async {
     if (tasks.isEmpty) return;
-    uploads.addAll(tasks);
+    uploads.addAll(tasks.where((t) => !uploads.contains(t)));
     _changed();
     String? job;
     final puts = <JobAction>[];
@@ -311,7 +333,7 @@ class ManageController extends ChangeNotifier {
           },
         );
         job = done.job;
-        puts.add(PutFile(task.path, done.key));
+        puts.add(PutFile(task.path, done.key, password: task.password));
         uploads.remove(task);
       } on UploadCancelled {
         continue;

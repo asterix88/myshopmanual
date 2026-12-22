@@ -11,6 +11,29 @@ abstract class PickedFile {
   Future<Uint8List> read(int start, int end);
 }
 
+/// Whether [file] is a PDF locked with a password: its trailer names an
+/// /Encrypt dictionary. The trailer sits at the end, or near the start in a
+/// PDF saved for fast web view, so only those two parts are read.
+Future<bool> isLockedPdf(PickedFile file) async {
+  const part = 64 * 1024;
+  final end = await file.read(file.size > part ? file.size - part : 0, file.size);
+  final start = file.size > part ? await file.read(0, part) : Uint8List(0);
+  return _contains(end, _encrypt) || _contains(start, _encrypt);
+}
+
+final _encrypt = '/Encrypt'.codeUnits;
+
+bool _contains(Uint8List bytes, List<int> word) {
+  outer:
+  for (var i = 0; i + word.length <= bytes.length; i++) {
+    for (var j = 0; j < word.length; j++) {
+      if (bytes[i + j] != word[j]) continue outer;
+    }
+    return true;
+  }
+  return false;
+}
+
 /// The kinds of file Kelola manual takes.
 enum FileKind {
   pdf('.pdf', '.pdf,application/pdf'),

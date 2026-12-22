@@ -152,13 +152,17 @@ sealed class JobAction {
 /// Puts an uploaded file at [path] in the folder (a new file, or one that
 /// replaces the file there).
 class PutFile extends JobAction {
-  const PutFile(this.path, this.object);
+  const PutFile(this.path, this.object, {this.password});
 
   final String path;
   final String object;
 
+  /// Of a PDF locked by its author: the build opens it to make the search
+  /// index, the app still asks for it (tools/server_build.py).
+  final String? password;
+
   @override
-  Map<String, Object> toJson() => {'op': 'put', 'path': path, 'object': object};
+  Map<String, Object> toJson() => {'op': 'put', 'path': path, 'object': object, 'password': ?password};
 }
 
 class DeleteFile extends JobAction {

@@ -245,6 +245,8 @@ enum AppGlyph {
   upload([_P('M12 15V4M7 9l5-5 5 5', accent: true), _P('M4 15v5h16v-5')]),
   folder([_P('M3.5 6.5A1.5 1.5 0 0 1 5 5h4.5l2 2.5H19a1.5 1.5 0 0 1 1.5 1.5v8.5A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5z')]),
   document([_P('M7 3h7l4 4v14H7z'), _P('M14 3v4h4')]),
+  /// A manual locked with a password by its author.
+  lock([_R(5, 11, 14, 10, 2), _P('M8 11V7.5a4 4 0 0 1 8 0V11')]),
   plus([_P('M12 5v14M5 12h14', width: 2)]);
 
   const AppGlyph(this._parts);
@@ -279,7 +281,8 @@ class _GlyphPainter extends CustomPainter {
 
 /// The icon of a manual, from its title first (CAT's SIS books and diagrams
 /// have no type of their own), then from its type.
-AppGlyph docGlyph(ManualFile file) => glyphForTitle(file.title) ?? switch (file.type) {
+/// A locked manual shows its lock (orange on [DocTile]).
+AppGlyph docGlyph(ManualFile file) => file.locked ? AppGlyph.lock : glyphForTitle(file.title) ?? switch (file.type) {
       DocType.shopManual => AppGlyph.shopManual,
       DocType.omm => AppGlyph.omm,
       DocType.partsbook => AppGlyph.partsbook,
@@ -312,18 +315,19 @@ class DocTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final locked = glyph == AppGlyph.lock && !muted;
     return Container(
       width: size,
       height: size,
       decoration: BoxDecoration(
-        color: muted ? AppColors.greySoft : AppColors.navySoft,
+        color: muted ? AppColors.greySoft : locked ? AppColors.orangeSoft : AppColors.navySoft,
         borderRadius: BorderRadius.circular(12),
       ),
       alignment: Alignment.center,
       child: AppIcon(
         glyph,
-        size: size * 0.55,
-        color: muted ? AppColors.faint : null,
+        size: size * (locked ? 0.45 : 0.55),
+        color: muted ? AppColors.faint : locked ? AppColors.orangeText : null,
         accent: muted ? AppColors.border : null,
       ),
     );

@@ -165,6 +165,42 @@ class AppStore extends ChangeNotifier {
   /// without a target page continues there.
   Map<String, int> lastPages = {};
 
+  /// Passwords of locked manuals (ManualFile.locked) by file key: kept on
+  /// this phone when the reader ticked "Ingat di HP ini", else until the
+  /// app closes.
+  final Map<String, String> _savedPasswords = {};
+  final Map<String, String> _sessionPasswords = {};
+
+  String? pdfPassword(String fileKey) => _sessionPasswords[fileKey] ?? _savedPasswords[fileKey];
+
+  void setPdfPassword(String fileKey, String password, {required bool remember}) {
+    _sessionPasswords[fileKey] = password;
+    if (remember) {
+      _savedPasswords[fileKey] = password;
+    } else {
+      _savedPasswords.remove(fileKey);
+    }
+    _scheduleSave();
+  }
+
+  /// For drawing pages without asking (Nyel AI's page pictures, the Cari
+  /// preview): the password the reader already gave a locked manual, if any.
+  String? Function()? knownPdfPassword(ManualFile file) {
+    if (!file.locked) return null;
+    var asked = false;
+    return () {
+      if (asked) return null;
+      asked = true;
+      return pdfPassword(file.key);
+    };
+  }
+
+  /// The password was wrong (changed with a new version of the manual).
+  void forgetPdfPassword(String fileKey) {
+    _sessionPasswords.remove(fileKey);
+    if (_savedPasswords.remove(fileKey) != null) _scheduleSave();
+  }
+
   /// When the app was last in use on this phone; the opening animation only
   /// plays after a day or more away.
   DateTime? lastActive;
@@ -228,6 +264,9 @@ class AppStore extends ChangeNotifier {
       lastPages = {
         for (final e in (json['last_pages'] as Map<String, dynamic>? ?? {}).entries) e.key: e.value as int,
       };
+      _savedPasswords
+        ..clear()
+        ..addAll((json['pdf_passwords'] as Map<String, dynamic>? ?? {}).cast<String, String>());
       // Saved before pages were kept per manual.
       for (final read in [
         ?lastRead,
@@ -439,6 +478,8 @@ class AppStore extends ChangeNotifier {
       bookmarks = {};
       lastRead = null;
       lastPages = {};
+      _savedPasswords.clear();
+      _sessionPasswords.clear();
       if (kIsWeb) {
         catalog = Catalog.empty;
         await _deleteIfExists(_catalogFile);
@@ -655,6 +696,7 @@ class AppStore extends ChangeNotifier {
       'seen_initialized': _seenInitialized,
       'last_read': lastRead?.toJson(),
       'last_pages': lastPages,
+      if (_savedPasswords.isNotEmpty) 'pdf_passwords': _savedPasswords,
       'bookmarks': bookmarks,
       'device_id': _deviceId,
       if (lastActive case final t?) 'last_active': t.toIso8601String(),

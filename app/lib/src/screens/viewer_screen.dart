@@ -32,6 +32,7 @@ import '../theme.dart';
 import '../widgets/app_icons.dart';
 import '../widgets/common.dart';
 import '../widgets/excavator_loader.dart';
+import '../widgets/pdf_password.dart';
 import 'chat_screen.dart';
 import 'desktop/layout.dart';
 import 'desktop/web_address.dart';
@@ -149,6 +150,9 @@ class _ViewerScreenState extends State<ViewerScreen> {
   /// Chosen once when the screen opens, so a download finishing while
   /// reading does not reload the document.
   ManualFile? _file;
+
+  /// Asks for the password of a locked manual (null for the others).
+  PdfPasswordProvider? _password;
   bool _online = false;
   RemotePdf? _remote;
 
@@ -178,7 +182,10 @@ class _ViewerScreenState extends State<ViewerScreen> {
     final store = _store;
     final manual = store.localManual(widget.fileKey);
     _file = manual?.file ?? store.catalog.file(widget.fileKey);
-    if (_file != null) store.usage.opened(_file!);
+    if (_file != null) {
+      store.usage.opened(_file!);
+      _password = askPdfPassword(context, store, _file!);
+    }
     _online = manual == null;
     // The browser reads the manual itself (PdfViewer.uri).
     if (_online && !kIsWeb) {
@@ -536,6 +543,7 @@ class _ViewerScreenState extends State<ViewerScreen> {
                       preferRangeAccess: true,
                       controller: _controller,
                       initialPageNumber: widget.initialPage ?? 1,
+                      passwordProvider: _password,
                       params: _viewerParams,
                     )
                   : _online
@@ -547,12 +555,14 @@ class _ViewerScreenState extends State<ViewerScreen> {
                       sourceName: 'remote:${file.key}@${file.pdf.sha256}',
                       controller: _controller,
                       initialPageNumber: widget.initialPage ?? 1,
+                      passwordProvider: _password,
                       params: _viewerParams,
                     )
                   : PdfViewer.file(
                       store.pdfPath(file),
                       controller: _controller,
                       initialPageNumber: widget.initialPage ?? 1,
+                      passwordProvider: _password,
                       params: _viewerParams,
                     ),
               ),

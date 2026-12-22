@@ -717,10 +717,17 @@ Future<List<int>> findLargeSheets(AppStore store, ManualFile file) => _oneAtATim
 /// crash inside PDFium).
 Future<PdfDocument> _open(AppStore store, ManualFile file) async {
   await pdfReady;
-  if (store.isDownloaded(file.key)) return PdfDocument.openFile(store.pdfPath(file));
+  // A locked manual is drawn only once the reader has given its password.
+  final password = store.knownPdfPassword(file);
+  if (store.isDownloaded(file.key)) return PdfDocument.openFile(store.pdfPath(file), passwordProvider: password);
   // The browser fetches the pieces itself.
   if (kIsWeb) {
-    return PdfDocument.openUri(store.pdfUri(file), headers: store.sessionHeaders, preferRangeAccess: true);
+    return PdfDocument.openUri(
+      store.pdfUri(file),
+      headers: store.sessionHeaders,
+      preferRangeAccess: true,
+      passwordProvider: password,
+    );
   }
   final key = '${file.key}@${file.pdf.sha256}';
   if (_remoteKey != key) {
@@ -770,6 +777,7 @@ Future<PdfDocument> _open(AppStore store, ManualFile file) async {
     fileSize: size,
     sourceName: 'ai:$key',
     useProgressiveLoading: true,
+    passwordProvider: password,
   );
 }
 
