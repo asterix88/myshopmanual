@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import 'admin_api.dart';
 import 'ai.dart' show aiUrl;
 import 'auth.dart';
 import 'platform/io.dart';
@@ -20,41 +21,9 @@ class StatsApi {
 
   File get _cache => File('${store.root.path}/stats-cache.json');
 
-  Future<Map<String, dynamic>> _post(String path, Map<String, dynamic> body, {bool renewed = false}) async {
-    final session = store.session;
-    if (session == null) throw AuthException('login', 'Sesi berakhir. Silakan login kembali');
-    final http.Response response;
-    try {
-      response = await client
-          .post(
-            _base.resolve(path),
-            headers: {'content-type': 'application/json', sessionHeader: session.token},
-            body: jsonEncode(body),
-          )
-          .timeout(const Duration(seconds: 25));
-    } on TimeoutException {
-      throw AuthException('network', 'Koneksi terputus');
-    } on Exception {
-      throw AuthException('network', 'Koneksi terputus');
-    }
-    Map<String, dynamic>? data;
-    try {
-      data = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
-    } on FormatException {
-      data = null;
-    }
-    // The server takes a session for a day; swap it and ask again.
-    if (response.statusCode == 401 && !renewed && await store.renewSession() != null) {
-      return _post(path, body, renewed: true);
-    }
-    if (response.statusCode != 200 || data == null) {
-      throw AuthException(
-        data?['error'] as String? ?? 'server',
-        data?['message'] as String? ?? 'Server sedang bermasalah (kode ${response.statusCode}).',
-      );
-    }
-    return data;
-  }
+  late final _api = AdminApi(store, client, base: _base);
+
+  Future<Map<String, dynamic>> _post(String path, Map<String, dynamic> body) => _api.post(path, body);
 
   static Map<String, dynamic> _filter(StatsFilter f) => {'period': f.period, 'section': f.section};
 

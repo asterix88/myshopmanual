@@ -6,10 +6,12 @@ import '../cetok_screen.dart';
 import '../convert_screen.dart';
 import '../home_menu.dart';
 import '../inspection_screen.dart';
+import '../manage/manage_screen.dart';
 import '../quiz_hub/leaderboard_screen.dart';
 import '../quiz_hub_screen.dart';
 import '../shell.dart';
 import 'layout.dart';
+import 'web_address.dart';
 
 /// The pages of the side menu below the tabs, each with its address.
 abstract final class ToolPages {
@@ -21,8 +23,26 @@ abstract final class ToolPages {
   static const apl = ToolPage('apl', _apl);
   static const profile = ToolPage('profil', profileScreen, width: 960);
 
+  /// Kelola manual at a unit or the trash (/admin/kelola-manual/sampah);
+  /// the address follows the unit picked inside.
+  static ToolPage manuals({String? unitId, bool trash = false}) => ToolPage(
+    'admin/${AdminPage.manuals.slug}',
+    (_) => ManageScreen(unitId: unitId, trash: trash, onPlaceChanged: _showManualsPlace),
+    width: 1600,
+  );
+
+  static void _showManualsPlace(String? unitId, {required bool trash}) {
+    final base = ['admin', AdminPage.manuals.slug];
+    WebAddress.pagePlace.value = trash
+        ? webPath([...base, 'sampah'])
+        : unitId == null
+            ? null
+            : webPath([...base, unitId]);
+  }
+
   /// An admin page; null for Data Cetok Online, a dialog.
   static ToolPage? admin(AdminPage page) {
+    if (page == AdminPage.manuals) return manuals();
     final screen = page.screen;
     return screen == null ? null : ToolPage('admin/${page.slug}', (_) => screen, width: 1280);
   }

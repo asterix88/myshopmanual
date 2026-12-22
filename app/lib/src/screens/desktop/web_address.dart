@@ -25,6 +25,10 @@ abstract final class WebAddress {
   /// manual viewer), while it is open.
   static final cover = ValueNotifier<String?>(null);
 
+  /// Where a side menu page is inside itself, when its address says more
+  /// than the page: /admin/kelola-manual/PC210-10M0. Cleared for each page.
+  static final pagePlace = ValueNotifier<String?>(null);
+
   /// The text searched on the Cari tab, for /cari?q=.
   static final searchQuery = ValueNotifier<String>('');
 

@@ -6,6 +6,7 @@ import '../../store.dart';
 import '../../theme.dart';
 import '../apl_screen.dart';
 import '../chat_screen.dart';
+import '../home_menu.dart' show AdminPage;
 import '../quiz_hub_screen.dart' show quizUnitsRoute;
 import '../search_screen.dart';
 import '../service_screen.dart';
@@ -73,6 +74,7 @@ class _DesktopShellState extends State<DesktopShell> with WidgetsBindingObserver
     WidgetsBinding.instance.addObserver(this);
     WebAddress.cover.addListener(_addressChanged);
     WebAddress.searchQuery.addListener(_addressChanged);
+    WebAddress.pagePlace.addListener(_addressChanged);
     _start = WebAddress.takeStart();
     if (_start case final start? when start.path == '/cari') _startQuery = start.queryParameters['q'];
     WidgetsBinding.instance.addPostFrameCallback((_) => _openStart());
@@ -83,6 +85,7 @@ class _DesktopShellState extends State<DesktopShell> with WidgetsBindingObserver
     WidgetsBinding.instance.removeObserver(this);
     WebAddress.cover.removeListener(_addressChanged);
     WebAddress.searchQuery.removeListener(_addressChanged);
+    WebAddress.pagePlace.removeListener(_addressChanged);
     super.dispose();
   }
 
@@ -103,6 +106,7 @@ class _DesktopShellState extends State<DesktopShell> with WidgetsBindingObserver
       _toolNavigator.currentState?.popUntil((route) => route.isFirst);
       return;
     }
+    WebAddress.pagePlace.value = null;
     setState(() {
       _toolPage = page;
       // Opened from an address: the menu shows where the page is.
@@ -153,7 +157,7 @@ class _DesktopShellState extends State<DesktopShell> with WidgetsBindingObserver
 
   String _address() {
     if (WebAddress.cover.value case final cover?) return cover;
-    if (_toolPage case final page?) return _toolObserver.address ?? page.address;
+    if (_toolPage case final page?) return _toolObserver.address ?? WebAddress.pagePlace.value ?? page.address;
     return _observers[_tab]!.address ?? _tabAddress(_tab);
   }
 
@@ -211,6 +215,10 @@ class _DesktopShellState extends State<DesktopShell> with WidgetsBindingObserver
         if (entry == null) return false;
         _openPage(ToolPages.apl);
         pushOn(_toolNavigator, aplDocRoute(entry, store));
+      case 'admin' when parts.length > 2 && parts[1] == AdminPage.manuals.slug:
+        if (store.session case final session? when !AdminPage.manuals.shownTo(session)) return true;
+        final place = parts.skip(2).join('/');
+        _openPage(place == 'sampah' ? ToolPages.manuals(trash: true) : ToolPages.manuals(unitId: place));
       case 'quiz' when rest == 'unit':
         _openPage(ToolPages.quiz);
         pushOn(_toolNavigator, quizUnitsRoute());

@@ -89,6 +89,23 @@ python tools/upload_r2.py dist --warm-all  # panaskan semua PDF di Cloudflare (t
    bab Others di akhir. Folder lama tanpa `daftar-dokumen.txt`: buat file kosong `susunan.txt` di folder
    itu, lalu `update.bat` mengisinya dari nama file (satu bab per komponen).
 
+### Build di server (pengganti `update.bat`)
+
+Workflow **Build manual** (`.github/workflows/manual-build.yml`, `tools/server_build.py`) membangun
+manual di GitHub Actions, jadi upload bisa dari komputer mana pun lewat halaman Kelola manual.
+R2 hanya menyimpan satu salinan tiap manual (`units/`); file asli tetap di komputer pengunggah.
+
+- `inbox/<job>/`: PDF yang diunggah + `job.json` (ganti, hapus, pengaturan unit). Dihapus setelah build
+  berhasil dan dicek (jumlah halaman, semua halaman terbuka, teks ada).
+- `build-status/<job>.json`: queued, building, verifying, publishing, done, atau failed.
+- `source/`: hanya `unit.json`, `spek-hapus.txt`, dan file APL `.xlsx`. `build-cache/ocr/`: hasil OCR.
+- `trash/<tanggal>/`: manual yang diganti atau dihapus, otomatis hilang setelah 30 hari.
+
+Pindah sekali dari PC: jalankan `update.bat` untuk semua unit, lalu `pindah-ke-server.bat`. Setelah itu
+`update.bat` tidak dipakai lagi untuk manual. Dokumen SIS digabung dulu di laptop dengan `gabung-cat.bat`
+(seret folder SIS ke file itu); hasilnya di `hasil-gabung\<UNIT>\` lalu diunggah seperti manual biasa.
+Secret GitHub yang dibutuhkan: `R2_ACCESS_KEY_ID` dan `R2_SECRET_ACCESS_KEY`.
+
 ## Server AI (`ai-worker/`)
 
 Tab **Tanya AI** memakai AI Groq (tier gratis) lewat Cloudflare Worker kecil di `ai.mymanual.my.id`,

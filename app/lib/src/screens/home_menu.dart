@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../auth.dart';
@@ -8,6 +9,7 @@ import '../theme.dart';
 import 'employees_screen.dart';
 import 'error_reports_screen.dart';
 import 'home_screen.dart' show titleCase;
+import 'manage/manage_screen.dart';
 import 'profile_screen.dart';
 import 'quiz_admin_screen.dart';
 import 'report_screen.dart';
@@ -18,6 +20,8 @@ import 'stats_screen.dart';
 /// The admin pages, in the order the ⋮ menu and the web side menu list them.
 /// [shownTo] decides who sees each one.
 enum AdminPage {
+  // Uploading PDFs needs a computer: only on the web page.
+  manuals('Kelola manual', 'kelola-manual'),
   employees('Kelola karyawan', 'karyawan'),
   stats('Statistik pemakaian', 'statistik'),
   errors('Laporan error', 'error'),
@@ -36,11 +40,13 @@ enum AdminPage {
   bool shownTo(Session session) => switch (this) {
     AdminPage.quiz => session.managesQuiz,
     AdminPage.quizStats => session.quizAdmin && !session.admin,
+    AdminPage.manuals => session.admin && kIsWeb,
     _ => session.admin,
   };
 
   /// The admin page itself; Data Cetok Online is a dialog, not a page.
   Widget? get screen => switch (this) {
+    AdminPage.manuals => const ManageScreen(),
     AdminPage.employees => const EmployeesScreen(),
     AdminPage.stats => const StatsScreen(),
     AdminPage.errors => const ErrorReportsScreen(),

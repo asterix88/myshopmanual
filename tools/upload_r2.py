@@ -5,10 +5,7 @@ Only files whose content changed are uploaded (compared by sha256), and
 catalog.json goes last so the app never sees a catalog pointing at files
 that are not there yet.
 
-Needs these environment variables (from Cloudflare dashboard, R2 >
-Manage API tokens; never commit them):
-
-    R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET
+Needs the R2 keys in the environment (see r2.py; never commit them).
 
     python tools/upload_r2.py dist             # upload changes
     python tools/upload_r2.py dist --dry-run   # only list what would change
@@ -32,7 +29,11 @@ import time
 import urllib.request
 from pathlib import Path
 
+import r2
+
 CATALOG = "catalog.json"
+# Folders whose every object is listed in catalog.json.
+CATALOG_FOLDERS = ("units/", "apl/")
 
 
 def catalog_paths(catalog: dict) -> dict[str, str]:
@@ -77,6 +78,16 @@ def warm(keys: list[str], shas: dict[str, str]) -> None:
             print(f"lewati  {key}  ({e})")
 
 
+def plan(wanted: dict[str, str], remote_sha, remote_keys: list[str], prune: bool) -> tuple[list, list]:
+    """The keys to upload (content changed) and to delete (--prune only).
+
+    Pruning only touches the folders the catalog owns (units/, apl/): the
+    bucket also holds the server build's source/, inbox/ and trash/."""
+    to_upload = [key for key, sha in sorted(wanted.items()) if remote_sha(key) != sha]
+    to_delete = sorted(k for k in remote_keys if k.startswith(CATALOG_FOLDERS) and k not in wanted) if prune else []
+    return to_upload, to_delete
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("dist", type=Path)
@@ -92,60 +103,30 @@ def main() -> int:
         warm(sorted(wanted), wanted)
         return 0
 
-    missing = [k for k in ("R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_BUCKET")
-               if not os.environ.get(k)]
+    missing = r2.missing_keys()
     if missing:
         print("missing environment variables: " + ", ".join(missing), file=sys.stderr)
         return 1
 
-    import boto3  # imported here so --help works without it installed
-
-    s3 = boto3.client(
-        "s3",
-        endpoint_url=f"https://{os.environ['R2_ACCOUNT_ID']}.r2.cloudflarestorage.com",
-        aws_access_key_id=os.environ["R2_ACCESS_KEY_ID"],
-        aws_secret_access_key=os.environ["R2_SECRET_ACCESS_KEY"],
-        region_name="auto",
-    )
-    bucket = os.environ["R2_BUCKET"]
-
-    remote = {}
-    for page in s3.get_paginator("list_objects_v2").paginate(Bucket=bucket):
-        for obj in page.get("Contents", []):
-            remote[obj["Key"]] = obj
-
-    def remote_sha(key: str) -> str | None:
-        if key not in remote:
-            return None
-        head = s3.head_object(Bucket=bucket, Key=key)
-        return head.get("Metadata", {}).get("sha256")
-
-    to_upload = [key for key, sha in sorted(wanted.items()) if remote_sha(key) != sha]
-    to_delete = sorted(k for k in remote if k not in wanted and k != CATALOG) if args.prune else []
+    bucket = r2.Bucket()
+    remote_keys = set(bucket.keys(CATALOG_FOLDERS[0]) + bucket.keys(CATALOG_FOLDERS[1]))
+    to_upload, to_delete = plan(
+        wanted, lambda key: bucket.sha256(key) if key in remote_keys else None, sorted(remote_keys), args.prune)
 
     for key in to_upload:
         size = (args.dist / key).stat().st_size
         print(f"upload  {key}  ({size / 1e6:.1f} MB)")
         if not args.dry_run:
-            content_type = ("application/pdf" if key.endswith(".pdf") else "image/jpeg" if key.endswith(".jpg")
-                            else "application/json" if key.endswith(".json")
-                            else "application/octet-stream")
-            s3.upload_file(
-                str(args.dist / key), bucket, key,
-                ExtraArgs={"ContentType": content_type, "Metadata": {"sha256": wanted[key]}},
-            )
+            bucket.upload(args.dist / key, key, sha256=wanted[key])
 
     print(f"upload  {CATALOG}")
     if not args.dry_run:
-        s3.upload_file(
-            str(args.dist / CATALOG), bucket, CATALOG,
-            ExtraArgs={"ContentType": "application/json", "CacheControl": "no-cache"},
-        )
+        bucket.upload(args.dist / CATALOG, CATALOG, no_cache=True)
 
     for key in to_delete:
         print(f"delete  {key}")
         if not args.dry_run:
-            s3.delete_object(Bucket=bucket, Key=key)
+            bucket.delete(key)
 
     print(f"{len(to_upload)} file(s) uploaded, {len(to_delete)} deleted"
           + (" (dry run)" if args.dry_run else ""))
