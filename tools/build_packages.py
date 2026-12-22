@@ -799,14 +799,13 @@ def write_pdf(pdf: Path, target: Path, before: dict | None, source_sha: str, res
     A PDF unchanged since the last run is not rewritten, and a restored one
     (see source_of) is shipped as it is.
     """
-    import pikepdf
-
     unchanged = before is not None and before.get("source") == source_sha
     if unchanged and target.exists() and sha256_of(target) == before["sha256"]:
         return
     if restored:
         shutil.copyfile(pdf, target)
         return
+    import pikepdf
     with pikepdf.open(pdf) as doc:
         doc.save(target, object_stream_mode=pikepdf.ObjectStreamMode.generate, deterministic_id=True)
 
@@ -844,8 +843,33 @@ def read_torsi_hidden(unit_id: str) -> set[str]:
     return {" ".join(r.split()).lower() for r in rows}
 
 
+def needs_password(pdf: Path) -> bool:
+    with pymupdf.open(pdf) as doc:
+        return doc.needs_pass
+
+
+def unlocked_copy(pdf: Path, password: str, target: Path) -> None:
+    """Writes a copy of a password-locked PDF without its lock, for reading
+    its text only: the app gets the locked PDF."""
+    with pymupdf.open(pdf) as doc:
+        if not doc.authenticate(password):
+            raise ValueError(f"password {pdf.name} salah")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        doc.save(target, encryption=pymupdf.PDF_ENCRYPT_NONE)
+
+
+def kept_locked(pdf: Path, before: dict | None, index_path: Path) -> bool:
+    """Whether a locked PDF with no password given is the one built last
+    run, with its index still here: then its catalog entry is kept as is.
+    Passwords are not stored, so the server build gets one only with the
+    upload, and rebuilding the unit later must not need it again."""
+    return bool(before and before.get("locked") and index_path.exists()
+                and sha256_of(pdf) == before["pdf"]["sha256"]
+                and sha256_of(index_path) == before["index"]["sha256"])
+
+
 def build_unit(unit_dir: Path, out_dir: Path, include_scanned: bool,
-               previous: dict, now: str, ocr_exe: str | None) -> dict:
+               previous: dict, now: str, ocr_exe: str | None, passwords: dict | None = None) -> dict:
     unit_id = unit_dir.name
     meta_path = unit_dir / "unit.json"
     meta = json.loads(meta_path.read_text()) if meta_path.exists() else {}
@@ -893,10 +917,33 @@ def build_unit(unit_dir: Path, out_dir: Path, include_scanned: bool,
             # server build as one PDF keeps its folder's title.
             title = before["title"]
         source_sha, restored = source_of(pdf, (before or {}).get("pdf"))
+        target = unit_out / f"{file_id}.pdf"
+        index_path = unit_out / f"{file_id}.sqlite"
 
-        pages, toc, sizes = extract(pdf)
+        # A PDF locked with a password: its text is read from an unlocked
+        # copy, the app gets it locked (the reader types the password).
+        locked = needs_password(pdf)
+        text_pdf = pdf
+        if locked:
+            password = (passwords or {}).get(f"{unit_id}/{rel.as_posix()}")
+            if password is None:
+                if kept_locked(pdf, before, index_path):
+                    if not target.exists() or sha256_of(target) != before["pdf"]["sha256"]:
+                        shutil.copyfile(pdf, target)
+                    files.append({**before, "source_path": rel.as_posix(), **({"group": group} if group else {})})
+                    print(f"  dikunci password, tetap seperti sebelumnya: {rel.as_posix()}")
+                    continue
+                skipped.append(rel.as_posix())
+                print(f"  skip (dikunci password): {rel.as_posix()}")
+                continue
+            text_pdf = out_dir / ".unlocked" / f"{unit_id}-{file_id}.pdf"
+            unlocked_copy(pdf, password, text_pdf)
+
+        pages, toc, sizes = extract(text_pdf)
         if is_scanned(pages) and ocr_exe:
-            pages = ocr_pages(pdf, pages, ocr_exe, out_dir / ".ocr", rel.as_posix(), source_sha)
+            pages = ocr_pages(text_pdf, pages, ocr_exe, out_dir / ".ocr", rel.as_posix(), source_sha)
+        if locked:
+            text_pdf.unlink()
         scanned = is_scanned(pages)
         if scanned and not include_scanned:
             skipped.append(rel.as_posix())
@@ -904,11 +951,12 @@ def build_unit(unit_dir: Path, out_dir: Path, include_scanned: bool,
             continue
 
         doc_type = guess_doc_type(rel.name)
-        target = unit_out / f"{file_id}.pdf"
-        index_path = unit_out / f"{file_id}.sqlite"
-        write_pdf(pdf, target, (before or {}).get("pdf"), source_sha, restored)
+        # A locked PDF is shipped as given: repacking would need its lock
+        # taken off and put back.
+        write_pdf(pdf, target, (before or {}).get("pdf"), source_sha, restored or locked)
         update_index(index_path, (before or {}).get("index"), title, doc_type, pages, toc, not scanned, sizes)
-        if doc_type != "partsbook":
+        # Standar and Servis pages open without a password: none from a locked PDF.
+        if doc_type != "partsbook" and not locked:
             spec_sources.append((file_id, target, toc, len(pages), pages))
 
         pdf_info = {**file_entry(target, f"units/{unit_id}/{target.name}"), "source": source_sha}
@@ -917,8 +965,10 @@ def build_unit(unit_dir: Path, out_dir: Path, include_scanned: bool,
         thumb_path = unit_out / f"{file_id}.jpg"
         thumb_info = None
         try:
-            write_thumb(target, thumb_path, unchanged and "thumb" in before)
-            thumb_info = file_entry(thumb_path, f"units/{unit_id}/{thumb_path.name}")
+            # No preview of a locked PDF: page 1 shows only with the password.
+            if not locked:
+                write_thumb(target, thumb_path, unchanged and "thumb" in before)
+                thumb_info = file_entry(thumb_path, f"units/{unit_id}/{thumb_path.name}")
         except Exception as e:  # a preview is optional: the app shows the icon
             print(f"  preview halaman 1 gagal: {rel.as_posix()}: {e}")
         files.append(
@@ -932,6 +982,7 @@ def build_unit(unit_dir: Path, out_dir: Path, include_scanned: bool,
                 "pages": len(pages),
                 "bookmarks": len(toc),
                 "searchable": not scanned,
+                **({"locked": True} if locked else {}),
                 "pdf": pdf_info,
                 "index": index_info,
                 **({"thumb": thumb_info} if thumb_info else {}),
@@ -995,6 +1046,8 @@ def main() -> int:
                         help="build only the APL sheets; every unit stays as it was (server_build.py)")
     parser.add_argument("--skip-scanned", action="store_true",
                         help="leave out PDFs without a text layer instead of shipping them unsearchable")
+    parser.add_argument("--passwords", type=Path,
+                        help='JSON {"UNIT/path in the unit folder.pdf": password} for locked PDFs')
     parser.add_argument("--no-ocr", action="store_true",
                         help="do not read scanned PDFs with Tesseract OCR")
     args = parser.parse_args()
@@ -1043,6 +1096,7 @@ def main() -> int:
     previous_units = {u["id"]: u for u in previous.get("units", [])}
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
 
+    passwords = json.loads(args.passwords.read_text(encoding="utf-8")) if args.passwords else {}
     ocr_exe = None if args.no_ocr else find_tesseract()
     if args.no_ocr:
         print("OCR dimatikan (--no-ocr): PDF hasil scan tetap tidak bisa dicari.")
@@ -1058,7 +1112,7 @@ def main() -> int:
         print(f"[{unit_dir.name}]")
         started = time.time()
         unit = build_unit(unit_dir, args.dist, not args.skip_scanned,
-                          previous_units.get(unit_dir.name, {}), now, ocr_exe)
+                          previous_units.get(unit_dir.name, {}), now, ocr_exe, passwords)
         built[unit["id"]] = {**unit, **placed(*place[unit_dir.name])}
         print(f"  done in {time.time() - started:.1f}s, {unit['size'] / 1e6:.1f} MB")
 

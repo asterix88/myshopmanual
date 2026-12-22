@@ -32,7 +32,15 @@ class FolderFiles extends StatelessWidget {
         ),
         for (final task in c.folderUploads) ...[
           const SizedBox(height: 12),
-          _UploadCard(task: task, onClose: () => task.error == null ? c.cancel(task) : c.dismiss(task)),
+          if (task.waitsForPassword)
+            _PasswordCard(
+              key: ObjectKey(task),
+              task: task,
+              onUpload: (password) => c.unlock(task, password),
+              onCancel: () => c.cancel(task),
+            )
+          else
+            _UploadCard(task: task, onClose: () => task.error == null ? c.cancel(task) : c.dismiss(task)),
         ],
         const SizedBox(height: 12),
         _FileTable(controller: c),
@@ -186,16 +194,137 @@ class _UploadCard extends StatelessWidget {
   }
 }
 
+/// A PDF locked with a password: sent once its password is typed.
+class _PasswordCard extends StatefulWidget {
+  const _PasswordCard({super.key, required this.task, required this.onUpload, required this.onCancel});
+
+  final UploadTask task;
+  final ValueChanged<String> onUpload;
+  final VoidCallback onCancel;
+
+  @override
+  State<_PasswordCard> createState() => _PasswordCardState();
+}
+
+class _PasswordCardState extends State<_PasswordCard> {
+  final _password = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _password.addListener(() => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _password.dispose();
+    super.dispose();
+  }
+
+  void _upload() {
+    if (_password.text.isNotEmpty) widget.onUpload(_password.text);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final task = widget.task;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 14, 8, 16),
+      decoration: BoxDecoration(
+        color: AppColors.orangeSoft,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.orange.withValues(alpha: 0.45)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const _FileIcon(locked: true, onTint: true),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      task.file.name,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Dikunci password · ${formatSize(task.file.size)}',
+                      style: TextStyle(fontSize: 12, color: AppColors.orangeText),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                tooltip: 'Batalkan upload',
+                onPressed: widget.onCancel,
+                icon: AppIcon(AppGlyph.close, size: 16, color: AppColors.inkSoft),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    key: const Key('manage-password'),
+                    controller: _password,
+                    obscureText: true,
+                    autofocus: true,
+                    onSubmitted: (_) => _upload(),
+                    style: const TextStyle(fontSize: 14),
+                    decoration: InputDecoration(
+                      labelText: 'Password dokumen',
+                      isDense: true,
+                      filled: true,
+                      fillColor: AppColors.surface,
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                FilledButton(
+                  key: const Key('manage-password-upload'),
+                  onPressed: _password.text.isEmpty ? null : _upload,
+                  child: const Text('Upload'),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text('Dipakai sekali untuk membuat indeks, tidak disimpan', style: TextStyle(fontSize: 12, color: AppColors.muted)),
+        ],
+      ),
+    );
+  }
+}
+
 class _FileIcon extends StatelessWidget {
-  const _FileIcon();
+  const _FileIcon({this.locked = false, this.onTint = false});
+
+  final bool locked;
+
+  /// On the orange card of a locked upload: a white tile.
+  final bool onTint;
 
   @override
   Widget build(BuildContext context) => Container(
     width: 38,
     height: 38,
     alignment: Alignment.center,
-    decoration: BoxDecoration(color: AppColors.navySoft, borderRadius: BorderRadius.circular(12)),
-    child: const AppIcon(AppGlyph.document, size: 18),
+    decoration: BoxDecoration(
+      color: !locked ? AppColors.navySoft : onTint ? AppColors.surface : AppColors.orangeSoft,
+      borderRadius: BorderRadius.circular(12),
+    ),
+    child: locked
+        ? AppIcon(AppGlyph.lock, size: 18, color: AppColors.orangeText)
+        : const AppIcon(AppGlyph.document, size: 18),
   );
 }
 
@@ -283,7 +412,7 @@ class _FileRow extends StatelessWidget {
       ),
       child: Row(
         children: [
-          const _FileIcon(),
+          _FileIcon(locked: file.locked),
           const SizedBox(width: 12),
           Expanded(
             child: Column(

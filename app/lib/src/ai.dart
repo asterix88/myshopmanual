@@ -680,6 +680,10 @@ class AiChat {
     final region = pageRegions.contains(args['region']) ? args['region'] as String : 'full';
     final unitName = store.unitNameOf(file);
     onStatus?.call('Melihat gambar: $unitName · ${file.title} · hlm $page');
+    if (file.locked && store.pdfPassword(file.key) == null) {
+      return 'This manual is locked with a password the reader has not given yet: its pages cannot be shown. '
+          'Use its text from the search results.';
+    }
     final Uint8List png;
     try {
       png = await _pageImage(file, page, region);

@@ -369,7 +369,7 @@ class _FileCard extends StatelessWidget {
                     Text(file.title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, height: 1.3)),
                     if (progress == null && !downloaded)
                       Text(
-                        '${file.pages} halaman · ${formatSize(file.downloadSize)}',
+                        '${file.locked ? 'Password · ' : ''}${file.pages} halaman · ${formatSize(file.downloadSize)}',
                         style: TextStyle(fontSize: 12, color: AppColors.muted),
                       ),
                     if (!file.searchable)

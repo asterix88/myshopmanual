@@ -99,7 +99,7 @@ class ApplyActionsTest(unittest.TestCase):
             (folder / "Old.pdf").write_text("old")
             fetched = []
 
-            def fetch(key, target):
+            def fetch(key, target, password):
                 fetched.append(key)
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_text(key)
@@ -125,7 +125,7 @@ class ApplyActionsTest(unittest.TestCase):
                 with self.assertRaises(sb.JobError):
                     sb.apply_actions(folder, [{"op": "delete", "path": bad}], None, ".xlsx")
 
-    def test_a_password_locked_pdf_fails_its_job(self):
+    def test_a_locked_pdf_needs_its_password(self):
         import pymupdf
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -141,6 +141,17 @@ class ApplyActionsTest(unittest.TestCase):
             run = sb.Run(Bucket(), Path(tmp) / "work")
             with self.assertRaisesRegex(sb.JobError, "dikunci password"):
                 run.fetch_upload(str(locked), Path(tmp) / "SM.pdf")
+            with self.assertRaisesRegex(sb.JobError, "Password SM.pdf salah"):
+                run.fetch_upload(str(locked), Path(tmp) / "SM.pdf", "x")
+            run.fetch_upload(str(locked), Path(tmp) / "SM.pdf", "a")
+
+    def test_passwords_come_from_the_uploads_only(self):
+        jobs = [
+            sb.Job("j1", "PC210", "TRACK", "", [{"op": "put", "path": "T/a.pdf", "object": "o", "password": "p"},
+                                                {"op": "put", "path": "b.pdf", "object": "o"}]),
+            sb.Job("j2", "PC210", "TRACK", "", [{"op": "delete", "path": "c.pdf"}]),
+        ]
+        self.assertEqual(sb.job_passwords(jobs), {"PC210/T/a.pdf": "p"})
 
     def test_deleting_a_missing_file_fails(self):
         with tempfile.TemporaryDirectory() as tmp:

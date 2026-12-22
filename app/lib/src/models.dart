@@ -56,6 +56,7 @@ class ManualFile {
     this.group = '',
     this.thumb,
     this.sourcePath = '',
+    this.locked = false,
   });
 
   factory ManualFile.fromJson(String unitId, Map<String, dynamic> json) => ManualFile(
@@ -71,6 +72,7 @@ class ManualFile {
         group: json['group'] as String? ?? '',
         thumb: json['thumb'] == null ? null : RemoteFile.fromJson(json['thumb'] as Map<String, dynamic>),
         sourcePath: json['source_path'] as String? ?? _guessSourcePath(json),
+        locked: json['locked'] as bool? ?? false,
       );
 
   /// Catalogs built before source_path: the folder and the title, as
@@ -126,6 +128,10 @@ class ManualFile {
   /// "Diagram/Wiring.pdf"): what Kelola manual replaces or deletes.
   final String sourcePath;
 
+  /// Locked with a password by its author (a trainer's material): it is
+  /// searchable, but its pages open only with the password.
+  final bool locked;
+
   /// [group] split into its folder names, outermost first.
   List<String> get folder => group.isEmpty ? const [] : group.split(' / ');
 
@@ -151,6 +157,7 @@ class ManualFile {
         if (group.isNotEmpty) 'group': group,
         if (thumb case final t?) 'thumb': t.toJson(),
         if (sourcePath.isNotEmpty) 'source_path': sourcePath,
+        if (locked) 'locked': true,
       };
 }
 

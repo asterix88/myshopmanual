@@ -319,7 +319,7 @@ class _DocRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final note = file.folder.join(' / ');
+    final note = [if (file.locked) 'Password', if (file.folder.isNotEmpty) file.folder.join(' / ')].join(' · ');
     final cell = TextStyle(fontSize: 13, color: AppColors.inkSoft);
     return Material(
       color: hover ? AppColors.background : Colors.transparent,

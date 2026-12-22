@@ -715,6 +715,7 @@ class _PreviewState extends State<_Preview> {
         headers: store.sessionHeaders,
         preferRangeAccess: true,
         useProgressiveLoading: true,
+        passwordProvider: store.knownPdfPassword(file),
       );
       final page = widget.hit.page;
       // Measure only this page: the rest of a big manual is not fetched.
@@ -803,7 +804,9 @@ class _PreviewState extends State<_Preview> {
                         : _error != null
                         ? Center(
                             child: Text(
-                              'Halaman tidak bisa ditampilkan',
+                              file.locked && store.pdfPassword(file.key) == null
+                                  ? 'Dokumen terkunci password'
+                                  : 'Halaman tidak bisa ditampilkan',
                               style: TextStyle(fontSize: 12, color: AppColors.muted),
                             ),
                           )
