@@ -22,21 +22,24 @@ export const JOB_ID = /^\d{14}-[0-9a-f]{6}$/;
 export const UNIT_NAME = /^[A-Za-z0-9][\w .&()+-]{0,59}$/;
 
 /// A PDF path inside a unit folder ("Shop Manual.pdf", "Diagram/Wiring.pdf"),
-/// or null when it would leave the folder or is not a PDF.
-export function cleanPath(path: unknown): string | null {
+/// or an APL sheet's name in its model folder ("E5138 APL PC210.xlsx");
+/// null when it would leave the folder or is another kind of file.
+export function cleanPath(path: unknown, apl = false): string | null {
   const p = String(path ?? "").trim().replace(/\\/g, "/");
   const parts = p.split("/");
-  if (!p.toLowerCase().endsWith(".pdf") || p.startsWith("/")) return null;
+  if (!p.toLowerCase().endsWith(apl ? ".xlsx" : ".pdf") || p.startsWith("/")) return null;
   if (parts.some((part) => !part.trim() || part === "." || part === "..")) return null;
+  if (apl && parts.length > 1) return null;
   return p;
 }
 
 /// The actions of a job as the build reads them; a message when one is wrong.
-export function cleanActions(job: string, raw: unknown): Action[] | string {
+/// An APL job only puts and deletes sheets.
+export function cleanActions(job: string, raw: unknown, apl = false): Action[] | string {
   if (!Array.isArray(raw) || raw.length > 200) return "Daftar perubahan tidak valid";
   const actions: Action[] = [];
   for (const a of raw as Record<string, unknown>[]) {
-    if (a?.op === "settings") {
+    if (a?.op === "settings" && !apl) {
       actions.push({
         op: "settings",
         ...(typeof a.spek_hapus === "string" ? { spek_hapus: a.spek_hapus.slice(0, 20_000) } : {}),
@@ -44,7 +47,7 @@ export function cleanActions(job: string, raw: unknown): Action[] | string {
       });
       continue;
     }
-    const path = cleanPath(a?.path);
+    const path = cleanPath(a?.path, apl);
     if (!path) return `Nama file tidak valid: ${String(a?.path ?? "")}`;
     if (a?.op === "delete") actions.push({ op: "delete", path });
     else if (a?.op === "put" && String(a.object ?? "").startsWith(`${INBOX}${job}/`)) {

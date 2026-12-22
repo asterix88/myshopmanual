@@ -6,7 +6,8 @@ import '../../theme.dart';
 import '../../widgets/common.dart';
 import 'manage_controller.dart';
 
-/// Tempat sampah: manuals replaced or deleted in the last 30 days, each
+/// Tempat sampah: manuals and APL sheets replaced or deleted in the last
+/// 30 days, each
 /// with Pulihkan (a job that puts it back where it was).
 class TrashView extends StatelessWidget {
   const TrashView({super.key, required this.controller});
@@ -61,7 +62,7 @@ class TrashView extends StatelessWidget {
                           style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
                         ),
                       ),
-                      SizedBox(width: 120, child: Text(item.unit, style: small)),
+                      SizedBox(width: 120, child: Text(item.place, style: small)),
                       SizedBox(width: 80, child: Text(formatSize(item.size), style: small)),
                       SizedBox(width: 120, child: Text('${item.daysLeft(now)} hari', style: small)),
                       SizedBox(

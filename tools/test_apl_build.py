@@ -10,6 +10,8 @@ import openpyxl
 from apl_build import build_apl
 from sections import find_units
 
+NOW = "2026-12-22T00:00:00+00:00"
+
 
 def xlsx(path: Path, rows: list[list]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -39,7 +41,7 @@ class BuildApl(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_entries_and_files(self):
-        apl = build_apl(self.source, self.dist, [])
+        apl = build_apl(self.source, self.dist, [], NOW)
         self.assertEqual([(e["section"], e["model"], e["code"], e["unit"]) for e in apl],
                          [("TRACK", "D85", "D5842", "D85ESS-2"), ("TRACK", "PC210", "E5138", "PC210-10M0"),
                           ("WHEEL", "HD785", "W100", "HD785-7")])
@@ -50,10 +52,10 @@ class BuildApl(unittest.TestCase):
         self.assertEqual(sum(1 for c in data["sheets"][0]["cells"] if c.get("pn")), 2)
 
     def test_unchanged_file_is_not_converted_again(self):
-        first = build_apl(self.source, self.dist, [])
+        first = build_apl(self.source, self.dist, [], NOW)
         target = self.dist / first[0]["json"]["path"]
         target.write_text("kept")
-        again = build_apl(self.source, self.dist, first)
+        again = build_apl(self.source, self.dist, first, NOW)
         self.assertEqual(again, first)
         self.assertEqual(target.read_text(), "kept")
 
@@ -63,13 +65,13 @@ class BuildApl(unittest.TestCase):
 
     def test_apl_without_section_is_track(self):
         xlsx(self.source / "APL" / "PC500" / "E1 APL PC500LC-10 - OVH.xlsx", [["PART NUMBER"], ["208-70-00001"]])
-        apl = build_apl(self.source, self.dist, [])
+        apl = build_apl(self.source, self.dist, [], NOW)
         self.assertIn(("TRACK", "PC500"), [(e["section"], e["model"]) for e in apl])
 
     def test_no_apl_folder(self):
         empty = Path(self.tmp.name) / "empty"
         empty.mkdir()
-        self.assertEqual(build_apl(empty, self.dist, []), [])
+        self.assertEqual(build_apl(empty, self.dist, [], NOW), [])
 
 
 if __name__ == "__main__":

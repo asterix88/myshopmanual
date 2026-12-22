@@ -45,9 +45,10 @@ def _sha(path: Path) -> str:
     return h.hexdigest()
 
 
-def build_apl(source: Path, dist: Path, previous: list[dict]) -> list[dict]:
+def build_apl(source: Path, dist: Path, previous: list[dict], now: str) -> list[dict]:
     """Every APL as a catalog entry, sorted by section, model, title. Excel's
-    lock files (~$name.xlsx) and files loose in an APL folder are skipped."""
+    lock files (~$name.xlsx) and files loose in an APL folder are skipped.
+    size and updated_at (the .xlsx's) are for Kelola manual."""
     before = {(e.get("section"), e.get("model"), e.get("file")): e for e in previous}
     entries = []
     for root, section in apl_folders(source):
@@ -61,7 +62,8 @@ def build_apl(source: Path, dist: Path, previous: list[dict]) -> list[dict]:
                 source_sha = _sha(xlsx)
                 old = before.get((section, model, xlsx.name))
                 target = dist / "apl" / section / model / f"{apl_json.id_from_name(xlsx.stem)}.json"
-                if old and old.get("source_sha256") == source_sha and target.exists():
+                unchanged = old is not None and old.get("source_sha256") == source_sha
+                if unchanged and target.exists():
                     entries.append(old)
                     continue
                 try:
@@ -83,6 +85,9 @@ def build_apl(source: Path, dist: Path, previous: list[dict]) -> list[dict]:
                     "json": {"path": f"apl/{section}/{model}/{target.name}", "size": target.stat().st_size,
                              "sha256": _sha(target)},
                     "source_sha256": source_sha,
+                    "size": xlsx.stat().st_size,
+                    # A server build converts every sheet again (no dist/ kept): same file, same date.
+                    "updated_at": old.get("updated_at", now) if unchanged else now,
                 })
                 print(f"  APL {section} {model}: {xlsx.name} ({data['parts']} part number)")
     entries.sort(key=lambda e: (e["section"], e["model"], e["title"], e["id"]))

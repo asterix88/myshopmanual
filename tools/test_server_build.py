@@ -28,6 +28,10 @@ class FakeBucket:
         self.objects[key] = text
 
 
+def sheet(model, file, section="TRACK"):
+    return {"section": section, "model": model, "file": file, "json": {"path": f"apl/{section}/{model}/{file}.json"}}
+
+
 def unit(unit_id, *files, **fields):
     return {"id": unit_id, "files": [
         {"id": name, "title": name, "pdf": {"path": f"units/{unit_id}/{name}.pdf", "sha256": sha},
@@ -58,6 +62,13 @@ class PathsTest(unittest.TestCase):
         root = Path("/s")
         self.assertEqual(sb.unit_folder(root, "PC500", "TRACK", ""), root / "PC500")
         self.assertEqual(sb.unit_folder(root, "HD785", "WHEEL", "HD"), root / "SECTION WHEEL" / "HD" / "HD785")
+
+    def test_apl_folder_follows_the_pc_layout(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.assertEqual(sb.apl_folder(root, "WHEEL", "HD785"), root / "SECTION WHEEL" / "APL" / "HD785")
+            (root / "APL").mkdir()  # the old layout: no section folder means TRACK
+            self.assertEqual(sb.apl_folder(root, "TRACK", "PC210"), root / "APL" / "PC210")
 
     def test_restore_path(self):
         self.assertEqual(sb.restore_path({"source_path": "TESTING AND ADJUSTING.pdf", "title": "x"}),
@@ -104,39 +115,83 @@ class ApplyActionsTest(unittest.TestCase):
             self.assertEqual((folder / "spek-hapus.txt").read_text(), "Foo\nBar*\n")
             self.assertEqual(json.loads((folder / "unit.json").read_text())["name"], "PC210-10M0")
 
+    def test_apl_jobs_take_sheets_only(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "Old.xlsx").write_text("old")
+            sb.apply_actions(folder, [{"op": "delete", "path": "Old.xlsx"}], None, ".xlsx")
+            self.assertFalse((folder / "Old.xlsx").exists())
+            for bad in ("x.pdf", "Sub/x.xlsx"):
+                with self.assertRaises(sb.JobError):
+                    sb.apply_actions(folder, [{"op": "delete", "path": bad}], None, ".xlsx")
+
+    def test_a_password_locked_pdf_fails_its_job(self):
+        import pymupdf
+
+        with tempfile.TemporaryDirectory() as tmp:
+            locked = Path(tmp) / "locked.pdf"
+            doc = pymupdf.open()
+            doc.new_page()
+            doc.save(locked, encryption=pymupdf.PDF_ENCRYPT_AES_256, user_pw="a", owner_pw="b")
+
+            class Bucket:
+                def download(self, key, target):
+                    Path(target).write_bytes(Path(key).read_bytes())
+
+            run = sb.Run(Bucket(), Path(tmp) / "work")
+            with self.assertRaisesRegex(sb.JobError, "dikunci password"):
+                run.fetch_upload(str(locked), Path(tmp) / "SM.pdf")
+
     def test_deleting_a_missing_file_fails(self):
         with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaises(sb.JobError):
                 sb.apply_actions(Path(tmp), [{"op": "delete", "path": "x.pdf"}], None)
 
-    def test_a_failing_unit_does_not_stop_the_others(self):
+    def test_a_failing_job_fails_alone_and_changes_nothing(self):
         with tempfile.TemporaryDirectory() as tmp:
-            folders = {u: Path(tmp) / u for u in ("PC210", "PC500")}
+            folders = {u: Path(tmp) / u for u in ("PC210", "PC500", "D85")}
+            (folders["PC500"]).mkdir()
+            (folders["PC500"] / "a.pdf").write_text("a")
             bucket = FakeBucket({})
             jobs = [
-                sb.Job("j1", "PC500", "TRACK", "", [{"op": "delete", "path": "x.pdf"}]),
+                # deletes a.pdf, then fails: a.pdf must stay for j3
+                sb.Job("j1", "PC500", "TRACK", "", [{"op": "delete", "path": "a.pdf"},
+                                                    {"op": "delete", "path": "x.pdf"}]),
                 sb.Job("j2", "PC210", "TRACK", "", [{"op": "settings", "spek_hapus": "Foo"}]),
                 sb.Job("j3", "PC500", "TRACK", "", [{"op": "settings", "spek_hapus": "Bar"}]),
+                sb.Job("j4", "D85", "TRACK", "", [{"op": "delete", "path": "x.pdf"}]),
             ]
-            built = {"PC210", "PC500"}
+            built = {"PC210", "PC500", "D85"}
             left = sb.apply_jobs(bucket, jobs, folders, built, None)
-            self.assertEqual([j.id for j in left], ["j2"])
-            self.assertEqual(built, {"PC210"})
-            for job in ("j1", "j3"):
+            self.assertEqual([j.id for j in left], ["j2", "j3"])
+            self.assertEqual(built, {"PC210", "PC500"})  # D85 has nothing left to build
+            for job in ("j1", "j4"):
                 status = json.loads(bucket.objects[f"build-status/{job}.json"])
                 self.assertEqual((status["state"], status["step"]), ("failed", "building"))
-            self.assertFalse((folders["PC500"] / "spek-hapus.txt").exists())
+            self.assertTrue((folders["PC500"] / "a.pdf").exists())
+            self.assertEqual((folders["PC500"] / "spek-hapus.txt").read_text(), "Bar\n")
 
 
 class CatalogChecksTest(unittest.TestCase):
     def test_other_units_must_stay_the_same(self):
-        old = {"units": [unit("PC210", ("sm", "a")), unit("D85", ("sm", "b"))], "apl": [{}, {}]}
-        good = {"units": [unit("PC210", ("sm", "c")), unit("D85", ("sm", "b"))], "apl": [{}, {}]}
+        sheets = [sheet("PC210", "a.xlsx"), sheet("D85", "b.xlsx")]
+        old = {"units": [unit("PC210", ("sm", "a")), unit("D85", ("sm", "b"))], "apl": sheets}
+        good = {"units": [unit("PC210", ("sm", "c")), unit("D85", ("sm", "b"))], "apl": sheets}
         self.assertEqual(sb.catalog_problems(old, good, {"PC210"}), [])
 
-        bad = {"units": [unit("PC210"), unit("D85", ("sm", "x"))], "apl": [{}]}
+        bad = {"units": [unit("PC210"), unit("D85", ("sm", "x"))], "apl": sheets[:1]}
         problems = sb.catalog_problems(old, bad, {"PC210"})
         self.assertEqual(len(problems), 3)  # D85 changed, PC210 empty, APL dropped
+
+    def test_apl_sheets_change_only_as_asked(self):
+        old = {"units": [], "apl": [sheet("PC210", "a.xlsx"), sheet("PC210", "b.xlsx")]}
+        new = {"units": [], "apl": [sheet("PC210", "a.xlsx"), sheet("PC210", "c.xlsx")]}
+        asked = {("TRACK", "PC210", "b.xlsx"): "delete", ("TRACK", "PC210", "c.xlsx"): "put"}
+        self.assertEqual(sb.catalog_problems(old, new, set(), asked), [])
+        # c.xlsx did not convert, and nobody asked to delete b.xlsx
+        problems = sb.catalog_problems(old, {"units": [], "apl": old["apl"][:1]}, set(),
+                                       {("TRACK", "PC210", "c.xlsx"): "put"})
+        self.assertEqual(problems, ["APL b.xlsx hilang dari katalog", "c.xlsx tidak bisa dibaca sebagai APL"])
 
     def test_removed_and_replaced(self):
         old = {"units": [unit("PC210", ("sm", "a"), ("omm", "b"), ("pb", "c")), unit("D85", ("sm", "d"))]}
