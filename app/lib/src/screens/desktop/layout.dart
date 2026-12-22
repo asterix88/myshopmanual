@@ -5,7 +5,11 @@ import 'package:flutter/widgets.dart';
 /// panels beside the manual); narrower windows and phones keep the app's.
 const desktopMinWidth = 900.0;
 
-bool isDesktop(BuildContext context) => kIsWeb && MediaQuery.sizeOf(context).width >= desktopMinWidth;
+bool isDesktop(BuildContext context) =>
+    (debugDesktopLayout ?? kIsWeb) && MediaQuery.sizeOf(context).width >= desktopMinWidth;
+
+/// Lets a screenshot test draw the web layout (tests do not run as web).
+bool? debugDesktopLayout;
 
 /// Tabs of the side menu, in the order of the phone's bottom bar.
 enum DesktopTab { home, search, chat, specs, service }

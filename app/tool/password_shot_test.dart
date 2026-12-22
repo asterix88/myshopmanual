@@ -1,4 +1,5 @@
 // Locked manuals for previews: flutter test tool/password_shot_test.dart --update-goldens
+// ignore_for_file: use_build_context_synchronously
 import 'dart:io';
 import 'dart:typed_data';
 

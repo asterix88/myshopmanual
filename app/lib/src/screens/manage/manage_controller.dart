@@ -32,10 +32,24 @@ class UploadTask {
 
 /// A row of the file table: a unit's manual or an APL model's sheet.
 class FolderFile {
-  const FolderFile({required this.id, required this.path, required this.detail, required this.size, this.updatedAt});
+  const FolderFile({
+    required this.id,
+    required this.path,
+    required this.detail,
+    required this.size,
+    this.updatedAt,
+    this.locked = false,
+  });
 
   FolderFile.manual(ManualFile f)
-    : this(id: f.id, path: f.sourcePath, detail: '${f.pages} halaman', size: f.pdf.size, updatedAt: f.updatedAt);
+    : this(
+        id: f.id,
+        path: f.sourcePath,
+        detail: '${f.locked ? 'Password · ' : ''}${f.pages} halaman',
+        size: f.pdf.size,
+        updatedAt: f.updatedAt,
+        locked: f.locked,
+      );
 
   FolderFile.sheet(AplEntry e)
     : this(
@@ -57,6 +71,9 @@ class FolderFile {
   /// 0 when not known (sheets listed before sizes were).
   final int size;
   final DateTime? updatedAt;
+
+  /// A manual locked with a password (ManualFile.locked).
+  final bool locked;
 
   String get name => path.split('/').last;
 
@@ -251,6 +268,7 @@ class ManageController extends ChangeNotifier {
       task.locked = FileKind.of(task.file.name) == FileKind.pdf && await isLockedPdf(task.file);
     }
     uploads.addAll(tasks.where((t) => t.locked));
+    _changed();
     await _uploadAndBuild(tasks.where((t) => !t.locked).toList());
   }
 

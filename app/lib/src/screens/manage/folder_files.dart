@@ -240,7 +240,7 @@ class _PasswordCardState extends State<_PasswordCard> {
         children: [
           Row(
             children: [
-              const _FileIcon(locked: true),
+              const _FileIcon(locked: true, onTint: true),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
@@ -306,9 +306,12 @@ class _PasswordCardState extends State<_PasswordCard> {
 }
 
 class _FileIcon extends StatelessWidget {
-  const _FileIcon({this.locked = false});
+  const _FileIcon({this.locked = false, this.onTint = false});
 
   final bool locked;
+
+  /// On the orange card of a locked upload: a white tile.
+  final bool onTint;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -316,7 +319,7 @@ class _FileIcon extends StatelessWidget {
     height: 38,
     alignment: Alignment.center,
     decoration: BoxDecoration(
-      color: locked ? AppColors.surface : AppColors.navySoft,
+      color: !locked ? AppColors.navySoft : onTint ? AppColors.surface : AppColors.orangeSoft,
       borderRadius: BorderRadius.circular(12),
     ),
     child: locked
@@ -409,7 +412,7 @@ class _FileRow extends StatelessWidget {
       ),
       child: Row(
         children: [
-          const _FileIcon(),
+          _FileIcon(locked: file.locked),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
