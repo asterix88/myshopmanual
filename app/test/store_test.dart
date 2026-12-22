@@ -128,6 +128,7 @@ void main() {
     test('builds an FTS query with a prefix on the last word', () {
       expect(toFtsQuery('hydraulic oil fil'), '"hydraulic" "oil" "fil"*');
       expect(toFtsQuery('  "  '), '');
+      expect(toFtsQuery('hydrau oil', everyWordPrefix: true), '"hydrau"* "oil"*');
     });
 
     test('finds pages with their section and highlighted snippet', () {
@@ -159,6 +160,9 @@ void main() {
       expect(together.pages, [(page: 2, count: 1)]);
       // "oil caution" is never together, so nothing is found.
       expect(searchPagesInIndexSync(index, toFtsQuery('oil caution'), 'oil caution').pages, isEmpty);
+      // Words typed only partly still find the phrase.
+      final partly = searchPagesInIndexSync(index, toFtsQuery('hydrau oil fil', everyWordPrefix: true), 'hydrau oil fil');
+      expect(partly.pages, [(page: 2, count: 2), (page: 3, count: 1)]);
     });
 
     test('a phrase needs its words in order, but may sit inside longer words', () {

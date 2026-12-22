@@ -40,14 +40,19 @@ class SearchResult {
 
 /// Turns what the mechanic typed into an FTS5 query: every word must match,
 /// and the last word also matches as a prefix so results show while typing.
-String toFtsQuery(String text) {
+/// With [everyWordPrefix], every word may be the start of a longer one
+/// ("hydrau oil" finds "hydraulic oil").
+String toFtsQuery(String text, {bool everyWordPrefix = false}) {
   final words = text
       .split(RegExp(r'\s+'))
       .map((w) => w.replaceAll('"', ''))
       .where((w) => w.isNotEmpty)
       .toList();
   if (words.isEmpty) return '';
-  final terms = [for (final w in words.take(words.length - 1)) '"$w"', '"${words.last}"*'];
+  final terms = [
+    for (final w in words.take(words.length - 1)) everyWordPrefix ? '"$w"*' : '"$w"',
+    '"${words.last}"*',
+  ];
   return terms.join(' ');
 }
 
@@ -260,8 +265,9 @@ RegExp? queryPattern(String text) {
       .map(RegExp.escape)
       .toList();
   if (words.isEmpty) return null;
-  // No word boundary: part of a word ("ram" in "frame") also counts.
-  return RegExp(words.join(r'[^A-Za-z0-9]*'), caseSensitive: false);
+  // Each word may be only part of a longer one ("hydrau oil" marks
+  // "hydraulic oil"), but the words must follow each other in order.
+  return RegExp(words.join(r'[A-Za-z0-9]*[^A-Za-z0-9]*'), caseSensitive: false);
 }
 
 /// A page of one manual that matches a search, and how often the words
@@ -276,7 +282,7 @@ typedef PageSearch = ({List<PageMatch> pages, RegExp? pattern});
 /// Used by the viewer, so a manual read online is searched in full without
 /// fetching its pages first.
 Future<PageSearch> searchPagesInIndex(String indexPath, String text) {
-  final query = toFtsQuery(text);
+  final query = toFtsQuery(text, everyWordPrefix: true);
   if (query.isEmpty) return Future.value((pages: const <PageMatch>[], pattern: null));
   return runInBackground(() => searchPagesInIndexSync(indexPath, query, text), files: [indexPath]);
 }
