@@ -55,6 +55,7 @@ class ManualFile {
     required this.updatedAt,
     this.group = '',
     this.thumb,
+    this.sourcePath = '',
   });
 
   factory ManualFile.fromJson(String unitId, Map<String, dynamic> json) => ManualFile(
@@ -69,7 +70,16 @@ class ManualFile {
         updatedAt: DateTime.tryParse(json['updated_at'] as String? ?? ''),
         group: json['group'] as String? ?? '',
         thumb: json['thumb'] == null ? null : RemoteFile.fromJson(json['thumb'] as Map<String, dynamic>),
+        sourcePath: json['source_path'] as String? ?? _guessSourcePath(json),
       );
+
+  /// Catalogs built before source_path: the folder and the title, as
+  /// tools/server_build.py restore_path guesses it.
+  static String _guessSourcePath(Map<String, dynamic> json) {
+    final group = (json['group'] as String? ?? '').replaceAll(' / ', '/');
+    final name = '${json['title']}.pdf';
+    return group.isEmpty ? name : '$group/$name';
+  }
 
   /// A manual named only by its abbreviation (a folder called "OMM") gets
   /// its full name.
@@ -112,6 +122,10 @@ class ManualFile {
   /// document icon; null until update.bat has made one.
   final RemoteFile? thumb;
 
+  /// Where the PDF sits in its unit folder ("SM PC1250.pdf",
+  /// "Diagram/Wiring.pdf"): what Kelola manual replaces or deletes.
+  final String sourcePath;
+
   /// [group] split into its folder names, outermost first.
   List<String> get folder => group.isEmpty ? const [] : group.split(' / ');
 
@@ -136,6 +150,7 @@ class ManualFile {
         'updated_at': updatedAt?.toIso8601String(),
         if (group.isNotEmpty) 'group': group,
         if (thumb case final t?) 'thumb': t.toJson(),
+        if (sourcePath.isNotEmpty) 'source_path': sourcePath,
       };
 }
 

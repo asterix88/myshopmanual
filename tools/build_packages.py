@@ -269,13 +269,14 @@ def ocr_page(exe: str, png: Path) -> str:
     return done.stdout
 
 
-def ocr_pages(pdf: Path, pages: list[str], exe: str, cache_dir: Path, label: str) -> list[str]:
+def ocr_pages(pdf: Path, pages: list[str], exe: str, cache_dir: Path, label: str, source_sha: str) -> list[str]:
     """pages with the image-only ones replaced by what OCR reads from them.
 
     The PDF is not changed; only the search index gets the text. Results are
-    cached per source PDF, because OCR takes a second or two per page.
+    cached per source PDF (source_sha, see source_of), because OCR takes a
+    second or two per page.
     """
-    cache = cache_dir / f"{sha256_of(pdf)[:16]}.json"
+    cache = cache_dir / f"{source_sha[:16]}.json"
     if cache.exists():
         try:
             cached = json.loads(cache.read_text(encoding="utf-8"))
@@ -740,9 +741,23 @@ def build_spec_pack(sources: list[tuple], target: Path,
     return entries, service, parts
 
 
-def write_pdf(pdf: Path, target: Path, before: dict | None) -> str:
+def source_of(pdf: Path, before: dict | None) -> tuple[str, bool]:
+    """The sha256 of the PDF as first given, and whether pdf is this tool's
+    own output from the last run (before = the catalog's "pdf" entry).
+
+    The server build (server_build.py) keeps no originals: it restores each
+    unit's PDFs from units/. Such a PDF stands for the source it was made
+    from, so its version, OCR cache and "updated_at" date stay the same.
+    """
+    sha = sha256_of(pdf)
+    if before and before["sha256"] == sha:
+        return before.get("source", sha), True
+    return sha, False
+
+
+def write_pdf(pdf: Path, target: Path, before: dict | None, source_sha: str, restored: bool) -> None:
     """Saves the source PDF as the one the app reads and downloads, with its
-    small objects packed into object streams; returns the source's sha256.
+    small objects packed into object streams.
 
     PDFium finds page N by reading the dictionaries of pages 1..N-1 first.
     In the original files those sit next to each page's own content, all
@@ -750,16 +765,19 @@ def write_pdf(pdf: Path, target: Path, before: dict | None) -> str:
     about 14 MB. Packed together, the same page needs about 100 KB. Pages,
     text, images and bookmarks stay exactly the same (lossless); the file
     only loses the "Fast Web View" layout, which this app doesn't use.
-    A PDF unchanged since the last run is not rewritten.
+    A PDF unchanged since the last run is not rewritten, and a restored one
+    (see source_of) is shipped as it is.
     """
     import pikepdf
 
-    source_sha = sha256_of(pdf)
-    if before and before.get("source") == source_sha and target.exists() and sha256_of(target) == before["sha256"]:
-        return source_sha
+    unchanged = before is not None and before.get("source") == source_sha
+    if unchanged and target.exists() and sha256_of(target) == before["sha256"]:
+        return
+    if restored:
+        shutil.copyfile(pdf, target)
+        return
     with pikepdf.open(pdf) as doc:
         doc.save(target, object_stream_mode=pikepdf.ObjectStreamMode.generate, deterministic_id=True)
-    return source_sha
 
 
 THUMB_PX = 192  # square preview on the unit page: 56 dp at 3x density
@@ -780,16 +798,6 @@ def write_thumb(pdf: Path, target: Path, unchanged: bool) -> None:
         zoom = THUMB_PX / side
         pix = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), clip=clip, alpha=False)
         target.write_bytes(pix.tobytes("jpeg", jpg_quality=80))
-
-
-def manual_title(folder_name: str) -> str:
-    """A folder name typed in capitals reads as a title: TESTING AND
-    ADJUSTING -> Testing and Adjusting."""
-    if not folder_name.isupper():
-        return folder_name
-    small = {"and", "or", "of", "for", "the", "a", "an", "in", "on", "to", "with"}
-    words = folder_name.lower().split()
-    return " ".join(w if i and w in small else w.capitalize() for i, w in enumerate(words))
 
 
 def file_entry(path: Path, rel: str) -> dict:
@@ -830,7 +838,7 @@ def build_unit(unit_dir: Path, out_dir: Path, include_scanned: bool,
             (folder / susunan.SUSUNAN_FILE).write_text(susunan.draft_susunan(folder), encoding="utf-8")
             print(f"  {rel.as_posix()}/{susunan.SUSUNAN_FILE} dibuat: cek dan edit susunan bookmark-nya bila perlu")
         manual = out_dir / ".merged" / unit_id / f"{slugify(rel.as_posix())}.pdf"
-        title = manual_title(folder.name)
+        title = susunan.manual_title(folder.name)
         rebuilt, missing, unlisted = susunan.merge_folder(folder, manual, title)
         if rebuilt:
             print(f"  digabung: {rel.as_posix()} -> {title}")
@@ -845,23 +853,29 @@ def build_unit(unit_dir: Path, out_dir: Path, include_scanned: bool,
 
     for pdf, rel, title in sorted(sources, key=lambda s: order(unit_dir / s[1])):
         group = " / ".join(rel.parts[:-1])
+        # The folder is part of the id, so equal names in two subfolders
+        # don't collide; files directly in the unit folder keep their ids.
+        file_id = slugify(rel.with_suffix("").as_posix())
+        before = previous_files.get(file_id)
+        if before and before.get("source_path") == rel.as_posix():
+            # Same file as last run: a merged SIS folder restored by the
+            # server build as one PDF keeps its folder's title.
+            title = before["title"]
+        source_sha, restored = source_of(pdf, (before or {}).get("pdf"))
+
         pages, toc, sizes = extract(pdf)
         if is_scanned(pages) and ocr_exe:
-            pages = ocr_pages(pdf, pages, ocr_exe, out_dir / ".ocr", rel.as_posix())
+            pages = ocr_pages(pdf, pages, ocr_exe, out_dir / ".ocr", rel.as_posix(), source_sha)
         scanned = is_scanned(pages)
         if scanned and not include_scanned:
             skipped.append(rel.as_posix())
             print(f"  skip (scanned): {rel.as_posix()}")
             continue
 
-        # The folder is part of the id, so equal names in two subfolders
-        # don't collide; files directly in the unit folder keep their ids.
-        file_id = slugify(rel.with_suffix("").as_posix())
         doc_type = guess_doc_type(rel.name)
         target = unit_out / f"{file_id}.pdf"
         index_path = unit_out / f"{file_id}.sqlite"
-        before = previous_files.get(file_id)
-        source_sha = write_pdf(pdf, target, (before or {}).get("pdf"))
+        write_pdf(pdf, target, (before or {}).get("pdf"), source_sha, restored)
         write_index(index_path, title, doc_type, pages, toc, not scanned, sizes)
         if doc_type != "partsbook":
             spec_sources.append((file_id, target, toc, len(pages), pages))
@@ -880,6 +894,9 @@ def build_unit(unit_dir: Path, out_dir: Path, include_scanned: bool,
             {
                 "id": file_id,
                 "title": title,
+                # Where the PDF sits in the unit folder: the server build
+                # puts it back there (server_build.py).
+                "source_path": rel.as_posix(),
                 "type": doc_type,
                 "pages": len(pages),
                 "bookmarks": len(toc),
