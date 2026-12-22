@@ -121,7 +121,7 @@ void main() {
     expect(find.text('TEST1-1 / System Diagram'), findsOneWidget);
   });
 
-  testWidgets('a folder with many manuals can be searched by file name', (tester) async {
+  testWidgets('a folder with many manuals lists them all without a search box', (tester) async {
     final catalog = fixtureCatalog();
     final unit = (catalog['units'] as List).single as Map<String, dynamic>;
     final file = (unit['files'] as List).single as Map<String, dynamic>;
@@ -142,14 +142,9 @@ void main() {
     ));
     await tester.pumpAndSettle();
     expect(find.text('Cylinders'), findsOneWidget);
-
-    // Typing finds matching manuals here and in the folders inside.
-    await tester.enterText(find.byType(TextField), 'boom');
-    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsNothing);
     expect(find.text('Boom System'), findsOneWidget);
-    expect(find.text('Boom Cylinder'), findsOneWidget);
-    expect(find.text('Swing Motor'), findsNothing);
-    expect(find.text('Cylinders'), findsNothing);
+    expect(find.text('Pilot Valve'), findsOneWidget);
   });
 
   testWidgets('a CAT unit lists its 7 SIS books, also the ones not uploaded yet', (tester) async {
