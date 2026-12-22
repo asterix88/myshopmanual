@@ -1,0 +1,340 @@
+part of 'side_menu.dart';
+
+class _MenuItem extends StatelessWidget {
+  const _MenuItem({
+    super.key,
+    this.glyph,
+    this.tool,
+    required this.label,
+    this.selected = false,
+    this.sub = false,
+    required this.onTap,
+  });
+
+  /// An item inside a Fitur lainnya group: smaller icon and text.
+  final bool sub;
+  final AppGlyph? glyph;
+  final Widget? tool;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 2),
+      child: Material(
+        color: selected ? const Color(0x1FFFFFFF) : Colors.transparent,
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          hoverColor: const Color(0x14FFFFFF),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+            child: Row(
+              children: [
+                SizedBox.square(
+                  dimension: sub ? 26 : 30,
+                  child: glyph != null
+                      ? Center(
+                          child: AppIcon(
+                            glyph!,
+                            size: sub ? 20 : 22,
+                            color: selected ? Colors.white : AppColors.headerMuted,
+                            accent: AppColors.orange,
+                          ),
+                        )
+                      : tool,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: sub ? 12.5 : 13,
+                      fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                      color: selected ? Colors.white : AppColors.headerMuted,
+                    ),
+                  ),
+                ),
+                if (selected)
+                  Container(
+                    width: 6,
+                    height: 6,
+                    decoration: BoxDecoration(color: AppColors.orange, shape: BoxShape.circle),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A Fitur lainnya group: tap to show or hide its pages.
+class _GroupHeader extends StatelessWidget {
+  const _GroupHeader({super.key, required this.group, required this.open, required this.onTap});
+
+  final MenuGroup group;
+  final bool open;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = open ? Colors.white : AppColors.headerMuted;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 2),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        hoverColor: const Color(0x14FFFFFF),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          child: Row(
+            children: [
+              SizedBox.square(
+                dimension: 30,
+                child: Center(
+                  child: AppIcon(group.glyph, size: 22, color: color, accent: AppColors.orange),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  group.label,
+                  style: TextStyle(fontSize: 13, fontWeight: open ? FontWeight.w600 : FontWeight.w400, color: color),
+                ),
+              ),
+              AppIcon(open ? AppGlyph.chevronDown : AppGlyph.chevronRight, size: 18, color: const Color(0xFF8FA2BF)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The ☰ button that shows or hides the side menu.
+class _MenuButton extends StatelessWidget {
+  const _MenuButton({super.key, required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    // No tooltip: it would cover the first item below.
+    return Semantics(
+      label: 'Menu',
+      button: true,
+      child: IconButton(
+        onPressed: onTap,
+        icon: const AppIcon(AppGlyph.menu, size: 24, color: Colors.white),
+      ),
+    );
+  }
+}
+
+/// A caps heading in the side menu, such as FITUR LAINNYA.
+class _SectionLabel extends StatelessWidget {
+  const _SectionLabel(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 18, 12, 6),
+      child: Text(
+        text,
+        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 0.6, color: Color(0xFF8FA2BF)),
+      ),
+    );
+  }
+}
+
+/// Grows and shrinks the menu between its two widths. The whole menu stays
+/// laid out at full width while it moves, so nothing inside reflows; the rail
+/// takes over once it has closed.
+class _Slide extends StatefulWidget {
+  const _Slide({required this.open, required this.panel, required this.rail});
+
+  final bool open;
+  final WidgetBuilder panel;
+  final WidgetBuilder rail;
+
+  @override
+  State<_Slide> createState() => _SlideState();
+}
+
+class _SlideState extends State<_Slide> {
+  late bool _rail = !widget.open;
+
+  @override
+  void didUpdateWidget(_Slide old) {
+    super.didUpdateWidget(old);
+    if (widget.open) _rail = false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 200),
+      curve: Curves.easeOutCubic,
+      width: widget.open ? DesktopSideMenu.openWidth : DesktopSideMenu.railWidth,
+      color: AppColors.header,
+      clipBehavior: Clip.hardEdge,
+      onEnd: () => setState(() => _rail = !widget.open),
+      child: _rail
+          ? widget.rail(context)
+          : OverflowBox(
+              alignment: Alignment.topLeft,
+              minWidth: DesktopSideMenu.openWidth,
+              maxWidth: DesktopSideMenu.openWidth,
+              child: widget.panel(context),
+            ),
+    );
+  }
+}
+
+/// A tab or group on the closed menu: the icon only, its name on hover.
+class _RailItem extends StatelessWidget {
+  const _RailItem({super.key, required this.glyph, required this.label, required this.selected, required this.onTap});
+
+  final AppGlyph glyph;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 2),
+      child: _HoverLabel(
+        label: label,
+        child: Material(
+          color: selected ? const Color(0x1FFFFFFF) : Colors.transparent,
+          borderRadius: BorderRadius.circular(12),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(12),
+            hoverColor: const Color(0x14FFFFFF),
+            onTap: onTap,
+            child: SizedBox(
+              width: DesktopSideMenu.railWidth - 24,
+              height: 44,
+              child: Center(
+                child: AppIcon(
+                  glyph,
+                  size: 22,
+                  color: selected ? Colors.white : AppColors.headerMuted,
+                  accent: AppColors.orange,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Shows [label] to the right of [child] while the mouse is over it.
+class _HoverLabel extends StatefulWidget {
+  const _HoverLabel({required this.label, required this.child});
+
+  final String label;
+  final Widget child;
+
+  @override
+  State<_HoverLabel> createState() => _HoverLabelState();
+}
+
+class _HoverLabelState extends State<_HoverLabel> {
+  final _portal = OverlayPortalController();
+  final _link = LayerLink();
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      onEnter: (_) => _portal.show(),
+      onExit: (_) => _portal.hide(),
+      child: OverlayPortal(
+        controller: _portal,
+        overlayChildBuilder: (_) => Align(
+          alignment: Alignment.topLeft,
+          child: CompositedTransformFollower(
+            link: _link,
+            targetAnchor: Alignment.centerRight,
+            followerAnchor: Alignment.centerLeft,
+            offset: const Offset(22, 0),
+            child: IgnorePointer(
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(color: const Color(0xFF1F2328), borderRadius: BorderRadius.circular(6)),
+                child: Text(widget.label, style: const TextStyle(fontSize: 12, color: Colors.white)),
+              ),
+            ),
+          ),
+        ),
+        child: CompositedTransformTarget(link: _link, child: widget.child),
+      ),
+    );
+  }
+}
+
+/// Who is logged in, with the way to the profile and Keluar.
+class _UserBox extends StatelessWidget {
+  const _UserBox({required this.session, required this.onProfile});
+
+  final Session session;
+  final VoidCallback onProfile;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(8, 14, 8, 0),
+      decoration: const BoxDecoration(
+        border: Border(top: BorderSide(color: Color(0x24FFFFFF))),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          InkWell(
+            borderRadius: BorderRadius.circular(10),
+            onTap: onProfile,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  session.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Colors.white),
+                ),
+                Text(
+                  ['NRP ${session.nrp}', if (session.sections.isNotEmpty) session.sections.join(', ')].join(' · '),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 12, color: AppColors.headerMuted),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+          OutlinedButton(
+            key: const Key('side-logout'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: Colors.white,
+              side: const BorderSide(color: Color(0x4DFFFFFF)),
+              minimumSize: const Size.fromHeight(40),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            ),
+            onPressed: () => confirmLogout(context),
+            child: const Text('Keluar'),
+          ),
+        ],
+      ),
+    );
+  }
+}
