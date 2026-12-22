@@ -58,8 +58,9 @@ class _DesktopShellState extends State<DesktopShell> with WidgetsBindingObserver
   /// The side menu starts hidden; the ☰ button shows and hides it.
   bool _menuOpen = false;
 
-  /// Open groups of Fitur lainnya.
-  final Set<MenuGroup> _openGroups = {MenuGroup.monitoring};
+  /// The Fitur lainnya group showing its pages: one at a time, so the menu
+  /// fits a laptop screen. It starts with the group of the page in view.
+  MenuGroup? _openGroup;
   final _navigators = {for (final t in DesktopTab.values) t: GlobalKey<NavigatorState>()};
   late final _observers = {for (final t in DesktopTab.values) t: AddressObserver(_addressChanged)};
 
@@ -110,7 +111,7 @@ class _DesktopShellState extends State<DesktopShell> with WidgetsBindingObserver
     setState(() {
       _toolPage = page;
       // Opened from an address: the menu shows where the page is.
-      if (MenuGroup.of(page.id) case final group?) _openGroups.add(group);
+      if (MenuGroup.of(page.id) case final group?) _openGroup = group;
       _toolNavigator = GlobalKey<NavigatorState>();
       _toolObserver = AddressObserver(_addressChanged);
     });
@@ -240,7 +241,7 @@ class _DesktopShellState extends State<DesktopShell> with WidgetsBindingObserver
   Widget _page(DesktopTab tab) => switch (tab) {
     DesktopTab.home => const DesktopHome(),
     DesktopTab.search => _Column(width: 1280, child: SearchScreen(initialQuery: _startQuery)),
-    DesktopTab.chat => const _Column(width: 860, child: ChatScreen()),
+    DesktopTab.chat => const ChatScreen(),
     DesktopTab.specs => const _Column(width: 1040, child: SpecsScreen()),
     DesktopTab.service => const _Column(width: 1040, child: ServiceScreen()),
   };
@@ -249,14 +250,13 @@ class _DesktopShellState extends State<DesktopShell> with WidgetsBindingObserver
   Widget _toolSlot() {
     final page = _toolPage;
     if (page == null) return const SizedBox.shrink();
-    return _Column(
-      width: page.width,
-      child: Navigator(
-        key: _toolNavigator,
-        observers: [_toolObserver],
-        onGenerateRoute: (_) => PageRouteBuilder<void>(pageBuilder: (context, _, _) => page.build(context)),
-      ),
+    final navigator = Navigator(
+      key: _toolNavigator,
+      observers: [_toolObserver],
+      onGenerateRoute: (_) => PageRouteBuilder<void>(pageBuilder: (context, _, _) => page.build(context)),
     );
+    final width = page.width;
+    return width == null ? navigator : _Column(width: width, child: navigator);
   }
 
   @override
@@ -283,14 +283,12 @@ class _DesktopShellState extends State<DesktopShell> with WidgetsBindingObserver
               onSelect: _select,
               onPage: _openPage,
               onAction: _runAction,
-              openGroups: _openGroups,
-              onGroup: (group) => setState(() {
-                if (!_openGroups.remove(group)) _openGroups.add(group);
-              }),
+              openGroup: _openGroup,
+              onGroup: (group) => setState(() => _openGroup = group == _openGroup ? null : group),
               open: _menuOpen,
               onToggle: () => setState(() => _menuOpen = !_menuOpen),
               onRailGroup: (group) => setState(() {
-                _openGroups.add(group);
+                _openGroup = group;
                 _menuOpen = true;
               }),
             ),
@@ -321,8 +319,9 @@ class _DesktopShellState extends State<DesktopShell> with WidgetsBindingObserver
   }
 }
 
-/// A phone page centred in a column of [width] on a grey page, so text lines
-/// and cards keep a readable length on a wide screen.
+/// A phone page from the left edge, at most [width] wide, so it lines up
+/// with the pages that have the web's own bar ([PageWidth]) and text lines
+/// keep a readable length on a wide screen.
 class _Column extends StatelessWidget {
   const _Column({required this.width, required this.child});
 
@@ -333,16 +332,9 @@ class _Column extends StatelessWidget {
   Widget build(BuildContext context) {
     return ColoredBox(
       color: AppColors.background,
-      child: Center(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: width),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              border: Border.symmetric(vertical: BorderSide(color: AppColors.line)),
-            ),
-            child: child,
-          ),
-        ),
+      child: Align(
+        alignment: Alignment.topLeft,
+        child: ConstrainedBox(constraints: BoxConstraints(maxWidth: width), child: child),
       ),
     );
   }

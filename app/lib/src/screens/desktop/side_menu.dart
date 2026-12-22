@@ -24,7 +24,7 @@ class DesktopSideMenu extends StatelessWidget {
     required this.onSelect,
     required this.onPage,
     required this.onAction,
-    required this.openGroups,
+    required this.openGroup,
     required this.onGroup,
     required this.open,
     required this.onToggle,
@@ -41,7 +41,8 @@ class DesktopSideMenu extends StatelessWidget {
 
   /// Runs what is not a page (Daily Check's site, a dialog) on the page in view.
   final void Function(Future<void> Function(BuildContext)) onAction;
-  final Set<MenuGroup> openGroups;
+  /// The one Fitur lainnya group showing its pages, if any.
+  final MenuGroup? openGroup;
   final ValueChanged<MenuGroup> onGroup;
 
   /// Whether the whole menu shows; otherwise a narrow rail of icons.
@@ -103,11 +104,12 @@ class DesktopSideMenu extends StatelessWidget {
     _GroupHeader(
       key: Key('side-group-${group.name}'),
       group: group,
-      open: openGroups.contains(group),
+      open: group == openGroup,
       onTap: () => onGroup(group),
     ),
-    if (openGroups.contains(group))
-      Padding(
+    _Expand(
+      open: group == openGroup,
+      child: Padding(
         padding: const EdgeInsets.only(left: 22),
         child: DecoratedBox(
           decoration: const BoxDecoration(
@@ -119,6 +121,7 @@ class DesktopSideMenu extends StatelessWidget {
           ),
         ),
       ),
+    ),
   ];
 
   static AppGlyph _adminGlyph(AdminPage page) => switch (page) {
@@ -147,12 +150,12 @@ class DesktopSideMenu extends StatelessWidget {
     final store = StoreScope.of(context);
     final session = store.session;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 16, 12, 16),
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.only(bottom: 16),
+            padding: const EdgeInsets.only(bottom: 8),
             child: Row(
               children: [
                 _MenuButton(key: const Key('side-close'), onTap: onToggle),
@@ -218,12 +221,12 @@ class DesktopSideMenu extends StatelessWidget {
       onTap: () => onRailGroup(group),
     );
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 16, 12, 16),
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
-            padding: const EdgeInsets.only(bottom: 16),
+            padding: const EdgeInsets.only(bottom: 8),
             child: _MenuButton(key: const Key('side-open'), onTap: onToggle),
           ),
           Expanded(

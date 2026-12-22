@@ -30,6 +30,8 @@ import '../voice.dart';
 import '../widgets/app_icons.dart';
 import '../widgets/common.dart';
 import '../widgets/logo_mark.dart';
+import 'desktop/layout.dart';
+import 'desktop/top_bar.dart';
 import 'shell.dart';
 import 'viewer_screen.dart';
 
@@ -718,79 +720,85 @@ class _ChatScreenState extends State<ChatScreen> {
       duration: const Duration(milliseconds: 350),
       builder: (context, t, _) {
         final colors = _ChatPalette.lerp(t);
+        // The Nyel AI tab on the web on a PC: the site's bar, the chat lined
+        // up with every other page. Beside the viewer it keeps its own bar.
+        final webTab = isDesktop(context) && widget.livePage == null;
         return Scaffold(
           backgroundColor: colors.background,
-          appBar: _appBar(colors, learning: learning),
-          body: Column(
-            children: [
-              Expanded(
-                child: _entries.isEmpty && aboutPage
-                    ? const _PageIntro()
-                    : _entries.isEmpty
-                    ? _Intro(examples: _examples, hasManuals: hasManuals, onExample: offline ? null : _send)
-                    // Every bubble is built (the chat keeps at most 60), so a
-                    // search hit far up can be scrolled to.
-                    // Reversed like WhatsApp: the view stays at the newest
-                    // message, so a new one grows in at the bottom and pushes the
-                    // rest up instead of appearing below the screen.
-                    : SingleChildScrollView(
-                        controller: _scroll,
-                        reverse: true,
-                        padding: const EdgeInsets.fromLTRB(14, 14, 14, 8),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            for (final (i, entry) in _entries.indexed) _entry(i, entry, colors),
-                            if (_shownStatus != null) _Working(status: _shownStatus!),
-                          ],
+          appBar: webTab && !_searching ? _webBar(learning: learning) : _appBar(colors, learning: learning),
+          body: PageWidth(
+            maxWidth: 908,
+            child: Column(
+              children: [
+                Expanded(
+                  child: _entries.isEmpty && aboutPage
+                      ? const _PageIntro()
+                      : _entries.isEmpty
+                      ? _Intro(examples: _examples, hasManuals: hasManuals, onExample: offline ? null : _send)
+                      // Every bubble is built (the chat keeps at most 60), so a
+                      // search hit far up can be scrolled to.
+                      // Reversed like WhatsApp: the view stays at the newest
+                      // message, so a new one grows in at the bottom and pushes the
+                      // rest up instead of appearing below the screen.
+                      : SingleChildScrollView(
+                          controller: _scroll,
+                          reverse: true,
+                          padding: const EdgeInsets.fromLTRB(14, 14, 14, 8),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              for (final (i, entry) in _entries.indexed) _entry(i, entry, colors),
+                              if (_shownStatus != null) _Working(status: _shownStatus!),
+                            ],
+                          ),
                         ),
-                      ),
-              ),
-              if (store.aiIndexProgress case final p?) _Preparing(progress: p),
-              if (aboutPage)
-                _AttachedPage(
-                  file: _file!,
-                  page: _page!,
-                  suggestions: _pageSuggestions,
-                  onSuggestion: offline || _shownStatus != null || usedUp ? null : _send,
-                  onRemove: () => setState(() => _file = null),
                 ),
-              if (hintFor)
-                Container(
-                  color: colors.surface,
-                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-                  child: _HintButton(
-                    used: last.kind == EntryKind.hint,
-                    onPressed: offline || _shownStatus != null ? null : _hint,
+                if (store.aiIndexProgress case final p?) _Preparing(progress: p),
+                if (aboutPage)
+                  _AttachedPage(
+                    file: _file!,
+                    page: _page!,
+                    suggestions: _pageSuggestions,
+                    onSuggestion: offline || _shownStatus != null || usedUp ? null : _send,
+                    onRemove: () => setState(() => _file = null),
                   ),
+                if (hintFor)
+                  Container(
+                    color: colors.surface,
+                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                    child: _HintButton(
+                      used: last.kind == EntryKind.hint,
+                      onPressed: offline || _shownStatus != null ? null : _hint,
+                    ),
+                  ),
+                _InputBar(
+                  key: _barKey,
+                  controller: _input,
+                  enabled: !offline && _shownStatus == null && !usedUp,
+                  // Used up: the field stays as it is, only dimmed; the notice
+                  // said why.
+                  dimmed: usedUp,
+                  background: colors.surface,
+                  fill: colors.field,
+                  hint: offline
+                      ? 'Perlu koneksi internet'
+                      : learning
+                      ? 'Tulis jawabanmu…'
+                      : 'Tulis pertanyaan…',
+                  onSend: _send,
+                  photos: _photos,
+                  onAddPhoto: _addPhoto,
+                  onRemovePhoto: _removePhoto,
+                  onMic: _startVoice,
+                  listening: _listening
+                      ? _Listening(heard: _heard, level: _level, onCancel: _cancelVoice, onDone: () => _voice.stop().ignore())
+                      : null,
+                  onOpenPhoto: (i) => Navigator.of(context).push(MaterialPageRoute<void>(
+                    builder: (_) => _PhotoViewer(photos: List.of(_photos), initial: i),
+                  )),
                 ),
-              _InputBar(
-                key: _barKey,
-                controller: _input,
-                enabled: !offline && _shownStatus == null && !usedUp,
-                // Used up: the field stays as it is, only dimmed; the notice
-                // said why.
-                dimmed: usedUp,
-                background: colors.surface,
-                fill: colors.field,
-                hint: offline
-                    ? 'Perlu koneksi internet'
-                    : learning
-                    ? 'Tulis jawabanmu…'
-                    : 'Tulis pertanyaan…',
-                onSend: _send,
-                photos: _photos,
-                onAddPhoto: _addPhoto,
-                onRemovePhoto: _removePhoto,
-                onMic: _startVoice,
-                listening: _listening
-                    ? _Listening(heard: _heard, level: _level, onCancel: _cancelVoice, onDone: () => _voice.stop().ignore())
-                    : null,
-                onOpenPhoto: (i) => Navigator.of(context).push(MaterialPageRoute<void>(
-                  builder: (_) => _PhotoViewer(photos: List.of(_photos), initial: i),
-                )),
-              ),
-            ],
+              ],
+            ),
           ),
         );
       },
@@ -800,6 +808,28 @@ class _ChatScreenState extends State<ChatScreen> {
   /// The viewer beside the panel moved to another page: ask about that one.
   void _pageMoved() {
     if (mounted) setState(() => _file = widget.file);
+  }
+
+  /// The web's top bar with mode belajar, search and Percakapan baru as
+  /// buttons (the bar's ⋮ is the site's menu).
+  PreferredSizeWidget _webBar({required bool learning}) {
+    final idle = _shownStatus == null;
+    return DesktopTopBar(
+      title: learning ? 'Nyel AI · Mode belajar' : 'Nyel AI',
+      actions: [
+        _LearningSwitch(value: learning, onChanged: idle ? _setLearning : null),
+        IconButton(
+          tooltip: 'Cari di obrolan',
+          onPressed: _entries.isEmpty ? null : () => setState(() => _searching = true),
+          icon: AppIcon(AppGlyph.search, size: 22, color: AppColors.ink),
+        ),
+        IconButton(
+          tooltip: 'Percakapan baru',
+          onPressed: _entries.isEmpty || !idle ? null : _newChat,
+          icon: AppIcon(AppGlyph.pencil, size: 20, color: AppColors.ink),
+        ),
+      ],
+    );
   }
 
   PreferredSizeWidget _appBar(_ChatPalette colors, {required bool learning}) {
