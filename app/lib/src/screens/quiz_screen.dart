@@ -23,6 +23,8 @@ import '../widgets/app_icons.dart';
 import '../widgets/common.dart';
 import '../widgets/quiz_widgets.dart';
 import 'chat_screen.dart';
+import 'desktop/layout.dart';
+import 'desktop/top_bar.dart';
 import 'quiz_hub_screen.dart';
 import 'shell.dart';
 import 'viewer_screen.dart';
@@ -45,10 +47,17 @@ class QuizBar extends StatelessWidget implements PreferredSizeWidget {
   final PreferredSizeWidget? bottom;
 
   @override
-  Size get preferredSize => Size.fromHeight(56 + (bottom?.preferredSize.height ?? 0));
+  Size get preferredSize => Size.fromHeight((onWeb ? DesktopTopBar.height : 56) + (bottom?.preferredSize.height ?? 0));
+
+  /// Text and icons on the bar: white on the phone's navy bar, ink on the
+  /// web's white one.
+  static Color foreground(BuildContext context) => isDesktop(context) ? AppColors.ink : Colors.white;
 
   @override
   Widget build(BuildContext context) {
+    if (isDesktop(context)) {
+      return DesktopTopBar(title: title, actions: [?trailing], bottom: bottom, onBack: onLeading);
+    }
     return AppBar(
       backgroundColor: AppColors.navyFill,
       foregroundColor: Colors.white,
@@ -373,7 +382,7 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
                   _inRetry
                       ? 'Ulangan ${_i - session.questions.length + 1}/${_queue.length - session.questions.length}'
                       : '${_i + 1}/${session.questions.length}',
-                  style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w600),
+                  style: TextStyle(color: QuizBar.foreground(context), fontSize: 15, fontWeight: FontWeight.w600),
                 ),
           bottom: PreferredSize(
             preferredSize: const Size.fromHeight(4),

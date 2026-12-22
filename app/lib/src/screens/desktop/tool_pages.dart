@@ -15,13 +15,13 @@ import 'web_address.dart';
 
 /// The pages of the side menu below the tabs, each with its address.
 abstract final class ToolPages {
-  static const quiz = ToolPage('quiz', _quiz, width: 960);
-  static const leaderboard = ToolPage('quiz/leaderboard', _leaderboard, width: 960);
-  static const convert = ToolPage('konversi', _convert, width: 720);
+  static const quiz = ToolPage('quiz', _quiz);
+  static const leaderboard = ToolPage('quiz/leaderboard', _leaderboard);
+  static const convert = ToolPage('konversi', _convert);
   static const cetok = ToolPage('cetok', _cetok, width: 1280);
   static const inspection = ToolPage('dim', _inspection, width: 1280);
   static const apl = ToolPage('apl', _apl);
-  static const profile = ToolPage('profil', profileScreen, width: 960);
+  static const profile = ToolPage('profil', profileScreen);
 
   /// Kelola manual at a unit or the trash (/admin/kelola-manual/sampah);
   /// the address follows the unit picked inside.

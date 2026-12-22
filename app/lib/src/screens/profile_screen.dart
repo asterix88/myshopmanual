@@ -6,6 +6,7 @@ import '../diagnostics.dart';
 import '../theme.dart';
 import '../widgets/app_icons.dart';
 import '../widgets/common.dart';
+import 'desktop/top_bar.dart';
 import 'home_screen.dart' show titleCase;
 
 /// Saweria page for supporting the app (from Anas, 28 Nov 2026).
@@ -69,110 +70,113 @@ class ProfileScreen extends StatelessWidget {
       ('Peran', role),
     ];
     return Scaffold(
-      appBar: AppBar(title: const Text('Profil')),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
-        children: [
-          AppCard(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    ProfileBadge(name: session.name),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Text(
-                        session.name,
-                        style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: AppColors.ink),
+      appBar: const PageBar(title: 'Profil'),
+      body: PageWidth(
+        maxWidth: 720,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+          children: [
+            AppCard(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      ProfileBadge(name: session.name),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Text(
+                          session.name,
+                          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: AppColors.ink),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  Divider(height: 1, color: AppColors.divider),
+                  for (final (label, value) in meta)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: Row(
+                        children: [
+                          SizedBox(
+                            width: 96,
+                            child: Text(label, style: TextStyle(fontSize: 13, color: AppColors.muted)),
+                          ),
+                          Expanded(
+                            child: Text(value, style: TextStyle(fontSize: 13, color: AppColors.ink)),
+                          ),
+                        ],
                       ),
                     ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                Divider(height: 1, color: AppColors.divider),
-                for (final (label, value) in meta)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 12),
-                    child: Row(
+                ],
+              ),
+            ),
+            const SizedBox(height: 20),
+            const SectionLabel('Dukung MyManual'),
+            AppCard(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: 40,
+                        height: 40,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(color: AppColors.orangeSoft, borderRadius: BorderRadius.circular(12)),
+                        child: const AppIcon(AppGlyph.heart),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          'Dukungan dipakai untuk biaya server dan Nyel AI',
+                          style: TextStyle(fontSize: 13, color: AppColors.inkSoft, height: 1.45),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  FilledButton(
+                    key: const Key('saweria'),
+                    onPressed: () => _openSaweria(context),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppColors.orange,
+                      foregroundColor: Colors.white,
+                      minimumSize: const Size.fromHeight(48),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    child: const Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        SizedBox(
-                          width: 96,
-                          child: Text(label, style: TextStyle(fontSize: 13, color: AppColors.muted)),
-                        ),
-                        Expanded(
-                          child: Text(value, style: TextStyle(fontSize: 13, color: AppColors.ink)),
-                        ),
+                        Text('Dukung lewat Saweria', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                        SizedBox(width: 8),
+                        AppIcon(AppGlyph.external, size: 18, color: Colors.white),
                       ],
                     ),
                   ),
-              ],
+                ],
+              ),
             ),
-          ),
-          const SizedBox(height: 20),
-          const SectionLabel('Dukung MyManual'),
-          AppCard(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      width: 40,
-                      height: 40,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(color: AppColors.orangeSoft, borderRadius: BorderRadius.circular(12)),
-                      child: const AppIcon(AppGlyph.heart),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        'Dukungan dipakai untuk biaya server dan Nyel AI',
-                        style: TextStyle(fontSize: 13, color: AppColors.inkSoft, height: 1.45),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                FilledButton(
-                  key: const Key('saweria'),
-                  onPressed: () => _openSaweria(context),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: AppColors.orange,
-                    foregroundColor: Colors.white,
-                    minimumSize: const Size.fromHeight(48),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                  child: const Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text('Dukung lewat Saweria', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
-                      SizedBox(width: 8),
-                      AppIcon(AppGlyph.external, size: 18, color: Colors.white),
-                    ],
-                  ),
-                ),
-              ],
+            const SizedBox(height: 20),
+            AppCard(
+              onTap: onLogout,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              child: Row(
+                children: [
+                  AppIcon(AppGlyph.logout, size: 22, color: AppColors.danger, accent: AppColors.danger),
+                  const SizedBox(width: 12),
+                  Text('Keluar', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: AppColors.danger)),
+                ],
+              ),
             ),
-          ),
-          const SizedBox(height: 20),
-          AppCard(
-            onTap: onLogout,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            child: Row(
-              children: [
-                AppIcon(AppGlyph.logout, size: 22, color: AppColors.danger, accent: AppColors.danger),
-                const SizedBox(width: 12),
-                Text('Keluar', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: AppColors.danger)),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-          Center(child: Text(versionLabel, style: TextStyle(fontSize: 12, color: AppColors.faint))),
-        ],
+            const SizedBox(height: 16),
+            Center(child: Text(versionLabel, style: TextStyle(fontSize: 12, color: AppColors.faint))),
+          ],
+        ),
       ),
     );
   }

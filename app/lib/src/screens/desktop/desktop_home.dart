@@ -9,14 +9,13 @@ import '../../widgets/app_icons.dart';
 import '../../widgets/common.dart';
 import '../../widgets/excavator_loader.dart';
 import '../../widgets/unit_icon.dart';
-import '../home_menu.dart';
 import '../home_screen.dart';
 import '../quiz_hub_screen.dart';
 import '../shell.dart';
 import '../updates_screen.dart';
 import '../viewer_screen.dart';
 import 'desktop_unit.dart';
-import 'layout.dart';
+import 'top_bar.dart';
 
 /// Home on a wide screen: every unit with its picture at once (no Excavator
 /// / Bulldozer folder to open first), with Quiz and the latest manual
@@ -123,85 +122,6 @@ class DesktopHome extends StatelessWidget {
         const SizedBox(height: 28),
       ],
     ];
-  }
-}
-
-/// White bar over a page: title (or [leading]), search box that opens Cari,
-/// the update bell and the ⋮ menu.
-class DesktopTopBar extends StatelessWidget {
-  const DesktopTopBar({super.key, this.title, this.leading});
-
-  final String? title;
-  final Widget? leading;
-
-  @override
-  Widget build(BuildContext context) {
-    final store = StoreScope.of(context);
-    final updates = store.unseenUpdates.length;
-    return Container(
-      height: 64,
-      padding: const EdgeInsets.symmetric(horizontal: 24),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        border: Border(bottom: BorderSide(color: AppColors.line)),
-      ),
-      child: Row(
-        children: [
-          if (leading != null)
-            leading!
-          else if (title != null)
-            Text(title!, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: AppColors.ink)),
-          const SizedBox(width: 24),
-          Expanded(
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 560),
-                child: Material(
-                  color: AppColors.background,
-                  borderRadius: BorderRadius.circular(12),
-                  child: InkWell(
-                    key: const Key('top-search'),
-                    borderRadius: BorderRadius.circular(12),
-                    onTap: () => DesktopNav.maybeOf(context)?.select(DesktopTab.search),
-                    child: SizedBox(
-                      height: 42,
-                      child: Row(
-                        children: [
-                          const SizedBox(width: 14),
-                          AppIcon(AppGlyph.search, size: 18, color: AppColors.muted),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              'Cari part number, kode error, komponen',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(fontSize: 13, color: AppColors.muted),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 16),
-          IconButton(
-            tooltip: updates == 0 ? 'Update manual' : 'Update manual, $updates baru',
-            onPressed: () => Navigator.of(context).push(updatesRoute()),
-            icon: Badge(
-              isLabelVisible: updates > 0,
-              label: Text('$updates'),
-              backgroundColor: const Color(0xFFE8541E),
-              child: AppIcon(AppGlyph.bell, size: 24, color: AppColors.ink),
-            ),
-          ),
-          HomeMenu(iconColor: AppColors.ink),
-        ],
-      ),
-    );
   }
 }
 
