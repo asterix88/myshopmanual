@@ -1,5 +1,13 @@
 part of '../viewer_screen.dart';
 
+/// Extra tap area around the previous / next buttons, see `_matchPill`.
+const _matchPillTouchSlop = 8.0;
+
+/// Where the pill sits, so the drawn buttons stay 16 px from the left and
+/// 24 px from the bottom while the larger tap area reaches past them.
+const _matchPillLeft = 16 - _matchPillTouchSlop;
+const _matchPillBottom = 24 - _matchPillTouchSlop;
+
 /// Find in this manual: running the search, jumping between hits, painting
 /// them, and the search bar with its hit counter.
 extension _ViewerSearch on _ViewerScreenState {
@@ -273,23 +281,36 @@ extension _ViewerSearch on _ViewerScreenState {
 
   /// Previous / next match: two small round navy buttons at the bottom
   /// left; search matches, or with [prev] and [next] the torque values.
+  ///
+  /// Each button looks 40 px wide but takes taps from a larger area around
+  /// it (up to the middle of the 8 px gap between them), so a thumb does
+  /// not have to hit it exactly. The pill is therefore [_matchPillTouchSlop]
+  /// bigger on every side than what is drawn.
   Widget _matchPill({VoidCallback? prev, VoidCallback? next}) {
     final indexed = _hits != null;
-    Widget button(IconData icon, String tooltip, VoidCallback onTap) => Tooltip(
+    const slop = _matchPillTouchSlop;
+    Widget button(IconData icon, String tooltip, VoidCallback onTap, EdgeInsets touchArea) => Tooltip(
       message: tooltip,
-      child: Material(
-        color: AppColors.navyFill.withValues(alpha: 0.9),
-        shape: CircleBorder(
-          // A thin light ring keeps the button visible over the black
-          // gaps between pages in dark mode.
-          side: AppColors.dark ? const BorderSide(color: Color(0x2EFFFFFF)) : BorderSide.none,
-        ),
-        elevation: 1,
-        shadowColor: const Color(0x40101828),
-        child: InkWell(
-          customBorder: const CircleBorder(),
-          onTap: onTap,
-          child: SizedBox(width: 40, height: 40, child: Icon(icon, color: Colors.white, size: 22)),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Padding(
+          padding: touchArea,
+          child: Material(
+            color: AppColors.navyFill.withValues(alpha: 0.9),
+            shape: CircleBorder(
+              // A thin light ring keeps the button visible over the black
+              // gaps between pages in dark mode.
+              side: AppColors.dark ? const BorderSide(color: Color(0x2EFFFFFF)) : BorderSide.none,
+            ),
+            elevation: 1,
+            shadowColor: const Color(0x40101828),
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              onTap: onTap,
+              child: SizedBox(width: 40, height: 40, child: Icon(icon, color: Colors.white, size: 22)),
+            ),
+          ),
         ),
       ),
     );
@@ -297,9 +318,18 @@ extension _ViewerSearch on _ViewerScreenState {
       key: const Key('match-pill'),
       mainAxisSize: MainAxisSize.min,
       children: [
-        button(Icons.chevron_left, 'Hasil sebelumnya', prev ?? (indexed ? _prevHit : () => _stepFallback(-1))),
-        const SizedBox(width: 8),
-        button(Icons.chevron_right, 'Hasil berikutnya', next ?? (indexed ? _nextHit : () => _stepFallback(1))),
+        button(
+          Icons.chevron_left,
+          'Hasil sebelumnya',
+          prev ?? (indexed ? _prevHit : () => _stepFallback(-1)),
+          const EdgeInsets.fromLTRB(slop, slop, 4, slop),
+        ),
+        button(
+          Icons.chevron_right,
+          'Hasil berikutnya',
+          next ?? (indexed ? _nextHit : () => _stepFallback(1)),
+          const EdgeInsets.fromLTRB(4, slop, slop, slop),
+        ),
       ],
     );
   }
