@@ -799,14 +799,13 @@ def write_pdf(pdf: Path, target: Path, before: dict | None, source_sha: str, res
     A PDF unchanged since the last run is not rewritten, and a restored one
     (see source_of) is shipped as it is.
     """
-    import pikepdf
-
     unchanged = before is not None and before.get("source") == source_sha
     if unchanged and target.exists() and sha256_of(target) == before["sha256"]:
         return
     if restored:
         shutil.copyfile(pdf, target)
         return
+    import pikepdf
     with pikepdf.open(pdf) as doc:
         doc.save(target, object_stream_mode=pikepdf.ObjectStreamMode.generate, deterministic_id=True)
 
