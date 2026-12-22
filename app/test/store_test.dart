@@ -161,12 +161,13 @@ void main() {
       expect(searchPagesInIndexSync(index, toFtsQuery('oil caution'), 'oil caution').pages, isEmpty);
     });
 
-    test('a phrase starts at the start of a word', () {
+    test('a phrase needs its words in order, but may sit inside longer words', () {
       final pattern = queryPattern('u frame')!;
       expect(pattern.hasMatch('U FRAME'), isTrue);
       expect(pattern.hasMatch('U-frame'), isTrue);
-      expect(pattern.hasMatch('MENU FRAME'), isFalse);
+      expect(pattern.hasMatch('MENU FRAMES'), isTrue);
       expect(pattern.hasMatch('U ... BOLT FRAME'), isFalse);
+      expect(pattern.hasMatch('FRAME U'), isFalse);
     });
 
     test('a part number matches across a dash, space or line break', () {

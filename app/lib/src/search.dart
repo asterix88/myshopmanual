@@ -260,8 +260,8 @@ RegExp? queryPattern(String text) {
       .map(RegExp.escape)
       .toList();
   if (words.isEmpty) return null;
-  // \b: "u frame" must not match the end of "menu frame".
-  return RegExp('\\b${words.join(r'[^A-Za-z0-9]*')}', caseSensitive: false);
+  // No word boundary: part of a word ("ram" in "frame") also counts.
+  return RegExp(words.join(r'[^A-Za-z0-9]*'), caseSensitive: false);
 }
 
 /// A page of one manual that matches a search, and how often the words
