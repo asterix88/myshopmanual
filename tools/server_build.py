@@ -342,11 +342,17 @@ class Run:
         return found
 
     def restore(self, unit: dict, folder: Path) -> None:
-        """Puts a unit's PDFs from units/ back in its folder."""
+        """Puts a unit's PDFs from units/ back in its folder, and their search
+        indexes and previews in dist/: build_packages keeps an index whose
+        content did not change, so phones are not told of a new version."""
         for f in unit["files"]:
             target = safe_path(folder, restore_path(f))
             if not target.exists():
                 self.bucket.download(f["pdf"]["path"], target)
+            for part in ("index", "thumb"):
+                key = (f.get(part) or {}).get("path")
+                if key and not (self.dist / key).exists():
+                    self.bucket.download(key, self.dist / key)
 
     def fetch_upload(self, key: str, target: Path) -> None:
         """Downloads a PDF or APL sheet uploaded for a job, refusing one that does not open."""
