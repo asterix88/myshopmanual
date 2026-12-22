@@ -9,6 +9,7 @@ import 'src/apl_widget.dart';
 import 'src/diagnostics.dart';
 import 'src/error_reports.dart';
 import 'src/keep_alive.dart';
+import 'src/pdf_ready.dart';
 import 'src/platform/io.dart';
 import 'src/platform/runtime.dart';
 import 'src/quiz_reminders.dart';
@@ -34,7 +35,13 @@ Future<void> main() async {
   WebAddress.keepStart();
   // The web version: browser storage and SQLite first (lib/src/platform/).
   await initPlatform();
-  await pdfrxFlutterInitialize();
+  // The web version loads PDFium (5 MB) while the first page shows; opening a
+  // PDF waits for it. The phone has it built in.
+  if (kIsWeb) {
+    pdfReady = pdfrxFlutterInitialize();
+  } else {
+    await pdfrxFlutterInitialize();
+  }
   await Diagnostics.start();
   await _clearOldPdfCache();
   final store = await AppStore.open()..autoFetchAiIndexes = true;
@@ -43,7 +50,8 @@ Future<void> main() async {
   await ErrorReports.start(dir: store.root, session: () => store.session, renew: store.renewSession);
   // The opening animation only after a day or more away; a quick return
   // goes straight to Home behind the Android launch screen.
-  final splash = store.wantsSplash(DateTime.now());
+  // The web page already shows its loading logo; no opening animation there.
+  final splash = !kIsWeb && store.wantsSplash(DateTime.now());
   store.markActive();
   // The opening animation waits until the notification permission question
   // (Android 13+, first start) is answered, so the dialog does not cover it.

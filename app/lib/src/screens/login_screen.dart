@@ -231,8 +231,10 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
               right: size.width * 0.02,
               bottom: size.height * 0.1,
               child: IgnorePointer(
+                // A large photo of its own: the unit list's 300 px picture
+                // blurs at this size.
                 child: Image.asset(
-                  'assets/units/pc2000.png',
+                  'assets/images/login-pc2000.webp',
                   width: (size.width * 0.5).clamp(380.0, 720.0),
                   fit: BoxFit.contain,
                   filterQuality: FilterQuality.medium,

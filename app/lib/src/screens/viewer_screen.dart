@@ -22,6 +22,7 @@ import '../diagnostics.dart';
 import '../models.dart';
 import '../page_image.dart';
 import '../page_sizes.dart';
+import '../pdf_ready.dart';
 import '../platform/io.dart';
 import '../remote_pdf.dart';
 import '../search.dart';
@@ -527,7 +528,8 @@ class _ViewerScreenState extends State<ViewerScreen> {
     return Stack(
           children: [
             Positioned.fill(
-              child: _online && kIsWeb
+              child: AfterPdfReady(
+                child: _online && kIsWeb
                   ? PdfViewer.uri(
                       store.pdfUri(file),
                       headers: store.sessionHeaders,
@@ -553,17 +555,18 @@ class _ViewerScreenState extends State<ViewerScreen> {
                       initialPageNumber: widget.initialPage ?? 1,
                       params: _viewerParams,
                     ),
+              ),
             ),
             // On the left: the Nyel AI button has the right corner.
             if (full)
               // Full screen keeps only the Nyel AI button.
               const Positioned(left: 0, top: 0, child: SizedBox.shrink())
             else if (_searching && _matchCount > 0)
-              Positioned(left: 16, bottom: 24, child: _matchPill())
+              Positioned(left: _matchPillLeft, bottom: _matchPillBottom, child: _matchPill())
             else if (!_searching && (_torque?.isNotEmpty ?? false))
               Positioned(
-                left: 16,
-                bottom: 24,
+                left: _matchPillLeft,
+                bottom: _matchPillBottom,
                 child: _matchPill(prev: _prevTorque, next: _nextTorque),
               ),
             if (!aiPanel) Positioned(right: 16, bottom: 16, child: _AiButton(onPressed: () => _askAi(file))),

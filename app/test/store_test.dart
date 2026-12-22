@@ -128,6 +128,7 @@ void main() {
     test('builds an FTS query with a prefix on the last word', () {
       expect(toFtsQuery('hydraulic oil fil'), '"hydraulic" "oil" "fil"*');
       expect(toFtsQuery('  "  '), '');
+      expect(toFtsQuery('hydrau oil', everyWordPrefix: true), '"hydrau"* "oil"*');
     });
 
     test('finds pages with their section and highlighted snippet', () {
@@ -153,14 +154,24 @@ void main() {
       expect(searchPagesInIndexSync(index, toFtsQuery('zzz'), 'zzz').pages, isEmpty);
     });
 
-    test('pages with the words together come first; others only when none has them', () {
+    test('only pages with the words together and in order count', () {
       // "the hydraulic" stands together on page 2; page 3 has both words apart.
       final together = searchPagesInIndexSync(index, toFtsQuery('the hydraulic'), 'the hydraulic');
       expect(together.pages, [(page: 2, count: 1)]);
-      // "oil caution" is never together: page 2 is kept and each word is marked.
-      final apart = searchPagesInIndexSync(index, toFtsQuery('oil caution'), 'oil caution');
-      expect(apart.pages, [(page: 2, count: 4)]);
-      expect(apart.pattern!.allMatches('OIL ... caution').length, 2);
+      // "oil caution" is never together, so nothing is found.
+      expect(searchPagesInIndexSync(index, toFtsQuery('oil caution'), 'oil caution').pages, isEmpty);
+      // Words typed only partly still find the phrase.
+      final partly = searchPagesInIndexSync(index, toFtsQuery('hydrau oil fil', everyWordPrefix: true), 'hydrau oil fil');
+      expect(partly.pages, [(page: 2, count: 2), (page: 3, count: 1)]);
+    });
+
+    test('a phrase needs its words in order, but may sit inside longer words', () {
+      final pattern = queryPattern('u frame')!;
+      expect(pattern.hasMatch('U FRAME'), isTrue);
+      expect(pattern.hasMatch('U-frame'), isTrue);
+      expect(pattern.hasMatch('MENU FRAMES'), isTrue);
+      expect(pattern.hasMatch('U ... BOLT FRAME'), isFalse);
+      expect(pattern.hasMatch('FRAME U'), isFalse);
     });
 
     test('a part number matches across a dash, space or line break', () {

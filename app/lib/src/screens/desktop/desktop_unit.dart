@@ -5,6 +5,7 @@ import '../../store.dart';
 import '../../theme.dart';
 import '../../widgets/app_icons.dart';
 import '../../widgets/common.dart';
+import '../../widgets/doc_preview.dart';
 import '../../widgets/unit_icon.dart';
 import '../home_menu.dart';
 import '../home_screen.dart';
@@ -337,7 +338,11 @@ class _DocRow extends StatelessWidget {
                 flex: _flex[0],
                 child: Row(
                   children: [
-                    DocTile(docGlyph(file), size: 36),
+                    DocPreview(
+                      path: store.readyThumbPath(store.catalog.file(file.key) ?? file),
+                      glyph: docGlyph(file),
+                      size: 44,
+                    ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(

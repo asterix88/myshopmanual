@@ -6,6 +6,7 @@ import 'package:pdfrx/pdfrx.dart';
 
 import '../cetok.dart' show unitModelCode;
 import '../models.dart';
+import '../pdf_ready.dart';
 import '../search.dart';
 import '../store.dart';
 import '../theme.dart';
@@ -708,6 +709,7 @@ class _PreviewState extends State<_Preview> {
     final file = store.fileByKey(widget.hit.fileKey);
     if (file == null) return;
     try {
+      await pdfReady;
       final document = await PdfDocument.openUri(
         store.pdfUri(file),
         headers: store.sessionHeaders,

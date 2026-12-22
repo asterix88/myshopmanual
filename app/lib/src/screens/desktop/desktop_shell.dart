@@ -277,21 +277,23 @@ class _DesktopShellState extends State<DesktopShell> with WidgetsBindingObserver
       child: Scaffold(
         body: Row(
           children: [
-            if (_menuOpen)
-              DesktopSideMenu(
-                current: _tab,
-                page: _toolPage?.id,
-                onSelect: _select,
-                onPage: _openPage,
-                onAction: _runAction,
-                openGroups: _openGroups,
-                onGroup: (group) => setState(() {
-                  if (!_openGroups.remove(group)) _openGroups.add(group);
-                }),
-                onClose: () => setState(() => _menuOpen = false),
-              )
-            else
-              DesktopMenuRail(onOpen: () => setState(() => _menuOpen = true)),
+            DesktopSideMenu(
+              current: _tab,
+              page: _toolPage?.id,
+              onSelect: _select,
+              onPage: _openPage,
+              onAction: _runAction,
+              openGroups: _openGroups,
+              onGroup: (group) => setState(() {
+                if (!_openGroups.remove(group)) _openGroups.add(group);
+              }),
+              open: _menuOpen,
+              onToggle: () => setState(() => _menuOpen = !_menuOpen),
+              onRailGroup: (group) => setState(() {
+                _openGroups.add(group);
+                _menuOpen = true;
+              }),
+            ),
             Expanded(
               child: IndexedStack(
                 index: _toolPage == null ? _tab.index : DesktopTab.values.length,
