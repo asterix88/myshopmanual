@@ -174,12 +174,12 @@ class _DesktopShellState extends State<DesktopShell> with WidgetsBindingObserver
   }
 
   /// Opens the page of the address the browser opened with. One that names a
-  /// unit, manual or APL not in the catalog yet waits for the catalog.
+  /// unit, manual or APL waits until the catalog's units are loaded.
   void _openStart() {
     final start = _start;
     if (start == null || !mounted) return;
     final store = StoreScope.read(context);
-    if (_open(start, store) || store.catalog.generatedAt != null) _start = null;
+    if (_open(start, store) || store.catalog.units.isNotEmpty) _start = null;
   }
 
   /// Opens the page at [uri]; false when its unit, manual or APL is unknown.
@@ -215,10 +215,17 @@ class _DesktopShellState extends State<DesktopShell> with WidgetsBindingObserver
         if (entry == null) return false;
         _openPage(ToolPages.apl);
         pushOn(_toolNavigator, aplDocRoute(entry, store));
-      case 'admin' when parts.length > 2 && parts[1] == AdminPage.manuals.slug:
+      case 'admin' when parts.length > 1 && parts[1] == AdminPage.manuals.slug:
         if (store.session case final session? when !AdminPage.manuals.shownTo(session)) return true;
+        // Kelola manual picks its unit once, from the catalog.
+        if (store.units.isEmpty) return false;
         final place = parts.skip(2).join('/');
-        _openPage(place == 'sampah' ? ToolPages.manuals(trash: true) : ToolPages.manuals(unitId: place));
+        _openPage(switch (place) {
+          '' => ToolPages.manuals(),
+          'sampah' => ToolPages.manuals(trash: true),
+          _ => ToolPages.manuals(unitId: place),
+        });
+        if (place.isNotEmpty) WebAddress.pagePlace.value = webPath(parts);
       case 'quiz' when rest == 'unit':
         _openPage(ToolPages.quiz);
         pushOn(_toolNavigator, quizUnitsRoute());
