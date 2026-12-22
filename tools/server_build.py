@@ -15,6 +15,7 @@ Around it:
                                   the small settings of source\\ on the PC
     build-cache/ocr/<sha16>.json  OCR text of scanned PDFs (dist/.ocr/ on the PC)
     trash/<date>/units/...        PDFs replaced or deleted, kept 30 days
+    trash/<date>/source/...       APL sheets replaced or deleted, kept 30 days
 
 job.json:
 
@@ -22,6 +23,10 @@ job.json:
      "actions": [{"op": "put", "path": "Shop Manual PC210.pdf", "object": "inbox/<job>/1.pdf"},
                  {"op": "delete", "path": "System Diagram/Old.pdf"},
                  {"op": "settings", "spek_hapus": "...", "name": "PC210-10M0"}]}
+
+An APL job has "apl": true, the model folder as "unit" and .xlsx names as
+paths: {"unit": "PC210", "section": "TRACK", "apl": true, "actions": [...]}.
+Its sheets live in source/ (they are small), so it builds no unit.
 
 No actions means "build the unit again". A run takes every queued job: it
 rebuilds each unit's folder from units/ and the catalog (each file's
@@ -35,6 +40,7 @@ replaced go to trash/ first, catalog.json last.
 
 import argparse
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -44,6 +50,7 @@ from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 
 import r2
+from apl_build import apl_folders
 from sections import APL_FOLDER, DEFAULT_SECTION, SECTION_PREFIX, find_units
 from upload_r2 import CATALOG, catalog_paths, plan, warm
 
@@ -70,6 +77,16 @@ class Job:
     actions: list = field(default_factory=list)
     by: str = ""  # NRP of the admin who asked
     summary: str = ""  # what was asked, for Riwayat ("Upload SM PC1250.pdf")
+    apl: bool = False  # an APL model folder (unit = the model, PC210)
+
+    @property
+    def folder_key(self) -> str:
+        """The folder the job changes: a unit, or an APL model of a section."""
+        return f"APL/{self.section}/{self.unit}" if self.apl else self.unit
+
+    @property
+    def suffix(self) -> str:
+        return ".xlsx" if self.apl else ".pdf"
 
 
 def now() -> str:
@@ -96,7 +113,7 @@ def queued_jobs(bucket) -> list[Job]:
         data = json.loads(bucket.read_text(key))
         jobs.append(Job(job_id, data["unit"], data.get("section") or DEFAULT_SECTION,
                         (data.get("kelompok") or "").upper(), data.get("actions", []),
-                        data.get("by", ""), data.get("summary", "")))
+                        data.get("by", ""), data.get("summary", ""), bool(data.get("apl"))))
     return jobs
 
 
@@ -117,7 +134,7 @@ def is_setting(key: str) -> bool:
 def set_status(bucket, job: Job, state: str, message: str = "", step: str = "") -> None:
     """step: for a failed job, the state it failed in (the page marks that step)."""
     bucket.write_text(f"{STATUS}{job.id}.json", json.dumps(
-        {"job": job.id, "unit": job.unit, "by": job.by, "summary": job.summary,
+        {"job": job.id, "unit": job.unit, "apl": job.apl, "by": job.by, "summary": job.summary,
          "state": state, "step": step, "message": message, "updated_at": now()}))
     print(f"[{job.unit}] {job.id}: {state}" + (f" ({message})" if message else ""))
 
@@ -131,6 +148,14 @@ def unit_folder(source: Path, unit: str, section: str, kelompok: str) -> Path:
     return source / f"{SECTION_PREFIX}{section}" / kelompok / unit
 
 
+def apl_folder(source: Path, section: str, model: str) -> Path:
+    """Where an APL model's sheets sit: in the section's APL folder as the
+    PC spelled it (source/APL/ or source/SECTION TRACK/APL/), else a new one."""
+    root = next((root for root, sec in apl_folders(source) if sec == section),
+                source / f"{SECTION_PREFIX}{section}" / APL_FOLDER)
+    return root / model
+
+
 def restore_path(entry: dict) -> str:
     """Where a catalog file goes back in its unit folder. Catalogs made
     before source_path was recorded: the folder (group) and the title."""
@@ -140,27 +165,30 @@ def restore_path(entry: dict) -> str:
     return f"{group}/{entry['title']}.pdf" if group else f"{entry['title']}.pdf"
 
 
-def safe_path(folder: Path, rel: str) -> Path:
-    """folder/rel for a PDF path from a job, refusing anything that leaves folder."""
+def safe_path(folder: Path, rel: str, suffix: str = ".pdf") -> Path:
+    """folder/rel for a file path from a job, refusing anything that leaves
+    folder. APL sheets (.xlsx) sit right in their model folder."""
     path = PurePosixPath(rel)
-    if path.is_absolute() or ".." in path.parts or path.suffix.lower() != ".pdf" or not path.name:
+    if (path.is_absolute() or ".." in path.parts or path.suffix.lower() != suffix or not path.name
+            or (suffix == ".xlsx" and len(path.parts) != 1)):
         raise JobError(f"Nama file tidak valid: {rel}")
     return folder.joinpath(*path.parts)
 
 
-def apply_actions(folder: Path, actions: list[dict], fetch) -> None:
-    """Changes a unit folder as a job asks; fetch(object, target) downloads an upload."""
+def apply_actions(folder: Path, actions: list[dict], fetch, suffix: str = ".pdf") -> None:
+    """Changes a unit (or APL model) folder as a job asks; fetch(object,
+    target) downloads an upload."""
     folder.mkdir(parents=True, exist_ok=True)
     for action in actions:
         op = action.get("op")
         if op == "put":
-            fetch(action["object"], safe_path(folder, action["path"]))
+            fetch(action["object"], safe_path(folder, action["path"], suffix))
         elif op == "delete":
-            target = safe_path(folder, action["path"])
+            target = safe_path(folder, action["path"], suffix)
             if not target.exists():
                 raise JobError(f"{action['path']} tidak ditemukan")
             target.unlink()
-        elif op == "settings":
+        elif op == "settings" and suffix == ".pdf":
             write_settings(folder, action)
         else:
             raise JobError(f"Perintah tidak dikenal: {op}")
@@ -177,10 +205,23 @@ def write_settings(folder: Path, action: dict) -> None:
 
 # --- checking the result -----------------------------------------------------
 
-def catalog_problems(old: dict, new: dict, built: set[str]) -> list[str]:
+def apl_key(entry: dict) -> tuple[str, str, str]:
+    return entry.get("section", ""), entry.get("model", ""), entry.get("file", "")
+
+
+def apl_changes(jobs: list["Job"]) -> dict[tuple[str, str, str], str]:
+    """The sheets the APL jobs put or delete: (section, model, file) -> op."""
+    return {(job.section, job.unit, a["path"]): a["op"]
+            for job in jobs if job.apl for a in job.actions if a.get("op") in ("put", "delete")}
+
+
+def catalog_problems(old: dict, new: dict, built: set[str],
+                     sheets: dict[tuple[str, str, str], str] | None = None) -> list[str]:
     """What must not change in a build of only [built] units: the other
-    units' files, the APL list, and no built unit may end up empty unless
-    it was empty before."""
+    units' files and the APL sheets no job deleted; no built unit may end
+    up empty unless it was empty before. Every sheet put must be in the
+    list (a sheet that does not convert is left out by build_apl)."""
+    sheets = sheets or {}
     problems = []
     old_units = {u["id"]: u for u in old.get("units", [])}
     new_units = {u["id"]: u for u in new.get("units", [])}
@@ -194,8 +235,13 @@ def catalog_problems(old: dict, new: dict, built: set[str]) -> list[str]:
     for unit_id in built:
         if not new_units.get(unit_id, {}).get("files") and old_units.get(unit_id, {}).get("files"):
             problems.append(f"{unit_id} harus punya minimal 1 file")
-    if len(new.get("apl", [])) < len(old.get("apl", [])):
-        problems.append(f"Jumlah APL berkurang dari {len(old['apl'])} menjadi {len(new.get('apl', []))}")
+    new_apl = {apl_key(e) for e in new.get("apl", [])}
+    for key in sorted({apl_key(e) for e in old.get("apl", [])} - new_apl):
+        if sheets.get(key) != "delete":
+            problems.append(f"APL {key[2]} hilang dari katalog")
+    for key, op in sorted(sheets.items()):
+        if op == "put" and key not in new_apl:
+            problems.append(f"{key[2]} tidak bisa dibaca sebagai APL")
     return problems
 
 
@@ -265,13 +311,15 @@ class Run:
 
     def folders(self, catalog: dict, jobs: list[Job]) -> dict[str, Path]:
         """Every unit's folder, made empty where missing: build_packages keeps
-        a unit in the catalog only while its folder exists."""
+        a unit in the catalog only while its folder exists. Also the APL
+        model folders of the jobs, by Job.folder_key."""
         found = {d.name: d for d, _, _ in find_units(self.source)[0]}
         for unit in catalog["units"]:
             found.setdefault(unit["id"], unit_folder(
                 self.source, unit["id"], unit.get("section") or DEFAULT_SECTION, unit.get("kelompok", "")))
         for job in jobs:
-            found.setdefault(job.unit, unit_folder(self.source, job.unit, job.section, job.kelompok))
+            found.setdefault(job.folder_key, apl_folder(self.source, job.section, job.unit) if job.apl
+                             else unit_folder(self.source, job.unit, job.section, job.kelompok))
         for folder in found.values():
             folder.mkdir(parents=True, exist_ok=True)
         return found
@@ -284,18 +332,26 @@ class Run:
                 self.bucket.download(f["pdf"]["path"], target)
 
     def fetch_upload(self, key: str, target: Path) -> None:
-        """Downloads a PDF uploaded for a job, refusing one that does not open."""
-        import pymupdf
-
+        """Downloads a PDF or APL sheet uploaded for a job, refusing one that does not open."""
         self.bucket.download(key, target)
         try:
-            pymupdf.open(target).close()
+            if target.suffix.lower() == ".xlsx":
+                import openpyxl
+
+                openpyxl.load_workbook(target, read_only=True).close()
+            else:
+                import pymupdf
+
+                pymupdf.open(target).close()
         except Exception:
-            raise JobError(f"{target.name} rusak atau bukan PDF") from None
+            kind = "Excel" if target.suffix.lower() == ".xlsx" else "PDF"
+            raise JobError(f"{target.name} rusak atau bukan {kind}") from None
 
     def build(self, units: list[str]) -> None:
+        """build_packages.py on [units]; with none, only the APL sheets."""
+        only = ["--only", *units] if units else ["--apl-only"]
         subprocess.run([sys.executable, str(TOOLS / "build_packages.py"), str(self.source), str(self.dist),
-                        "--only", *units], check=True)
+                        *only], check=True)
 
     def publish(self, old: dict, new: dict, built: set[str]) -> list[str]:
         """Uploads the build like update.bat; returns the PDFs uploaded."""
@@ -311,10 +367,33 @@ class Run:
             print(f"upload  {key}")
             self.bucket.upload(self.dist / key, key, sha256=wanted[key])
         self.bucket.upload(self.dist / CATALOG, CATALOG, no_cache=True)
+        # APL sheets no longer listed (deleted, or renamed by a new title).
+        new_paths = catalog_paths(new)
+        removed += sorted(e["json"]["path"] for e in old.get("apl", []) if e["json"]["path"] not in new_paths)
         for key in removed:
             print(f"delete  {key}")
             self.bucket.delete(key)
         return to_upload
+
+    def save_sheets(self, jobs: list[Job], folders: dict[str, Path]) -> None:
+        """Writes the APL jobs' sheets to source/ (where sheets are kept).
+        A sheet replaced or deleted goes to trash/ first, with where it was,
+        so Kelola manual can put it back."""
+        day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        for job in jobs:
+            if not job.apl:
+                continue
+            folder = folders[job.folder_key]
+            prefix = SOURCE + folder.relative_to(self.source).as_posix() + "/"
+            for action in job.actions:
+                key = prefix + action["path"]
+                if self.bucket.exists(key):
+                    self.bucket.copy(key, f"{TRASH}{day}/{key}", metadata={
+                        "apl": "1", "unit": job.unit, "section": job.section, "source_path": action["path"]})
+                if action["op"] == "put":
+                    self.bucket.upload(folder / action["path"], key)
+                else:
+                    self.bucket.delete(key)
 
     def save_settings(self, folders: dict[str, Path], built: set[str]) -> None:
         """Writes the built units' settings and any new OCR text back to the bucket."""
@@ -334,23 +413,36 @@ class Run:
 
 
 def apply_jobs(bucket, jobs: list[Job], folders: dict[str, Path], built: set[str], fetch) -> list[Job]:
-    """Applies each unit's jobs to its folder. A unit whose job cannot be
-    done (a broken upload, a missing file) fails alone: its jobs are marked
-    failed and it leaves [built], so the other units still go out.
+    """Applies each folder's jobs to it. A folder whose job cannot be done
+    (a broken upload, a missing file) fails alone: its jobs are marked
+    failed and its unit leaves [built], so the others still go out. An APL
+    folder goes back as it was (every build reads all APL folders).
     Returns the jobs that go on."""
-    failed_units = {}
+    failed = {}
+    before = {}  # APL folder -> its copy from before the jobs
     for job in jobs:
-        if job.unit in failed_units:
+        key = job.folder_key
+        if key in failed:
             continue
+        folder = folders[key]
+        if job.apl and key not in before:
+            before[key] = folder.with_name(folder.name + ".before")
+            shutil.copytree(folder, before[key])
         try:
-            apply_actions(folders[job.unit], job.actions, fetch)
+            apply_actions(folder, job.actions, fetch, job.suffix)
         except JobError as e:
-            failed_units[job.unit] = str(e)
+            failed[key] = str(e)
+    for key, copy in before.items():
+        if key in failed:
+            shutil.rmtree(folders[key])
+            copy.rename(folders[key])
+        else:
+            shutil.rmtree(copy)
     for job in jobs:
-        if job.unit in failed_units:
-            set_status(bucket, job, "failed", failed_units[job.unit], step="building")
-    built.difference_update(failed_units)
-    return [job for job in jobs if job.unit not in failed_units]
+        if job.folder_key in failed:
+            set_status(bucket, job, "failed", failed[job.folder_key], step="building")
+    built.difference_update(failed)
+    return [job for job in jobs if job.folder_key not in failed]
 
 
 def run(bucket, work: Path, extra_units: list[str]) -> int:
@@ -361,8 +453,10 @@ def run(bucket, work: Path, extra_units: list[str]) -> int:
     job_run = Run(bucket, work)
     old = job_run.prepare()
     folders = job_run.folders(old, jobs)
-    asked = {u.upper() for u in extra_units} | {job.unit.upper() for job in jobs}
-    built = {name for name in folders if name.upper() in asked}
+    asked = {u.upper() for u in extra_units} | {job.unit.upper() for job in jobs if not job.apl}
+    units = {d.name for d, _, _ in find_units(job_run.source)[0]} | {u["id"] for u in old["units"]}
+    units |= {job.unit for job in jobs if not job.apl}
+    built = {name for name in units if name.upper() in asked}
     unknown = asked - {name.upper() for name in built}
     if unknown:
         print(f"unit tidak dikenal: {', '.join(sorted(unknown))}", file=sys.stderr)
@@ -381,18 +475,19 @@ def run(bucket, work: Path, extra_units: list[str]) -> int:
             if unit["id"] in built:
                 job_run.restore(unit, folders[unit["id"]])
         jobs = apply_jobs(bucket, jobs, folders, built, job_run.fetch_upload)
-        if not built:
+        if not jobs and not extra_units:
             return 1
         job_run.build(sorted(built))
 
         mark("verifying")
         new = json.loads((job_run.dist / CATALOG).read_text())
-        problems = catalog_problems(old, new, built) + pdf_problems(job_run.dist, old, new, built)
+        problems = catalog_problems(old, new, built, apl_changes(jobs)) + pdf_problems(job_run.dist, old, new, built)
         if problems:
             raise JobError("; ".join(problems))
 
         mark("publishing")
         uploaded = job_run.publish(old, new, built)
+        job_run.save_sheets(jobs, folders)
         job_run.save_settings(folders, built)
     except Exception as e:  # every job must end as failed, whatever broke
         if isinstance(e, JobError):

@@ -1,7 +1,8 @@
 import 'dart:math';
 
 import 'admin_api.dart';
-import 'platform/picked_pdf.dart';
+import 'models.dart';
+import 'platform/picked_file.dart';
 
 /// Kelola manual's requests (ai-worker/src/manage.ts): uploads go to the
 /// server's inbox in parts, then a job asks the build (GitHub Actions,
@@ -18,7 +19,7 @@ class ManageApi {
   /// Uploads [file] into the inbox of [job] (a new job when null) and
   /// returns where it went. [cancelled] is asked between parts.
   Future<Upload> upload(
-    PickedPdf file, {
+    PickedFile file, {
     String? job,
     void Function(double done)? onProgress,
     bool Function()? cancelled,
@@ -43,20 +44,23 @@ class ManageApi {
       await _api.post('/admin/manual/upload/done', {'key': key, 'upload_id': uploadId, 'parts': parts});
     } catch (_) {
       // Leaves nothing half-uploaded behind (inbox/ is also emptied after 7 days).
-      await _api.post('/admin/manual/upload/abort', {'key': key, 'upload_id': uploadId}).catchError((_) => <String, dynamic>{});
+      await _api
+          .post('/admin/manual/upload/abort', {'key': key, 'upload_id': uploadId})
+          .catchError((_) => <String, dynamic>{});
       rethrow;
     }
     return Upload(start['job'] as String, key);
   }
 
-  /// Asks the server to apply [actions] to [unit] and rebuild it. False
+  /// Asks the server to apply [actions] to [folder] and build it. False
   /// when the build could not be started now (the job waits for the next).
-  Future<bool> createJob(String job, UnitPlace unit, List<JobAction> actions) async {
+  Future<bool> createJob(String job, ServerFolder folder, List<JobAction> actions) async {
     final data = await _api.post('/admin/manual/job', {
       'job': job,
-      'unit': unit.id,
-      'section': unit.section,
-      'kelompok': unit.kelompok,
+      'unit': folder.id,
+      'section': folder.section,
+      'kelompok': folder.kelompok,
+      if (folder.apl) 'apl': true,
       'actions': [for (final a in actions) a.toJson()],
     });
     return data['started'] as bool? ?? false;
@@ -101,13 +105,41 @@ class Upload {
   final String key;
 }
 
-/// Where a unit's folder sits on the server (source/SECTION x/KELOMPOK/UNIT).
-class UnitPlace {
-  const UnitPlace(this.id, this.section, this.kelompok);
+/// A folder Kelola manual changes: a unit's manuals
+/// (source/SECTION x/KELOMPOK/UNIT) or an APL model's Excel sheets
+/// (source/SECTION x/APL/MODEL).
+class ServerFolder {
+  const ServerFolder(this.id, this.section, this.kelompok) : apl = false;
 
+  ServerFolder.unit(Unit unit) : this(unit.id, unit.section, unit.kelompok);
+
+  const ServerFolder.apl(this.section, this.id) : kelompok = '', apl = true;
+
+  /// The unit (PC210-10M0) or the model (PC210).
   final String id;
   final String section;
   final String kelompok;
+  final bool apl;
+
+  /// Its part of the web address: PC210-10M0, apl/TRACK/PC210.
+  String get address => apl ? 'apl/$section/$id' : id;
+
+  /// The folder at [address] (any case) among [folders].
+  static ServerFolder? at(String address, Iterable<ServerFolder> folders) =>
+      folders.where((f) => f.address.toLowerCase() == address.toLowerCase()).firstOrNull;
+
+  String get label => apl ? 'APL $id' : id;
+
+  FileKind get kind => apl ? FileKind.sheet : FileKind.pdf;
+
+  bool builtBy(BuildStatus build) => build.unit == id && build.apl == apl;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ServerFolder && other.apl == apl && other.id == id && other.section == section;
+
+  @override
+  int get hashCode => Object.hash(apl, id, section);
 }
 
 /// One change a job asks for, in the shape tools/server_build.py reads.
@@ -117,8 +149,8 @@ sealed class JobAction {
   Map<String, Object> toJson();
 }
 
-/// Puts an uploaded PDF at [path] in the unit folder (a new file, or one
-/// that replaces the file there).
+/// Puts an uploaded file at [path] in the folder (a new file, or one that
+/// replaces the file there).
 class PutFile extends JobAction {
   const PutFile(this.path, this.object);
 
@@ -155,9 +187,12 @@ enum BuildStep {
   verifying('Cek hasil'),
   publishing('Kirim ke aplikasi');
 
-  const BuildStep(this.label);
+  const BuildStep(this._label);
 
-  final String label;
+  final String _label;
+
+  /// What the step does for a unit's manuals, or for an APL model's sheets.
+  String label({required bool apl}) => apl && this == building ? 'Membaca Excel' : _label;
 
   static BuildStep? of(String name) => values.where((s) => s.name == name).firstOrNull;
 }
@@ -166,6 +201,7 @@ class BuildStatus {
   const BuildStatus({
     required this.job,
     required this.unit,
+    this.apl = false,
     required this.by,
     required this.summary,
     required this.state,
@@ -175,18 +211,22 @@ class BuildStatus {
   });
 
   factory BuildStatus.fromJson(Map<String, dynamic> json) => BuildStatus(
-        job: json['job'] as String,
-        unit: json['unit'] as String? ?? '',
-        by: json['by'] as String? ?? '',
-        summary: json['summary'] as String? ?? '',
-        state: json['state'] as String? ?? '',
-        step: json['step'] as String? ?? '',
-        message: json['message'] as String? ?? '',
-        updatedAt: DateTime.tryParse(json['updated_at'] as String? ?? '')?.toLocal(),
-      );
+    job: json['job'] as String,
+    unit: json['unit'] as String? ?? '',
+    apl: json['apl'] as bool? ?? false,
+    by: json['by'] as String? ?? '',
+    summary: json['summary'] as String? ?? '',
+    state: json['state'] as String? ?? '',
+    step: json['step'] as String? ?? '',
+    message: json['message'] as String? ?? '',
+    updatedAt: DateTime.tryParse(json['updated_at'] as String? ?? '')?.toLocal(),
+  );
 
   final String job;
+
+  /// The unit, or the model of an [apl] job.
   final String unit;
+  final bool apl;
   final String by;
   final String summary;
 
@@ -206,17 +246,25 @@ class BuildStatus {
   BuildStep? get current => done ? null : BuildStep.of(failed ? step : state) ?? BuildStep.queued;
 }
 
-/// A manual replaced or deleted, kept 30 days.
+/// A manual or APL sheet replaced or deleted, kept 30 days.
 class TrashItem {
-  const TrashItem({required this.key, required this.size, required this.date, required this.unit, required this.path});
+  const TrashItem({
+    required this.key,
+    required this.size,
+    required this.date,
+    required this.unit,
+    required this.path,
+    this.apl = false,
+  });
 
   factory TrashItem.fromJson(Map<String, dynamic> json) => TrashItem(
-        key: json['key'] as String,
-        size: json['size'] as int? ?? 0,
-        date: DateTime.tryParse(json['date'] as String? ?? ''),
-        unit: json['unit'] as String? ?? '',
-        path: json['path'] as String? ?? '',
-      );
+    key: json['key'] as String,
+    size: json['size'] as int? ?? 0,
+    date: DateTime.tryParse(json['date'] as String? ?? ''),
+    unit: json['unit'] as String? ?? '',
+    path: json['path'] as String? ?? '',
+    apl: json['apl'] as bool? ?? false,
+  );
 
   static const keepDays = 30;
 
@@ -225,14 +273,19 @@ class TrashItem {
 
   /// The day it went in the trash (UTC).
   final DateTime? date;
+
+  /// The unit, or the model of an [apl] sheet.
   final String unit;
+  final bool apl;
 
   /// Where it was in the unit folder; empty when it cannot be put back.
   final String path;
 
+  /// Where it goes back: "PC210-10M0", "APL PC210".
+  String get place => apl ? 'APL $unit' : unit;
+
   String get name => (path.isEmpty ? key : path).split('/').last;
 
   /// Whole days left before the bucket deletes it.
-  int daysLeft(DateTime now) =>
-      date == null ? keepDays : max(0, keepDays - now.toUtc().difference(date!).inDays);
+  int daysLeft(DateTime now) => date == null ? keepDays : max(0, keepDays - now.toUtc().difference(date!).inDays);
 }

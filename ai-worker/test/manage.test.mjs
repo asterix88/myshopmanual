@@ -17,6 +17,15 @@ test("paths stay inside the unit folder", () => {
   for (const bad of ["../x.pdf", "/x.pdf", "a//b.pdf", "x.txt", "", "a/./b.pdf"]) assert.equal(cleanPath(bad), null, bad);
 });
 
+test("APL sheets: an .xlsx right in the model folder, no settings", () => {
+  const job = "20261221090000-abcdef";
+  assert.equal(cleanPath("E5138 APL PC210.xlsx", true), "E5138 APL PC210.xlsx");
+  for (const bad of ["Sub/a.xlsx", "a.pdf", "../a.xlsx"]) assert.equal(cleanPath(bad, true), null, bad);
+  assert.equal(cleanPath("a.xlsx"), null);
+  assert.deepEqual(cleanActions(job, [{ op: "delete", path: "a.xlsx" }], true), [{ op: "delete", path: "a.xlsx" }]);
+  assert.equal(typeof cleanActions(job, [{ op: "settings", spek_hapus: "x" }], true), "string");
+});
+
 test("actions: put only its own uploads, settings trimmed", () => {
   const job = "20261221090000-abcdef";
   const ok = cleanActions(job, [

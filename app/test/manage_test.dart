@@ -9,7 +9,7 @@ import 'package:http/testing.dart';
 import 'package:mymanual/src/admin_api.dart';
 import 'package:mymanual/src/manage_api.dart';
 import 'package:mymanual/src/models.dart';
-import 'package:mymanual/src/platform/picked_pdf.dart';
+import 'package:mymanual/src/platform/picked_file.dart';
 import 'package:mymanual/src/screens/manage/manage_controller.dart';
 import 'package:mymanual/src/screens/manage/manage_screen.dart';
 import 'package:mymanual/src/screens/shell.dart';
@@ -36,7 +36,8 @@ class FakeManageServer {
     switch (request.url.path) {
       case '/admin/manual/upload/start':
         final job = body['job'] as String? ?? '20261221090000-abcdef';
-        final key = 'inbox/$job/${parts.length}.pdf';
+        final name = body['file'] as String;
+        final key = 'inbox/$job/${parts.length}${name.substring(name.lastIndexOf('.'))}';
         parts[key] = {};
         answer = {'job': job, 'key': key, 'upload_id': 'u-$key'};
       case '/admin/manual/upload/part' when partsFail:
@@ -87,13 +88,13 @@ void main() {
 
   test('catalogs without source_path: the folder and the title', () {
     ManualFile file(Map<String, dynamic> extra) => ManualFile.fromJson('PC1250', {
-          'id': 'sm',
-          'title': 'SM PC1250',
-          'pages': 1,
-          'pdf': {'path': 'a', 'size': 1, 'sha256': ''},
-          'index': {'path': 'b', 'size': 1, 'sha256': ''},
-          ...extra,
-        });
+      'id': 'sm',
+      'title': 'SM PC1250',
+      'pages': 1,
+      'pdf': {'path': 'a', 'size': 1, 'sha256': ''},
+      'index': {'path': 'b', 'size': 1, 'sha256': ''},
+      ...extra,
+    });
     expect(file({}).sourcePath, 'SM PC1250.pdf');
     expect(file({'group': 'Diagram / Wiring'}).sourcePath, 'Diagram/Wiring/SM PC1250.pdf');
     expect(file({'source_path': 'Shop/sm.pdf'}).sourcePath, 'Shop/sm.pdf');
@@ -117,11 +118,11 @@ void main() {
     final api = ManageApi(AdminApi(store, server.client, base: Uri.parse('https://ai.test')));
     final c = ManageController(store, api);
     await c.start();
-    expect(c.unit!.id, 'TEST1');
+    expect(c.folder!.id, 'TEST1');
     expect(c.spekHapus, 'Removal of cab*');
 
     final size = ManageApi.partSize * 2 + 5;
-    await c.addFiles([MemoryPdf('SM PC1250.pdf', Uint8List(size))]);
+    await c.addFiles([MemoryFile('SM PC1250.pdf', Uint8List(size))]);
     expect(server.parts.values.single, {1: ManageApi.partSize, 2: ManageApi.partSize, 3: 5});
     final job = server.jobs.single;
     expect(job['unit'], 'TEST1');
@@ -133,7 +134,7 @@ void main() {
     // The last file of a unit stays: the build would refuse an empty unit.
     final messages = <String>[];
     c.onMessage = messages.add;
-    await c.delete(store.catalog.units.single.files.single);
+    await c.delete(c.files.single);
     expect(server.jobs, hasLength(1));
     expect(messages.single, startsWith('File terakhir'));
     c.dispose();
@@ -146,12 +147,12 @@ void main() {
     final api = ManageApi(AdminApi(store, server.client, base: Uri.parse('https://ai.test')));
     final c = ManageController(store, api);
     await c.start();
-    await c.addFiles([MemoryPdf('SM.pdf', Uint8List(10))]);
-    expect(c.unitUploads.single.error, 'Upload terputus');
+    await c.addFiles([MemoryFile('SM.pdf', Uint8List(10))]);
+    expect(c.folderUploads.single.error, 'Upload terputus');
     expect(server.jobs, isEmpty);
     expect(c.addUnit('..', 'TRACK', 'EXCAVATOR'), isNotNull);
     expect(c.addUnit('PC300-8', 'TRACK', 'EXCAVATOR'), isNull);
-    expect(c.unitUploads, isEmpty); // the new unit's page has no upload cards
+    expect(c.folderUploads, isEmpty); // the new unit's page has no upload cards
     c.dispose();
     store.dispose();
   });
@@ -161,17 +162,62 @@ void main() {
     final store = await openStore();
     final api = ManageApi(AdminApi(store, server.client, base: Uri.parse('https://ai.test')));
     final places = <String>[];
-    final c = ManageController(store, api)..onPlaceChanged = (id, {required trash}) => places.add(trash ? 'sampah' : id!);
-    await c.start(unitId: 'test1');
-    expect(c.unit!.id, 'TEST1');
+    final c = ManageController(store, api)
+      ..onPlaceChanged = (id, {required trash}) => places.add(trash ? 'sampah' : id!);
+    await c.start(place: 'test1');
+    expect(c.folder!.id, 'TEST1');
     c.openTrash();
-    c.select(c.units.single);
+    c.select(ServerFolder.unit(c.units.single));
     expect(places, ['sampah', 'TEST1']);
     final opened = ManageController(store, api);
     await opened.start(trash: true);
     expect(opened.showTrash, isTrue);
     c.dispose();
     opened.dispose();
+    store.dispose();
+  });
+
+  test('APL: sheets go to a model folder, a unit takes only PDFs, into a subfolder', () async {
+    final server = FakeManageServer();
+    final store = await openStore();
+    final api = ManageApi(AdminApi(store, server.client, base: Uri.parse('https://ai.test')));
+    final messages = <String>[];
+    final c = ManageController(store, api)..onMessage = messages.add;
+    await c.start();
+
+    // A unit: the sheet is left out, the PDF goes into the subfolder picked.
+    expect(c.addSubfolder('Wiring Diagram'), isNull);
+    expect(c.subfolders, ['Wiring Diagram']);
+    await c.addFiles([MemoryFile('E5138 APL PC210.xlsx', Uint8List(3)), MemoryFile('Wiring.pdf', Uint8List(3))]);
+    expect(messages.first, 'Unit hanya menerima file PDF');
+    expect(server.jobs.last['actions'], [
+      {'op': 'put', 'path': 'Wiring Diagram/Wiring.pdf', 'object': server.parts.keys.single},
+    ]);
+
+    // A new APL model in a new section: sheets only, an APL job.
+    expect(c.addAplModel('pc210', 'support'), isNull);
+    expect(c.folder!.address, 'apl/SUPPORT/PC210');
+    expect(c.sections, contains('SUPPORT'));
+    await c.addFiles([MemoryFile('E5138 APL PC210.xlsx', Uint8List(3))]);
+    final job = server.jobs.last;
+    expect([job['unit'], job['section'], job['apl']], ['PC210', 'SUPPORT', true]);
+    expect(server.parts.keys.last, endsWith('.xlsx'));
+    expect(job['actions'], [
+      {'op': 'put', 'path': 'E5138 APL PC210.xlsx', 'object': server.parts.keys.last},
+    ]);
+
+    // Its build shows on the model, not on a unit of the same name.
+    c.builds = [
+      BuildStatus.fromJson({'job': 'j', 'unit': 'PC210', 'apl': true, 'state': 'building'}),
+    ];
+    expect(c.latestOf(c.folder!)?.job, 'j');
+    expect(c.latestOf(const ServerFolder('PC210', 'SUPPORT', 'EXCAVATOR')), isNull);
+    expect(BuildStep.building.label(apl: true), 'Membaca Excel');
+
+    // A unit in a new section and kelompok (Folder baru).
+    expect(c.addUnit('GS-500', 'support', 'genset'), isNull);
+    expect([c.folder!.section, c.folder!.kelompok], ['SUPPORT', 'GENSET']);
+    c.dispose();
     store.dispose();
   });
 
@@ -202,10 +248,15 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final api = ManageApi(AdminApi(store, server.client, base: Uri.parse('https://ai.test')));
-    await tester.pumpWidget(StoreScope(
-      store: store,
-      child: MaterialApp(theme: buildTheme(dark: false), home: ManageScreen(api: api)),
-    ));
+    await tester.pumpWidget(
+      StoreScope(
+        store: store,
+        child: MaterialApp(
+          theme: buildTheme(dark: false),
+          home: ManageScreen(api: api),
+        ),
+      ),
+    );
     Future<void> settle() async {
       for (var i = 0; i < 4; i++) {
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));

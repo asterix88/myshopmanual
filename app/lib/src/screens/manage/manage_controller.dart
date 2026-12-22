@@ -5,28 +5,62 @@ import 'package:flutter/foundation.dart';
 import '../../auth.dart';
 import '../../manage_api.dart';
 import '../../models.dart';
-import '../../platform/picked_pdf.dart';
+import '../../platform/picked_file.dart';
 import '../../store.dart';
 
-/// A PDF on its way to the server, shown as a card with a progress bar.
+/// A file on its way to the server, shown as a card with a progress bar.
 class UploadTask {
-  UploadTask(this.unitId, this.file, this.path);
+  UploadTask(this.folder, this.file, this.path);
 
-  /// The unit it goes to: its card shows only on that unit's page.
-  final String unitId;
-  final PickedPdf file;
+  /// Where it goes: its card shows only on that folder's page.
+  final ServerFolder folder;
+  final PickedFile file;
 
-  /// Where it goes in the unit folder.
+  /// Where it goes in the folder.
   final String path;
   double progress = 0;
   bool cancelled = false;
   String? error;
 }
 
-/// What Kelola manual shows and does: the unit picked in the tree, its
-/// uploads, the server's builds and the trash. Changes become jobs
-/// ([ManageApi.createJob]); the build runs on GitHub, so the builds are
-/// asked again every few seconds while one runs.
+/// A row of the file table: a unit's manual or an APL model's sheet.
+class FolderFile {
+  const FolderFile({required this.id, required this.path, required this.detail, required this.size, this.updatedAt});
+
+  FolderFile.manual(ManualFile f)
+    : this(id: f.id, path: f.sourcePath, detail: '${f.pages} halaman', size: f.pdf.size, updatedAt: f.updatedAt);
+
+  FolderFile.sheet(AplEntry e)
+    : this(
+        id: e.id,
+        path: e.file.isEmpty ? '${e.title}.xlsx' : e.file,
+        detail: '${e.parts} part number',
+        size: e.size,
+        updatedAt: e.updatedAt,
+      );
+
+  final String id;
+
+  /// Where it is in the folder ("Diagram/Wiring.pdf").
+  final String path;
+
+  /// Pages of a manual, part numbers of a sheet.
+  final String detail;
+
+  /// 0 when not known (sheets listed before sizes were).
+  final int size;
+  final DateTime? updatedAt;
+
+  String get name => path.split('/').last;
+
+  /// The subfolder it is in, '' at the top.
+  String get subfolder => path.contains('/') ? path.substring(0, path.lastIndexOf('/')) : '';
+}
+
+/// What Kelola manual shows and does: the folder picked in the tree (a
+/// unit or an APL model), its uploads, the server's builds and the trash.
+/// Changes become jobs ([ManageApi.createJob]); the build runs on GitHub,
+/// so the builds are asked again every few seconds while one runs.
 class ManageController extends ChangeNotifier {
   ManageController(this.store, this.api, {this.now = DateTime.now});
 
@@ -37,17 +71,25 @@ class ManageController extends ChangeNotifier {
   /// Notices for the page to show (a failed request, a started build).
   void Function(String message)? onMessage;
 
-  Unit? unit;
+  ServerFolder? folder;
   bool showTrash = false;
   List<BuildStatus> builds = const [];
   List<TrashItem> trash = const [];
   final List<UploadTask> uploads = [];
 
+  /// Where new uploads of the picked unit go: '' for the unit folder
+  /// itself, or a subfolder ("Wiring Diagram").
+  String subfolder = '';
+
   /// The unit's spek-hapus.txt; null while it loads.
   String? spekHapus;
 
-  /// Units made with "Unit baru" that have no manual on the server yet.
+  /// Units and APL models made here that have no file on the server yet.
   final List<Unit> _newUnits = [];
+  final List<ServerFolder> _newModels = [];
+
+  /// Subfolders made here that have no file yet, by unit.
+  final Map<String, Set<String>> _newSubfolders = {};
   Timer? _poll;
   bool _disposed = false;
 
@@ -63,36 +105,66 @@ class ManageController extends ChangeNotifier {
     ]..sort((a, b) => a.id.toLowerCase().compareTo(b.id.toLowerCase()));
   }
 
-  /// The latest build of [unitId], if any of the server's last builds is.
-  BuildStatus? latestOf(String unitId) => builds.where((b) => b.unit == unitId).firstOrNull;
+  /// The APL model folders on the server and the new ones, A-Z.
+  List<ServerFolder> get aplModels =>
+      {for (final e in store.catalog.apl) ServerFolder.apl(e.section, e.model), ..._newModels}.toList()
+        ..sort((a, b) => a.id.compareTo(b.id));
 
-  List<BuildStatus> historyOf(String unitId) => builds.where((b) => b.unit == unitId).toList();
+  /// Every folder the tree shows.
+  Iterable<ServerFolder> get folders => [...units.map(ServerFolder.unit), ...aplModels];
 
-  /// The files of the picked unit as the app has them now.
-  List<ManualFile> get files {
-    final current = store.catalog.units.where((u) => u.id == unit?.id).firstOrNull;
-    return [...?current?.files]..sort((a, b) => a.sourcePath.toLowerCase().compareTo(b.sourcePath.toLowerCase()));
+  /// The sections that have a folder, A-Z.
+  List<String> get sections => {for (final f in folders) f.section}.toList()..sort();
+
+  /// The latest build of [f], if any of the server's last builds is.
+  BuildStatus? latestOf(ServerFolder f) => builds.where(f.builtBy).firstOrNull;
+
+  List<BuildStatus> historyOf(ServerFolder f) => builds.where(f.builtBy).toList();
+
+  /// The files of the picked folder as the app has them now.
+  List<FolderFile> get files {
+    final f = folder;
+    if (f == null) return const [];
+    final list = f.apl
+        ? [
+            for (final e in store.catalog.apl)
+              if (e.section == f.section && e.model == f.id) FolderFile.sheet(e),
+          ]
+        : [...?store.catalog.units.where((u) => u.id == f.id).firstOrNull?.files.map(FolderFile.manual)];
+    return list..sort((a, b) => a.path.toLowerCase().compareTo(b.path.toLowerCase()));
   }
 
-  /// Told when the page shows another unit or the trash, so the web
-  /// address can follow (/admin/kelola-manual/PC210-10M0, .../sampah).
-  void Function(String? unitId, {required bool trash})? onPlaceChanged;
+  /// The subfolders of the picked unit, A-Z ('' not included).
+  List<String> get subfolders {
+    final f = folder;
+    if (f == null || f.apl) return const [];
+    return {
+      for (final file in files)
+        if (file.subfolder.isNotEmpty) file.subfolder,
+      ...?_newSubfolders[f.id],
+    }.toList()..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+  }
 
-  /// Opens on [unitId] (any case) or the trash, as a web address asked;
-  /// otherwise on the first unit.
-  Future<void> start({String? unitId, bool trash = false}) async {
-    final wanted = unitId?.toLowerCase();
-    unit = units.where((u) => u.id.toLowerCase() == wanted).firstOrNull ?? units.firstOrNull;
+  /// Told when the page shows another folder or the trash, so the web
+  /// address can follow (/admin/kelola-manual/PC210-10M0, .../apl/TRACK/PC210,
+  /// .../sampah); [place] is [ServerFolder.address].
+  void Function(String? place, {required bool trash})? onPlaceChanged;
+
+  /// Opens on the folder at [place] (see [ServerFolder.address]) or the
+  /// trash, as a web address asked; otherwise on the first unit.
+  Future<void> start({String? place, bool trash = false}) async {
+    folder = (place == null ? null : ServerFolder.at(place, folders)) ?? folders.firstOrNull;
     showTrash = trash;
     await Future.wait([_loadBuilds(), _loadTrash(), _loadSpekHapus()]);
   }
 
-  void select(Unit u) {
-    unit = u;
+  void select(ServerFolder f) {
+    folder = f;
+    subfolder = '';
     showTrash = false;
     spekHapus = null;
     _changed();
-    onPlaceChanged?.call(u.id, trash: false);
+    onPlaceChanged?.call(f.address, trash: false);
     _loadSpekHapus();
   }
 
@@ -103,47 +175,85 @@ class ManageController extends ChangeNotifier {
     _loadTrash();
   }
 
-  /// Adds a unit that exists only here until its first upload is built.
-  /// Returns a message when the name cannot be used.
+  /// Same rule as the server (ai-worker/src/manage-rules.ts UNIT_NAME).
+  static final _name = RegExp(r'^[A-Za-z0-9][\w .&()+-]{0,59}$');
+  static const _nameRule = 'Gunakan huruf, angka, spasi, atau . - & ( ) +';
+
+  /// Adds a unit that exists only here until its first upload is built,
+  /// in [section] / [kelompok] (new ones too). Returns a message when a
+  /// name cannot be used.
   String? addUnit(String name, String section, String kelompok) {
     final id = name.trim();
-    // Same rule as the server (ai-worker/src/manage-rules.ts UNIT_NAME).
-    if (!RegExp(r'^[A-Za-z0-9][\w .&()+-]{0,59}$').hasMatch(id)) {
-      return 'Gunakan huruf, angka, spasi, atau . - & ( ) +';
-    }
+    final (sec, kel) = (section.trim().toUpperCase(), kelompok.trim().toUpperCase());
+    if (!_name.hasMatch(id) || !_name.hasMatch(sec) || !_name.hasMatch(kel)) return _nameRule;
     if (units.any((u) => u.id.toLowerCase() == id.toLowerCase())) return 'Unit $id sudah ada';
-    final created = Unit(id: id, name: id, kind: '', files: const [], section: section, kelompok: kelompok);
+    final created = Unit(id: id, name: id, kind: '', files: const [], section: sec, kelompok: kel);
     _newUnits.add(created);
-    select(created);
+    select(ServerFolder.unit(created));
     return null;
+  }
+
+  /// Adds an APL model folder (PC210) in [section], kept here until its
+  /// first sheet is built.
+  String? addAplModel(String name, String section) {
+    final model = ServerFolder.apl(section.trim().toUpperCase(), name.trim().toUpperCase());
+    if (!_name.hasMatch(model.id) || !_name.hasMatch(model.section)) return _nameRule;
+    if (aplModels.contains(model)) return 'APL ${model.id} sudah ada';
+    _newModels.add(model);
+    select(model);
+    return null;
+  }
+
+  /// Adds a subfolder to the picked unit and sends the next uploads there.
+  String? addSubfolder(String name) {
+    final path = name.trim().replaceAll('\\', '/');
+    final parts = path.split('/');
+    if (parts.any((p) => !_name.hasMatch(p.trim()))) return _nameRule;
+    _newSubfolders.putIfAbsent(folder!.id, () => {}).add(path);
+    subfolder = path;
+    _changed();
+    return null;
+  }
+
+  void pickSubfolder(String path) {
+    subfolder = path;
+    _changed();
   }
 
   // --- changes -----------------------------------------------------------------
 
-  /// New PDFs for the picked unit, into the unit folder under their names
-  /// (a file with the same name is replaced).
-  Future<void> addFiles(List<PickedPdf> picked) =>
-      _uploadAndBuild([for (final f in picked) UploadTask(unit!.id, f, f.name)]);
+  /// New files for the picked folder, under their names (a file with the
+  /// same name is replaced): PDFs into the unit's [subfolder], sheets into
+  /// the APL model. Files of the other kind are left out, with a notice.
+  Future<void> addFiles(List<PickedFile> picked) {
+    final target = folder!;
+    final taken = picked.where((f) => FileKind.of(f.name) == target.kind).toList();
+    if (taken.length < picked.length) {
+      onMessage?.call(target.apl ? 'APL hanya menerima file Excel (.xlsx)' : 'Unit hanya menerima file PDF');
+    }
+    final into = target.apl || subfolder.isEmpty ? '' : '$subfolder/';
+    return _uploadAndBuild([for (final f in taken) UploadTask(target, f, '$into${f.name}')]);
+  }
 
   /// Ganti: [file] puts a new version in place of [old].
-  Future<void> replace(ManualFile old, PickedPdf file) => _uploadAndBuild([UploadTask(unit!.id, file, old.sourcePath)]);
+  Future<void> replace(FolderFile old, PickedFile file) => _uploadAndBuild([UploadTask(folder!, file, old.path)]);
 
-  /// The uploads of the picked unit.
-  List<UploadTask> get unitUploads => [
+  /// The uploads of the picked folder.
+  List<UploadTask> get folderUploads => [
     for (final t in uploads)
-      if (t.unitId == unit?.id) t,
+      if (t.folder == folder) t,
   ];
 
   /// True while a change is being sent: the page's buttons wait.
   bool sending = false;
 
-  Future<void> delete(ManualFile file) async {
+  Future<void> delete(FolderFile file) async {
     // The build refuses a unit left without manuals (server_build.py).
-    if (files.length == 1) {
+    if (!folder!.apl && files.length == 1) {
       onMessage?.call('File terakhir tidak bisa dihapus, gunakan Ganti');
       return;
     }
-    await _run([DeleteFile(file.sourcePath)], '${file.sourcePath.split('/').last} dipindah ke Tempat sampah');
+    await _run([DeleteFile(file.path)], '${file.name} dipindah ke Tempat sampah');
   }
 
   Future<void> saveSpekHapus(String text) async {
@@ -156,7 +266,7 @@ class ManageController extends ChangeNotifier {
   Future<void> rebuild() => _run(const [], 'Bangun ulang dimulai');
 
   Future<void> retry() async {
-    final failed = latestOf(unit!.id);
+    final failed = latestOf(folder!);
     if (failed == null) return;
     await _guard(() async {
       await api.retry(failed.job);
@@ -166,7 +276,7 @@ class ManageController extends ChangeNotifier {
 
   Future<void> restore(TrashItem item) => _guard(() async {
     await api.restore(item);
-    onMessage?.call('${item.name} dipulihkan ke ${item.unit}');
+    onMessage?.call('${item.name} dipulihkan ke ${item.place}');
     await Future.wait([_loadBuilds(), _loadTrash()]);
   });
 
@@ -181,11 +291,10 @@ class ManageController extends ChangeNotifier {
     _changed();
   }
 
-  /// Uploads [tasks] one after another into one job, then builds the unit
-  /// with the files that arrived.
+  /// Uploads [tasks] (all for one folder) one after another into one job,
+  /// then builds the folder with the files that arrived.
   Future<void> _uploadAndBuild(List<UploadTask> tasks) async {
-    final target = unit;
-    if (target == null || tasks.isEmpty) return;
+    if (tasks.isEmpty) return;
     uploads.addAll(tasks);
     _changed();
     String? job;
@@ -216,20 +325,16 @@ class ManageController extends ChangeNotifier {
     }
     if (job != null && puts.isNotEmpty) {
       final count = puts.length == 1 ? (puts.single as PutFile).path.split('/').last : '${puts.length} file';
-      await _run(puts, '$count terupload', unitOf: target, job: job);
+      await _run(puts, '$count terupload', into: tasks.first.folder, job: job);
     }
   }
 
-  /// Sends [actions] for [unitOf] (the picked unit) as one job; false
+  /// Sends [actions] for [into] (the picked folder) as one job; false
   /// when the server did not take it.
-  Future<bool> _run(List<JobAction> actions, String done, {Unit? unitOf, String? job}) {
-    final target = unitOf ?? unit!;
+  Future<bool> _run(List<JobAction> actions, String done, {ServerFolder? into, String? job}) {
+    final target = into ?? folder!;
     return _guard(() async {
-      final started = await api.createJob(
-        job ?? ManageApi.newJobId(now()),
-        UnitPlace(target.id, target.section, target.kelompok),
-        actions,
-      );
+      final started = await api.createJob(job ?? ManageApi.newJobId(now()), target, actions);
       onMessage?.call(started ? done : 'Build tertunda');
       await _loadBuilds();
     });
@@ -288,13 +393,13 @@ class ManageController extends ChangeNotifier {
   }
 
   Future<void> _loadSpekHapus() async {
-    final asked = unit;
-    if (asked == null) return;
+    final asked = folder;
+    if (asked == null || asked.apl) return;
     try {
       final text = await api.spekHapus(asked.id);
-      if (unit == asked) spekHapus = text;
+      if (folder == asked) spekHapus = text;
     } on AuthException {
-      if (unit == asked) spekHapus = '';
+      if (folder == asked) spekHapus = '';
     }
     _changed();
   }

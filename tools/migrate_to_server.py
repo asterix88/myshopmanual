@@ -66,18 +66,26 @@ def main() -> int:
     if missing:
         print("Kunci R2 belum lengkap di r2-keys.bat: " + ", ".join(missing), file=sys.stderr)
         return 1
-    catalog_text = (args.dist / CATALOG).read_text()
-    old = unbuilt_units(json.loads(catalog_text))
+    catalog = json.loads((args.dist / CATALOG).read_text())
+    old = unbuilt_units(catalog)
     if old:
         print("Jalankan update.bat dulu (semua unit), lalu pindah-ke-server.bat lagi. "
               "Unit yang belum: " + ", ".join(old), file=sys.stderr)
         return 1
     bucket = r2.Bucket()
-    if bucket.read_text(CATALOG) != catalog_text:
+    # Compared as data: on Windows the file has CRLF line ends, so the text differs.
+    if json.loads(bucket.read_text(CATALOG)) != catalog:
         print("catalog.json di R2 berbeda dengan dist\\catalog.json: jalankan update.bat dulu.", file=sys.stderr)
         return 1
 
-    for path in settings_files(args.source):
+    files = settings_files(args.source)
+    # The server builds the APL list from the sheets in source/ only.
+    sheets = sum(1 for path in files if path.suffix.lower() == ".xlsx")
+    if sheets < len(catalog.get("apl", [])):
+        print(f"Aplikasi punya {len(catalog['apl'])} APL, tapi hanya {sheets} file .xlsx ditemukan di source\\. "
+              "Taruh APL di source\\APL\\<MODEL>\\ atau source\\SECTION <NAMA>\\APL\\<MODEL>\\", file=sys.stderr)
+        return 1
+    for path in files:
         key = SOURCE + path.relative_to(args.source).as_posix()
         print(f"upload  {key}")
         bucket.upload(path, key)

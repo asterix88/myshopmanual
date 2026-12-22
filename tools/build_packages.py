@@ -960,6 +960,8 @@ def main() -> int:
     parser.add_argument("--list", action="store_true",
                         help="only list the unit folders by section (for update-unit.bat)")
     parser.add_argument("--only", nargs="*", help="build only these unit ids")
+    parser.add_argument("--apl-only", action="store_true",
+                        help="build only the APL sheets; every unit stays as it was (server_build.py)")
     parser.add_argument("--skip-scanned", action="store_true",
                         help="leave out PDFs without a text layer instead of shipping them unsearchable")
     parser.add_argument("--no-ocr", action="store_true",
@@ -990,7 +992,9 @@ def main() -> int:
         return 1
 
     unit_dirs = [unit_dir for unit_dir, _, _ in found]
-    if args.only:
+    if args.apl_only:
+        unit_dirs = []
+    elif args.only:
         # Folder names typed on Windows may differ in case (pc210 vs PC210).
         wanted = {name.strip().upper() for name in args.only}
         unknown = wanted - {d.name.upper() for d in unit_dirs}
@@ -998,7 +1002,7 @@ def main() -> int:
             print(f"folder not found in {args.source}: {', '.join(sorted(unknown))}", file=sys.stderr)
             return 1
         unit_dirs = [d for d in unit_dirs if d.name.upper() in wanted]
-    if not unit_dirs:
+    if not unit_dirs and not args.apl_only:
         print("no unit folders found", file=sys.stderr)
         return 1
 
@@ -1035,7 +1039,7 @@ def main() -> int:
             built[unit_id] = {**unit, **placed(*place[unit_id])}
 
     print("[APL]")
-    apl = build_apl(args.source, args.dist, previous.get("apl", []))
+    apl = build_apl(args.source, args.dist, previous.get("apl", []), now)
     print(f"  {len(apl)} file APL")
 
     catalog = {

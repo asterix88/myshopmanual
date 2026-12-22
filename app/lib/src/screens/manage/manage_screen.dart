@@ -3,32 +3,33 @@ import 'package:http/http.dart' as http;
 
 import '../../admin_api.dart';
 import '../../manage_api.dart';
-import '../../platform/pdf_picker.dart';
+import '../../platform/file_picker.dart';
 import '../../theme.dart';
 import '../../widgets/common.dart';
 import '../desktop/layout.dart' show desktopMinWidth;
 import '../shell.dart';
+import 'folder_files.dart';
 import 'manage_controller.dart';
 import 'server_process.dart';
 import 'server_tree.dart';
 import 'trash_view.dart';
-import 'unit_files.dart';
 
 /// Kelola manual (admins, web on a computer): upload, replace and delete a
-/// unit's PDFs and follow the server build. Three columns: the server's
-/// units, the picked unit's files, and its build.
+/// unit's PDFs or an APL model's Excel sheets, and follow the server build.
+/// Three columns: the server's folders, the picked folder's files, and its
+/// build.
 class ManageScreen extends StatefulWidget {
-  const ManageScreen({super.key, this.api, this.unitId, this.trash = false, this.onPlaceChanged});
+  const ManageScreen({super.key, this.api, this.place, this.trash = false, this.onPlaceChanged});
 
   /// Tests pass their own server.
   final ManageApi? api;
 
   /// Where to open, from the web address; see [ManageController.start].
-  final String? unitId;
+  final String? place;
   final bool trash;
 
   /// See [ManageController.onPlaceChanged].
-  final void Function(String? unitId, {required bool trash})? onPlaceChanged;
+  final void Function(String? place, {required bool trash})? onPlaceChanged;
 
   @override
   State<ManageScreen> createState() => _ManageScreenState();
@@ -47,8 +48,8 @@ class _ManageScreenState extends State<ManageScreen> {
     _c = ManageController(store, widget.api ?? ManageApi(AdminApi(store, _client)))
       ..onMessage = _notify
       ..onPlaceChanged = widget.onPlaceChanged
-      ..start(unitId: widget.unitId, trash: widget.trash);
-    _stopDrops = watchPdfDrops(
+      ..start(place: widget.place, trash: widget.trash);
+    _stopDrops = watchFileDrops(
       onDragging: (on) => setState(() => _dragging = on && _takesDrops),
       onDrop: (files) {
         if (_takesDrops) _c.addFiles(files);
@@ -62,7 +63,7 @@ class _ManageScreenState extends State<ManageScreen> {
   /// build, which runs again when either changes.
   bool _onScreen = true;
 
-  bool get _takesDrops => mounted && _onScreen && _c.unit != null && !_c.showTrash;
+  bool get _takesDrops => mounted && _onScreen && _c.folder != null && !_c.showTrash;
 
   void _notify(String message) {
     if (mounted) ScaffoldMessenger.of(context).showSnackBar(AppSnackBar(content: Text(message)));
@@ -102,7 +103,7 @@ class _ManageScreenState extends State<ManageScreen> {
                       ],
                     ),
                   ),
-                  if (_dragging) _DropOverlay(unit: _c.unit!.id),
+                  if (_dragging) _DropOverlay(into: _c.folder!.label),
                 ],
               ),
             ),
@@ -111,7 +112,7 @@ class _ManageScreenState extends State<ManageScreen> {
 
   List<Widget> _content() {
     if (_c.showTrash) return [Expanded(child: TrashView(controller: _c))];
-    if (_c.unit == null) {
+    if (_c.folder == null) {
       return const [
         Expanded(
           child: EmptyState(icon: Icons.folder_open, title: 'Belum ada unit', message: 'Silakan buat unit baru'),
@@ -119,21 +120,21 @@ class _ManageScreenState extends State<ManageScreen> {
       ];
     }
     return [
-      Expanded(child: UnitFiles(controller: _c)),
+      Expanded(child: FolderFiles(controller: _c)),
       const SizedBox(width: 16),
       SizedBox(
         width: 300,
-        child: ServerProcess(key: ValueKey(_c.unit!.id), controller: _c),
+        child: ServerProcess(key: ValueKey(_c.folder), controller: _c),
       ),
     ];
   }
 }
 
-/// Shown while PDFs are dragged over the page: dropping anywhere uploads.
+/// Shown while files are dragged over the page: dropping anywhere uploads.
 class _DropOverlay extends StatelessWidget {
-  const _DropOverlay({required this.unit});
+  const _DropOverlay({required this.into});
 
-  final String unit;
+  final String into;
 
   @override
   Widget build(BuildContext context) {
@@ -150,7 +151,7 @@ class _DropOverlay extends StatelessWidget {
               border: Border.all(color: AppColors.navy, width: 2),
             ),
             child: Text(
-              'Lepas untuk upload ke $unit',
+              'Lepas untuk upload ke $into',
               style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
             ),
           ),

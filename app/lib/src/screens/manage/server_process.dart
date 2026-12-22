@@ -7,8 +7,8 @@ import '../../widgets/common.dart';
 import '../desktop/layout.dart' show clockTime, shortDate;
 import 'manage_controller.dart';
 
-/// The right column: the unit's last build step by step, Sembunyikan dari
-/// Standar (spek-hapus.txt) and Riwayat.
+/// The right column: the folder's last build step by step, for a unit
+/// Sembunyikan dari Standar (spek-hapus.txt), and Riwayat.
 class ServerProcess extends StatelessWidget {
   const ServerProcess({super.key, required this.controller});
 
@@ -16,15 +16,14 @@ class ServerProcess extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final unit = controller.unit!.id;
+    final folder = controller.folder!;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _BuildCard(unit: unit, status: controller.latestOf(unit), controller: controller),
+        _BuildCard(folder: folder, status: controller.latestOf(folder), controller: controller),
+        if (!folder.apl) ...[const SizedBox(height: 12), _SpekHapusCard(controller: controller)],
         const SizedBox(height: 12),
-        _SpekHapusCard(controller: controller),
-        const SizedBox(height: 12),
-        _HistoryCard(history: controller.historyOf(unit)),
+        _HistoryCard(history: controller.historyOf(folder)),
       ],
     );
   }
@@ -38,9 +37,9 @@ const _titleStyle = TextStyle(fontSize: 15, fontWeight: FontWeight.w600);
 enum _Mark { done, now, fail, todo }
 
 class _BuildCard extends StatelessWidget {
-  const _BuildCard({required this.unit, required this.status, required this.controller});
+  const _BuildCard({required this.folder, required this.status, required this.controller});
 
-  final String unit;
+  final ServerFolder folder;
   final BuildStatus? status;
   final ManageController controller;
 
@@ -62,7 +61,7 @@ class _BuildCard extends StatelessWidget {
       _ when b.running => ('Berjalan', AppColors.amberSoft, AppColors.amber),
       _ => ('Selesai', AppColors.greenSoft, AppColors.green),
     };
-    final sub = b == null ? '$unit · belum pernah diproses' : '$unit · ${_when(b.updatedAt)}';
+    final sub = '${folder.label} · ${b == null ? 'belum pernah diproses' : _when(b.updatedAt)}';
     return AppCard(
       padding: _cardPadding,
       child: Column(
@@ -78,7 +77,7 @@ class _BuildCard extends StatelessWidget {
           const SizedBox(height: 14),
           for (final step in BuildStep.values)
             _StepRow(
-              label: step.label,
+              label: step.label(apl: folder.apl),
               mark: _markOf(step),
               message: b?.message ?? '',
               last: step == BuildStep.values.last,
@@ -91,7 +90,7 @@ class _BuildCard extends StatelessWidget {
               icon: const AppIcon(AppGlyph.refresh, size: 16, color: Colors.white),
               label: const Text('Coba lagi'),
             )
-          else
+          else if (!folder.apl)
             OutlinedButton.icon(
               key: const Key('manage-rebuild'),
               onPressed: (b?.running ?? false) || controller.sending ? null : controller.rebuild,

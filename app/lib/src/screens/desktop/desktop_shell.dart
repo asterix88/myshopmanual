@@ -223,7 +223,7 @@ class _DesktopShellState extends State<DesktopShell> with WidgetsBindingObserver
         _openPage(switch (place) {
           '' => ToolPages.manuals(),
           'sampah' => ToolPages.manuals(trash: true),
-          _ => ToolPages.manuals(unitId: place),
+          _ => ToolPages.manuals(place: place),
         });
         if (place.isNotEmpty) WebAddress.pagePlace.value = webPath(parts);
       case 'quiz' when rest == 'unit':

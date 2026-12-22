@@ -23,21 +23,22 @@ abstract final class ToolPages {
   static const apl = ToolPage('apl', _apl);
   static const profile = ToolPage('profil', profileScreen, width: 960);
 
-  /// Kelola manual at a unit or the trash (/admin/kelola-manual/sampah);
-  /// the address follows the unit picked inside.
-  static ToolPage manuals({String? unitId, bool trash = false}) => ToolPage(
+  /// Kelola manual at a folder (/admin/kelola-manual/PC210-10M0,
+  /// .../apl/TRACK/PC210) or the trash (.../sampah); the address follows
+  /// the folder picked inside.
+  static ToolPage manuals({String? place, bool trash = false}) => ToolPage(
     'admin/${AdminPage.manuals.slug}',
-    (_) => ManageScreen(unitId: unitId, trash: trash, onPlaceChanged: _showManualsPlace),
+    (_) => ManageScreen(place: place, trash: trash, onPlaceChanged: _showManualsPlace),
     width: 1600,
   );
 
-  static void _showManualsPlace(String? unitId, {required bool trash}) {
+  static void _showManualsPlace(String? place, {required bool trash}) {
     final base = ['admin', AdminPage.manuals.slug];
     WebAddress.pagePlace.value = trash
         ? webPath([...base, 'sampah'])
-        : unitId == null
+        : place == null
             ? null
-            : webPath([...base, unitId]);
+            : webPath([...base, ...place.split('/')]);
   }
 
   /// An admin page; null for Data Cetok Online, a dialog.

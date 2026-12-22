@@ -565,6 +565,9 @@ class AplEntry {
     this.model = '',
     this.section = '',
     this.json,
+    this.file = '',
+    this.size = 0,
+    this.updatedAt,
   });
 
   factory AplEntry.fromJson(Map<String, dynamic> j) => AplEntry(
@@ -576,6 +579,9 @@ class AplEntry {
         model: (j['model'] as String?) ?? '',
         section: (j['section'] as String?) ?? '',
         json: j['json'] is Map ? RemoteFile.fromJson(j['json'] as Map<String, dynamic>) : null,
+        file: (j['file'] as String?) ?? '',
+        size: (j['size'] as num?)?.toInt() ?? 0,
+        updatedAt: DateTime.tryParse(j['updated_at'] as String? ?? ''),
       );
 
   final String id;
@@ -598,6 +604,12 @@ class AplEntry {
 
   /// The sheet data on the server.
   final RemoteFile? json;
+
+  /// The Excel file's name in its model folder, its size and when it last
+  /// changed (Kelola manual); 0 and null in catalogs made before.
+  final String file;
+  final int size;
+  final DateTime? updatedAt;
 
   /// The model used to group the list and limit Cari (PC210).
   String get group => model.isNotEmpty ? model : unit;
