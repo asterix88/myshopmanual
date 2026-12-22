@@ -5,7 +5,9 @@
 export const INBOX = "inbox/";
 
 export type Action =
-  | { op: "put"; path: string; object: string }
+  // password: a PDF locked by its author, opened only to build the search
+  // index (server_build.py); the PDF stays locked.
+  | { op: "put"; path: string; object: string; password?: string }
   | { op: "delete"; path: string }
   | { op: "settings"; spek_hapus?: string; name?: string };
 
@@ -51,7 +53,8 @@ export function cleanActions(job: string, raw: unknown, apl = false): Action[] |
     if (!path) return `Nama file tidak valid: ${String(a?.path ?? "")}`;
     if (a?.op === "delete") actions.push({ op: "delete", path });
     else if (a?.op === "put" && String(a.object ?? "").startsWith(`${INBOX}${job}/`)) {
-      actions.push({ op: "put", path, object: String(a.object) });
+      const password = typeof a.password === "string" && !apl ? a.password.slice(0, 200) : "";
+      actions.push({ op: "put", path, object: String(a.object), ...(password ? { password } : {}) });
     } else return "Perubahan tidak dikenal";
   }
   return actions;

@@ -177,7 +177,7 @@ def safe_path(folder: Path, rel: str, suffix: str = ".pdf") -> Path:
 
 def apply_actions(folder: Path, actions: list[dict], fetch, suffix: str = ".pdf") -> None:
     """Changes a unit (or APL model) folder as a job asks; fetch(object,
-    target) downloads an upload. All or nothing: every upload is fetched
+    target, password) downloads an upload. All or nothing: every upload is fetched
     and checked and every path looked at before the folder changes, so a
     job that cannot be done leaves it as it was for the other jobs."""
     folder.mkdir(parents=True, exist_ok=True)
@@ -189,7 +189,7 @@ def apply_actions(folder: Path, actions: list[dict], fetch, suffix: str = ".pdf"
                 target = safe_path(folder, action["path"], suffix)
                 staged = Path(staging) / str(n) / target.name  # the name shows in fetch's messages
                 staged.parent.mkdir()
-                fetch(action["object"], staged)
+                fetch(action["object"], staged, action.get("password"))
                 steps.append((op, target, staged))
                 puts.add(target)
             elif op == "delete":
@@ -262,9 +262,10 @@ def catalog_problems(old: dict, new: dict, built: set[str],
     return problems
 
 
-def pdf_problems(dist: Path, old: dict, new: dict, built: set[str]) -> list[str]:
+def pdf_problems(dist: Path, old: dict, new: dict, built: set[str], passwords: dict[str, str]) -> list[str]:
     """Opens every new or changed PDF of the built units: same page count as
-    the index says, every page loads, searchable ones have text."""
+    the index says, every page loads, searchable ones have text. A locked
+    one opens with its password (job_passwords)."""
     import pymupdf
 
     before = catalog_paths(old)
@@ -279,6 +280,9 @@ def pdf_problems(dist: Path, old: dict, new: dict, built: set[str]) -> list[str]
                 continue
             try:
                 with pymupdf.open(dist / key) as doc:
+                    if doc.needs_pass and not doc.authenticate(passwords.get(f"{unit['id']}/{name}", "")):
+                        problems.append(f"{name}: dikunci password")
+                        continue
                     if doc.page_count != f["pages"] or doc.page_count == 0:
                         problems.append(f"{name}: terbaca {doc.page_count} dari {f['pages']} halaman")
                         continue
@@ -354,31 +358,39 @@ class Run:
                 if key and not (self.dist / key).exists():
                     self.bucket.download(key, self.dist / key)
 
-    def fetch_upload(self, key: str, target: Path) -> None:
-        """Downloads a PDF or APL sheet uploaded for a job, refusing one that does not open."""
+    def fetch_upload(self, key: str, target: Path, password: str | None = None) -> None:
+        """Downloads a PDF or APL sheet uploaded for a job, refusing one that
+        does not open, or is locked and the job has no right password for it."""
         self.bucket.download(key, target)
         try:
             if target.suffix.lower() == ".xlsx":
                 import openpyxl
 
                 openpyxl.load_workbook(target, read_only=True).close()
-            else:
-                import pymupdf
+                return
+            import pymupdf
 
-                with pymupdf.open(target) as doc:
-                    locked = doc.needs_pass
+            with pymupdf.open(target) as doc:
+                # Opens, but no page can be read without the password.
+                locked = doc.needs_pass
+                unlocked = not locked or (password is not None and doc.authenticate(password))
         except Exception:
             kind = "Excel" if target.suffix.lower() == ".xlsx" else "PDF"
             raise JobError(f"{target.name} rusak atau bukan {kind}") from None
-        # Opens, but no page can be read without the password.
-        if target.suffix.lower() == ".pdf" and locked:
+        if locked and password is None:
             raise JobError(f"{target.name} dikunci password")
+        if not unlocked:
+            raise JobError(f"Password {target.name} salah")
 
-    def build(self, units: list[str]) -> None:
-        """build_packages.py on [units]; with none, only the APL sheets."""
+    def build(self, units: list[str], passwords: dict[str, str]) -> None:
+        """build_packages.py on [units]; with none, only the APL sheets.
+        passwords: the locked PDFs uploaded this run (see job_passwords)."""
         only = ["--only", *units] if units else ["--apl-only"]
-        subprocess.run([sys.executable, str(TOOLS / "build_packages.py"), str(self.source), str(self.dist),
-                        *only], check=True)
+        with tempfile.TemporaryDirectory() as tmp:
+            secret = Path(tmp) / "passwords.json"
+            secret.write_text(json.dumps(passwords), encoding="utf-8")
+            subprocess.run([sys.executable, str(TOOLS / "build_packages.py"), str(self.source), str(self.dist),
+                            *only, "--passwords", str(secret)], check=True)
 
     def publish(self, old: dict, new: dict, built: set[str]) -> list[str]:
         """Uploads the build like update.bat; returns the PDFs uploaded."""
@@ -439,6 +451,14 @@ class Run:
                 self.bucket.upload(path, OCR_CACHE + path.name)
 
 
+def job_passwords(jobs: list[Job]) -> dict[str, str]:
+    """{"UNIT/path in the unit folder": password} of the locked PDFs the
+    jobs upload. Kept only in the job (inbox/, removed once published),
+    never in the catalog or the settings."""
+    return {f"{job.unit}/{a['path']}": a["password"]
+            for job in jobs if not job.apl for a in job.actions if a.get("op") == "put" and "password" in a}
+
+
 def apply_jobs(bucket, jobs: list[Job], folders: dict[str, Path], built: set[str], fetch) -> list[Job]:
     """Applies each job to its folder. A job that cannot be done (a broken
     upload, a missing file) fails alone and changes nothing; a unit whose
@@ -487,11 +507,13 @@ def run(bucket, work: Path, extra_units: list[str]) -> int:
         jobs = apply_jobs(bucket, jobs, folders, built, job_run.fetch_upload)
         if not jobs and not extra_units:
             return 1
-        job_run.build(sorted(built))
+        passwords = job_passwords(jobs)
+        job_run.build(sorted(built), passwords)
 
         mark("verifying")
         new = json.loads((job_run.dist / CATALOG).read_text())
-        problems = catalog_problems(old, new, built, apl_changes(jobs)) + pdf_problems(job_run.dist, old, new, built)
+        problems = (catalog_problems(old, new, built, apl_changes(jobs))
+                    + pdf_problems(job_run.dist, old, new, built, passwords))
         if problems:
             raise JobError("; ".join(problems))
 

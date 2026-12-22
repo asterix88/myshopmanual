@@ -41,6 +41,8 @@ test("actions: put only its own uploads, settings trimmed", () => {
   assert.equal(typeof cleanActions(job, [{ op: "put", path: "a.pdf", object: "inbox/other/1.pdf" }]), "string");
   assert.equal(typeof cleanActions(job, [{ op: "delete", path: "../a.pdf" }]), "string");
   assert.equal(typeof cleanActions(job, "x"), "string");
+  assert.deepEqual(cleanActions(job, [{ op: "put", path: "a.pdf", object: `inbox/${job}/1.pdf`, password: "rahasia" }]),
+    [{ op: "put", path: "a.pdf", object: `inbox/${job}/1.pdf`, password: "rahasia" }]);
 });
 
 test("summary says what a job asked, for Riwayat", () => {
