@@ -80,7 +80,7 @@ async function listAll(env: ManageEnv, prefix: string): Promise<R2Object[]> {
 async function uploadStart(env: ManageEnv, b: Record<string, unknown>) {
   const job = b.job ? String(b.job) : newJobId();
   if (!JOB_ID.test(job)) return json({ error: "bad_request", message: "Permintaan upload tidak valid" }, 400);
-  if (!cleanPath(b.file)) return json({ error: "bad_request", message: "Hanya file PDF yang bisa diupload" }, 400);
+  if (!cleanPath(b.file)) return json({ error: "bad_request", message: "Hanya file PDF" }, 400);
   const key = `${INBOX}${job}/${crypto.randomUUID().slice(0, 8)}.pdf`;
   const upload = await env.BUCKET.createMultipartUpload(key, { httpMetadata: { contentType: "application/pdf" } });
   return json({ job, key, upload_id: upload.uploadId });
@@ -147,7 +147,7 @@ async function createJob(env: ManageEnv, b: Record<string, unknown>, by: string,
 async function retry(env: ManageEnv, b: Record<string, unknown>, by: string) {
   const job = String(b.job ?? "");
   const spec = JOB_ID.test(job) ? await readJson<JobSpec>(env, `${INBOX}${job}/job.json`) : null;
-  if (!spec) return json({ error: "not_found", message: "File upload sudah terhapus otomatis (lebih dari 7 hari). Silakan upload lagi" }, 404);
+  if (!spec) return json({ error: "not_found", message: "File upload sudah kedaluwarsa, upload ulang" }, 404);
   await writeStatus(env, job, { unit: spec.unit, by, summary: spec.summary ?? "" }, "queued");
   return json({ job, started: await startBuild(env) });
 }
@@ -177,7 +177,7 @@ async function restore(env: ManageEnv, b: Record<string, unknown>, by: string) {
   const object = key.startsWith(TRASH) ? await env.BUCKET.get(key) : null;
   const m = object?.customMetadata ?? {};
   if (!object || !m.unit || !cleanPath(m.source_path)) {
-    return json({ error: "not_found", message: "Alamat asal file ini tidak tercatat. Silakan upload ulang" }, 404);
+    return json({ error: "not_found", message: "Lokasi asal file tidak tercatat" }, 404);
   }
   const job = newJobId();
   const target = `${INBOX}${job}/restore.pdf`;

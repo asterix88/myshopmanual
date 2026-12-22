@@ -86,11 +86,7 @@ class _ManageScreenState extends State<ManageScreen> {
         shape: Border(bottom: BorderSide(color: AppColors.line)),
       ),
       body: MediaQuery.sizeOf(context).width < desktopMinWidth
-          ? const EmptyState(
-              icon: Icons.computer,
-              title: 'Buka di komputer',
-              message: 'Kelola manual butuh layar lebar. Silakan buka di laptop atau PC',
-            )
+          ? const EmptyState(icon: Icons.computer, title: 'Buka di komputer', message: 'Halaman ini butuh layar lebar')
           : ListenableBuilder(
               listenable: _c,
               builder: (context, _) => Stack(

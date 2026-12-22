@@ -349,10 +349,7 @@ class _NewUnitDialogState extends State<_NewUnitDialog> {
               onChanged: (f) => setState(() => _folder = f),
             ),
             const SizedBox(height: 10),
-            Text(
-              'Unit tersimpan dan muncul di aplikasi setelah PDF pertama selesai diproses',
-              style: TextStyle(fontSize: 12, color: AppColors.muted),
-            ),
+            Text('Unit muncul setelah PDF pertama diproses', style: TextStyle(fontSize: 12, color: AppColors.muted)),
           ],
         ),
       ),

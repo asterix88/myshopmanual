@@ -64,7 +64,7 @@ class _DropZone extends StatelessWidget {
                         text: 'pilih file',
                         style: TextStyle(color: AppColors.navy, fontWeight: FontWeight.w600),
                       ),
-                      TextSpan(text: ' · masuk ke $unit. Nama file yang sama menggantikan file lama'),
+                      TextSpan(text: ' · masuk ke $unit'),
                     ],
                   ),
                 ),
@@ -168,7 +168,7 @@ class _FileTable extends StatelessWidget {
       context: context,
       builder: (context) => AlertDialog(
         title: Text('Hapus $name?'),
-        content: const Text('File hilang dari aplikasi dan disimpan di Tempat sampah selama 30 hari'),
+        content: const Text('Disimpan di Tempat sampah selama 30 hari'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Batal')),
           FilledButton(
