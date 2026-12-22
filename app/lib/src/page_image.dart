@@ -8,6 +8,7 @@ import 'package:pdfrx/pdfrx.dart';
 
 import 'diagnostics.dart';
 import 'models.dart';
+import 'pdf_ready.dart';
 import 'platform/io.dart';
 import 'store.dart';
 
@@ -714,7 +715,8 @@ Future<List<int>> findLargeSheets(AppStore store, ManualFile file) => _oneAtATim
 /// not in the PDF viewer's cache file: the viewer may have the same manual
 /// open, and two readers of one cache file corrupt it (blank pages, then a
 /// crash inside PDFium).
-Future<PdfDocument> _open(AppStore store, ManualFile file) {
+Future<PdfDocument> _open(AppStore store, ManualFile file) async {
+  await pdfReady;
   if (store.isDownloaded(file.key)) return PdfDocument.openFile(store.pdfPath(file));
   // The browser fetches the pieces itself.
   if (kIsWeb) {

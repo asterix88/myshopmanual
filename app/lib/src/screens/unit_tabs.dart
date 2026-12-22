@@ -3,6 +3,7 @@ import 'package:pdfrx/pdfrx.dart';
 
 import '../models.dart';
 import '../page_image.dart';
+import '../pdf_ready.dart';
 import '../platform/runtime.dart';
 import '../store.dart';
 import '../theme.dart';
@@ -453,14 +454,16 @@ class _SpecViewerScreenState extends State<SpecViewerScreen> {
           ],
         ),
       ),
-      body: PdfViewer(
-        localPdf(widget.path),
-        controller: _controller,
-        initialPageNumber: widget.page,
-        params: PdfViewerParams(
-          backgroundColor: AppColors.viewerBackground,
-          margin: 8,
-          sizeDelegateProvider: const PdfViewerSizeDelegateProviderLegacy(maxScale: 16),
+      body: AfterPdfReady(
+        child: PdfViewer(
+          localPdf(widget.path),
+          controller: _controller,
+          initialPageNumber: widget.page,
+          params: PdfViewerParams(
+            backgroundColor: AppColors.viewerBackground,
+            margin: 8,
+            sizeDelegateProvider: const PdfViewerSizeDelegateProviderLegacy(maxScale: 16),
+          ),
         ),
       ),
       bottomNavigationBar: Container(

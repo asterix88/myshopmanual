@@ -9,6 +9,7 @@ import 'src/apl_widget.dart';
 import 'src/diagnostics.dart';
 import 'src/error_reports.dart';
 import 'src/keep_alive.dart';
+import 'src/pdf_ready.dart';
 import 'src/platform/io.dart';
 import 'src/platform/runtime.dart';
 import 'src/quiz_reminders.dart';
@@ -37,7 +38,7 @@ Future<void> main() async {
   // The web version loads PDFium (5 MB) while the first page shows; opening a
   // PDF waits for it. The phone has it built in.
   if (kIsWeb) {
-    unawaited(pdfrxFlutterInitialize());
+    pdfReady = pdfrxFlutterInitialize();
   } else {
     await pdfrxFlutterInitialize();
   }
