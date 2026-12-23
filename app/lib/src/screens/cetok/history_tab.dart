@@ -101,6 +101,7 @@ class _HistoryTabState extends State<HistoryTab> {
   }
 
   Future<void> _pickKind() async {
+    dropFocus();
     final picked = await showModalBottomSheet<(CetokKind?,)>(
       context: context,
       showDragHandle: true,
@@ -187,23 +188,33 @@ class _HistoryTabState extends State<HistoryTab> {
             },
           ),
         ),
-        UnitChips(units: widget.cetok.units, picked: widget.units),
         Padding(
-          padding: const EdgeInsets.fromLTRB(18, 10, 16, 8),
+          padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Row(
             children: [
-              Expanded(
-                child: Text(
-                  total == null ? '' : countWithUnits(total, 'riwayat', widget.units.value),
-                  style: TextStyle(fontSize: 12, color: AppColors.muted),
+              Flexible(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: UnitFilter(units: widget.cetok.units, picked: widget.units),
                 ),
               ),
+              const SizedBox(width: 8),
               _KindButton(
                 label: _kind == null ? 'Semua jenis' : kindLabel(_kind!),
                 active: _kind != null,
                 onTap: _pickKind,
               ),
             ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(18, 10, 16, 8),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Text(
+              total == null ? '' : countWithUnits(total, 'riwayat', widget.units.value),
+              style: TextStyle(fontSize: 12, color: AppColors.muted),
+            ),
           ),
         ),
         Expanded(

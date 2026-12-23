@@ -7,6 +7,7 @@ import '../../store.dart';
 import '../../theme.dart';
 import '../../widgets/app_icons.dart';
 import '../../widgets/common.dart';
+import '../../widgets/doc_preview.dart';
 import '../../widgets/excavator_loader.dart';
 import '../../widgets/unit_icon.dart';
 import '../home_screen.dart';
@@ -346,7 +347,7 @@ class _UpdatesCard extends StatelessWidget {
                   decoration: BoxDecoration(border: Border(top: BorderSide(color: AppColors.divider))),
                   child: Row(
                     children: [
-                      DocTile(docGlyph(u.file), size: 32),
+                      DocPreview(path: store.readyThumbPath(u.file), glyph: docGlyph(u.file), size: 36),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Column(

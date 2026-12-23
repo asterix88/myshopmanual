@@ -26,19 +26,18 @@ import 'cetok/stock_tab.dart';
 import 'cetok/style.dart';
 import 'cetok/take_form.dart';
 import 'cetok/unavailable.dart';
+import 'cetok/widgets.dart';
 import 'shell.dart';
 
 /// Opens Cetok Online of the section in use; with [search] the search box
 /// gets the keyboard. A section without its own Cetok yet gets
 /// "Fitur sedang dalam tahap pengembangan".
-Future<void> openCetok(BuildContext context, {bool search = false}) => Navigator.of(context).push(
-  MaterialPageRoute(builder: (_) => cetokPage(StoreScope.read(context), search: search)),
-);
+Future<void> openCetok(BuildContext context, {bool search = false}) =>
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => cetokPage(StoreScope.read(context), search: search)));
 
 /// The Cetok Online page of the section in use.
-Widget cetokPage(AppStore store, {bool search = false}) => store.cetokSite == null
-    ? CetokUnavailableScreen(section: store.cetokSection)
-    : CetokScreen(focusSearch: search);
+Widget cetokPage(AppStore store, {bool search = false}) =>
+    store.cetokSite == null ? CetokUnavailableScreen(section: store.cetokSection) : CetokScreen(focusSearch: search);
 
 /// Cetok Online inside MyManual: Stok (look up and open a part), Ambil,
 /// Transfer, Input and Riwayat, using the same database functions as the website.
@@ -85,18 +84,22 @@ class _CetokScreenState extends State<CetokScreen> {
     setState(() => _tab = tab);
   }
 
-  void _openPart(CetokPart part) => showPartSheet(
-        context,
-        part,
-        onTake: (p) {
-          _takePart.value = p;
-          _go(1);
-        },
-        onMove: (p) {
-          _movePart.value = p;
-          _go(2);
-        },
-      );
+  void _openPart(CetokPart part) {
+    // Otherwise the search box takes the keyboard back when the sheet closes.
+    dropFocus();
+    showPartSheet(
+      context,
+      part,
+      onTake: (p) {
+        _takePart.value = p;
+        _go(1);
+      },
+      onMove: (p) {
+        _movePart.value = p;
+        _go(2);
+      },
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -128,10 +131,22 @@ class _CetokScreenState extends State<CetokScreen> {
                       active: _tab == 0,
                       child: StockTab(cetok: cetok, focusSearch: widget.focusSearch, onOpen: _openPart, units: _units),
                     ),
-                    _TabEntrance(active: _tab == 1, child: TakeForm(cetok: cetok, choice: _takePart)),
-                    _TabEntrance(active: _tab == 2, child: MoveForm(cetok: cetok, choice: _movePart)),
-                    _TabEntrance(active: _tab == 3, child: AddForm(cetok: cetok)),
-                    _TabEntrance(active: _tab == 4, child: HistoryTab(cetok: cetok, units: _units, active: _tab == 4)),
+                    _TabEntrance(
+                      active: _tab == 1,
+                      child: TakeForm(cetok: cetok, choice: _takePart),
+                    ),
+                    _TabEntrance(
+                      active: _tab == 2,
+                      child: MoveForm(cetok: cetok, choice: _movePart),
+                    ),
+                    _TabEntrance(
+                      active: _tab == 3,
+                      child: AddForm(cetok: cetok),
+                    ),
+                    _TabEntrance(
+                      active: _tab == 4,
+                      child: HistoryTab(cetok: cetok, units: _units, active: _tab == 4),
+                    ),
                   ],
                 ),
               ),
@@ -184,14 +199,16 @@ class _Header extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('Cetok Online',
-                        style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: Colors.white, height: 1.2)),
+                    const Text(
+                      'Cetok Online',
+                      style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: Colors.white, height: 1.2),
+                    ),
                     Text(
                       cetok.loading
                           ? 'Memperbarui stok…'
                           : cetok.updated == null
-                              ? 'Stok part gudang'
-                              : 'Diperbarui ${stockTime(cetok.updated!)}',
+                          ? 'Stok part gudang'
+                          : 'Diperbarui ${stockTime(cetok.updated!)}',
                       style: const TextStyle(fontSize: 12, color: cetokNavySoft),
                     ),
                   ],
@@ -319,7 +336,10 @@ class _Segment extends StatelessWidget {
                   children: [
                     Icon(icon, size: 19, color: color),
                     const SizedBox(height: 2),
-                    Text(label, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: color)),
+                    Text(
+                      label,
+                      style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: color),
+                    ),
                   ],
                 ),
               ),
@@ -361,10 +381,10 @@ class _TabEntranceState extends State<_TabEntrance> with SingleTickerProviderSta
 
   @override
   Widget build(BuildContext context) => FadeTransition(
-        opacity: _a,
-        child: SlideTransition(
-          position: Tween(begin: const Offset(0.05, 0), end: Offset.zero).animate(_a),
-          child: widget.child,
-        ),
-      );
+    opacity: _a,
+    child: SlideTransition(
+      position: Tween(begin: const Offset(0.05, 0), end: Offset.zero).animate(_a),
+      child: widget.child,
+    ),
+  );
 }
