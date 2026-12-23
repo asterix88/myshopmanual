@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../models.dart';
+import '../../platform/browser_download.dart';
+import '../../public_downloads.dart';
 import '../../store.dart';
 import '../../theme.dart';
 import '../../widgets/app_icons.dart';
@@ -10,6 +12,7 @@ import '../../widgets/unit_icon.dart';
 import '../home_menu.dart';
 import '../home_screen.dart';
 import '../shell.dart';
+import '../unit_screen.dart' show isCat;
 import '../viewer_screen.dart';
 import 'layout.dart';
 import 'web_address.dart';
@@ -134,7 +137,13 @@ class _DesktopUnitScreenState extends State<DesktopUnitScreen> {
                         MouseRegion(
                           onEnter: (_) => setState(() => _hover = i),
                           onExit: (_) => setState(() => _hover = null),
-                          child: _DocRow(file: f, store: store, hover: _hover == i, last: i == shown.length - 1),
+                          child: _DocRow(
+                            file: f,
+                            store: store,
+                            hover: _hover == i,
+                            last: i == shown.length - 1,
+                            canSave: !isCat(unit),
+                          ),
                         ),
                     ],
                   ),
@@ -287,7 +296,7 @@ class _Chip extends StatelessWidget {
 
 /// Column widths of the table, shared by the head row and the rows.
 const _flex = [6, 2, 1, 1, 2];
-const _actionWidth = 88.0;
+const _actionWidth = 132.0;
 
 class _HeadRow extends StatelessWidget {
   const _HeadRow();
@@ -310,12 +319,21 @@ class _HeadRow extends StatelessWidget {
 }
 
 class _DocRow extends StatelessWidget {
-  const _DocRow({required this.file, required this.store, required this.hover, required this.last});
+  const _DocRow({
+    required this.file,
+    required this.store,
+    required this.hover,
+    required this.last,
+    required this.canSave,
+  });
 
   final ManualFile file;
   final AppStore store;
   final bool hover;
   final bool last;
+
+  /// Whether the PDF may be saved; CAT's SIS books stay inside the app.
+  final bool canSave;
 
   @override
   Widget build(BuildContext context) {
@@ -370,17 +388,7 @@ class _DocRow extends StatelessWidget {
               ),
               Expanded(
                 flex: _flex[1],
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
-                    decoration: BoxDecoration(color: AppColors.navySoft, borderRadius: BorderRadius.circular(999)),
-                    child: Text(
-                      file.type.label,
-                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.navy),
-                    ),
-                  ),
-                ),
+                child: Text(file.type.label, style: cell),
               ),
               Expanded(flex: _flex[2], child: Text(file.pages == 0 ? '-' : '${file.pages}', style: cell)),
               Expanded(flex: _flex[3], child: Text(formatSize(file.pdf.size), style: cell)),
@@ -390,25 +398,94 @@ class _DocRow extends StatelessWidget {
               ),
               SizedBox(
                 width: _actionWidth,
-                child: Align(
-                  alignment: Alignment.centerRight,
-                  child: hover
-                      ? FilledButton(
-                          style: FilledButton.styleFrom(
-                            minimumSize: const Size(72, 36),
-                            padding: const EdgeInsets.symmetric(horizontal: 14),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                          ),
-                          onPressed: () => openViewer(context, file),
-                          child: const Text('Buka'),
-                        )
-                      : Icon(Icons.chevron_right, color: AppColors.faint),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    if (canSave) _SaveButton(file: file, store: store),
+                    const SizedBox(width: 4),
+                    SizedBox(
+                      width: 72,
+                      child: hover
+                          ? FilledButton(
+                              style: FilledButton.styleFrom(
+                                minimumSize: const Size(72, 36),
+                                padding: const EdgeInsets.symmetric(horizontal: 14),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                              ),
+                              onPressed: () => openViewer(context, file),
+                              child: const Text('Buka'),
+                            )
+                          : Align(
+                              alignment: Alignment.centerRight,
+                              child: Icon(Icons.chevron_right, color: AppColors.faint),
+                            ),
+                    ),
+                  ],
                 ),
               ),
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+class _SaveButton extends StatefulWidget {
+  const _SaveButton({required this.file, required this.store});
+
+  final ManualFile file;
+  final AppStore store;
+
+  @override
+  State<_SaveButton> createState() => _SaveButtonState();
+}
+
+class _SaveButtonState extends State<_SaveButton> {
+  /// Share received, while saving.
+  double? _progress;
+
+  Future<void> _save() async {
+    final file = widget.file;
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _progress = 0);
+    try {
+      await saveToBrowser(
+        widget.store.pdfUri(file),
+        headers: widget.store.sessionHeaders,
+        fileName: PublicDownloads.fileName(file.title),
+        onProgress: (got) {
+          if (mounted) setState(() => _progress = got / file.pdf.size);
+        },
+      );
+    } on Object catch (e) {
+      debugPrint('save ${file.key} failed: $e');
+      messenger.showSnackBar(const AppSnackBar(content: Text('Gagal mengunduh. Coba lagi')));
+    } finally {
+      if (mounted) setState(() => _progress = null);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final progress = _progress;
+    if (progress != null) {
+      return Tooltip(
+        message: 'Mengunduh ${(progress * 100).round()}%',
+        child: SizedBox.square(
+          dimension: 36,
+          child: Padding(
+            padding: const EdgeInsets.all(9),
+            child: CircularProgressIndicator(value: progress, strokeWidth: 2.5, color: AppColors.navy),
+          ),
+        ),
+      );
+    }
+    return IconButton(
+      key: Key('save-${widget.file.key}'),
+      tooltip: 'Unduh PDF',
+      onPressed: _save,
+      icon: Icon(Icons.download_rounded, size: 22, color: AppColors.navy),
     );
   }
 }

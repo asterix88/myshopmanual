@@ -130,12 +130,17 @@ class _MenuButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // No tooltip: it would cover the first item below.
-    return Semantics(
-      label: 'Menu',
-      button: true,
-      child: IconButton(
-        onPressed: onTap,
-        icon: const AppIcon(AppGlyph.menu, size: 24, color: Colors.white),
+    // As wide as a rail icon's box, so ☰ sits on the same line as the icons.
+    return SizedBox(
+      width: DesktopSideMenu.railWidth - 24,
+      height: 44,
+      child: Semantics(
+        label: 'Menu',
+        button: true,
+        child: IconButton(
+          onPressed: onTap,
+          icon: const AppIcon(AppGlyph.menu, size: 24, color: Colors.white),
+        ),
       ),
     );
   }
