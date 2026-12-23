@@ -79,20 +79,44 @@ void main() {
   Future<void> shot(String name) =>
       expectLater(find.byType(MaterialApp), matchesGoldenFile('screenshots/${dark ? 'd_' : ''}cetok_$name.png'));
 
-  testWidgets('1 stok beberapa unit', (tester) async {
-    await open(tester);
-    for (var i = 0; i < 30 && find.byKey(const ValueKey('unit-PC500LC-10R')).evaluate().isEmpty; i++) {
+  Future<void> pick(WidgetTester tester, List<String> units, {bool history = false, bool apply = true}) async {
+    for (var i = 0; i < 30 && find.text('RPS SENSOR PC500/D155').evaluate().isEmpty; i++) {
       await settle(tester, 1);
     }
-    await tester.tap(find.byKey(const ValueKey('unit-PC500LC-10R')).first);
-    await settle(tester, 2);
-    await tester.tap(find.byKey(const ValueKey('unit-PC2000-11R')).first);
+    final button = find.byKey(const Key('cetok-unit'));
+    await tester.tap(history ? button.last : button.first);
     await settle(tester);
-    await shot('1_stok_unit');
+    for (final u in units) {
+      await tester.tap(find.byKey(ValueKey('unit-$u')));
+      await settle(tester, 1);
+    }
+    await settle(tester, 2);
+    if (apply) {
+      await tester.tap(find.byKey(const Key('cetok-unit-apply')));
+      await settle(tester);
+    }
+  }
+
+  testWidgets('0 stok', (tester) async {
+    await open(tester);
+    await shot('0_stok');
+  });
+
+  testWidgets('1 lembar unit', (tester) async {
+    await open(tester);
+    await pick(tester, ['PC500LC-10R', 'D155A-6R'], apply: false);
+    await shot('1_lembar_unit');
+  });
+
+  testWidgets('1b stok beberapa unit', (tester) async {
+    await open(tester);
+    await pick(tester, ['PC500LC-10R', 'D155A-6R']);
+    await shot('1b_stok_unit');
   });
 
   testWidgets('2 riwayat', (tester) async {
     await open(tester);
+    await pick(tester, ['PC500LC-10R']);
     await tester.tap(find.byKey(const Key('cetok-tab-4')));
     await settle(tester);
     await shot('2_riwayat');
