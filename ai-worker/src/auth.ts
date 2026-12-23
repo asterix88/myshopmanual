@@ -454,13 +454,22 @@ async function importList(request: Request, env: AuthEnv): Promise<Response> {
     cursor = page.list_complete ? undefined : page.cursor;
   } while (cursor);
 
+  // KV reads and writes run in parallel batches: one at a time, ~200
+  // employees took longer than the uploader's timeout.
+  const saved = new Map<string, Employee>();
+  await inBatches([...existing], async (nrp) => {
+    const e = await load(env, nrp);
+    if (e) saved.set(nrp, e);
+  });
+  const toSave: Employee[] = [];
+
   const result = { added: 0, updated: 0, pin_reset: 0, deactivated: 0, reactivated: 0, unchanged: 0, problems };
   for (const [nrp, r] of rows) {
-    const e = existing.has(nrp) ? await load(env, nrp) : null;
+    const e = saved.get(nrp) ?? null;
     if (!e) {
       const salt = b64url(crypto.getRandomValues(new Uint8Array(12)));
       const hash = await pinHash(env, salt, r.pin);
-      await save(env, {
+      toSave.push({
         nrp, name: r.name, admin: r.admin, ...(r.quiz_admin ? { quiz_admin: true } : {}),
         ...(r.daily ? { daily: true } : {}),
         active: true, pin: hash, salt, must_change: true,
@@ -507,20 +516,25 @@ async function importList(request: Request, env: AuthEnv): Promise<Response> {
       changed = true;
       result.reactivated++;
     }
-    if (changed) await save(env, e);
+    if (changed) toSave.push(e);
     else result.unchanged++;
   }
-  for (const nrp of existing) {
-    if (rows.has(nrp)) continue;
-    const e = await load(env, nrp);
-    if (e && e.active) {
-      e.active = false;
-      e.off_by = "import";
-      await save(env, e);
-      result.deactivated++;
-    }
+  for (const [nrp, e] of saved) {
+    if (rows.has(nrp) || !e.active) continue;
+    e.active = false;
+    e.off_by = "import";
+    toSave.push(e);
+    result.deactivated++;
   }
+  await inBatches(toSave, (e) => save(env, e));
   return json({ ok: true, ...result });
+}
+
+/// Runs [task] for every item, [size] at a time.
+async function inBatches<T>(items: T[], task: (item: T) => Promise<void>, size = 20): Promise<void> {
+  for (let i = 0; i < items.length; i += size) {
+    await Promise.all(items.slice(i, i + size).map(task));
+  }
 }
 
 /// Jakarta's date, for the daily Nyel AI allowance.

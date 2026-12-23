@@ -216,7 +216,7 @@ def main() -> int:
         method="POST",
     )
     try:
-        with urllib.request.urlopen(request, timeout=120) as response:
+        with urllib.request.urlopen(request, timeout=300) as response:
             result = json.load(response)
     except urllib.error.HTTPError as e:
         try:
