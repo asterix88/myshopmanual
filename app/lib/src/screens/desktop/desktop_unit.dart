@@ -388,17 +388,7 @@ class _DocRow extends StatelessWidget {
               ),
               Expanded(
                 flex: _flex[1],
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
-                    decoration: BoxDecoration(color: AppColors.navySoft, borderRadius: BorderRadius.circular(999)),
-                    child: Text(
-                      file.type.label,
-                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.navy),
-                    ),
-                  ),
-                ),
+                child: Text(file.type.label, style: cell),
               ),
               Expanded(flex: _flex[2], child: Text(file.pages == 0 ? '-' : '${file.pages}', style: cell)),
               Expanded(flex: _flex[3], child: Text(formatSize(file.pdf.size), style: cell)),
