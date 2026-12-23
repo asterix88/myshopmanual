@@ -229,26 +229,45 @@ void main() {
     expect(find.text('0'), findsOneWidget);
     expect(find.text('Habis'), findsNothing);
 
-    // Several units at once; Semua clears the choice.
-    Finder chip(String unit, {bool history = false}) {
-      final all = find.byKey(ValueKey('unit-$unit'));
-      return history ? all.last : all.first;
+    // Unit filter: a sheet where several units can be ticked.
+    Future<void> pickUnits(List<String> units, {bool history = false}) async {
+      final button = find.byKey(const Key('cetok-unit'));
+      await tester.tap(history ? button.last : button.first);
+      await tester.pumpAndSettle();
+      expect(find.text('Model unit'), findsOneWidget);
+      for (final u in units) {
+        await tester.tap(find.byKey(ValueKey('unit-$u')));
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.byKey(const Key('cetok-unit-apply')));
+      await tester.pumpAndSettle();
     }
 
-    await tester.tap(chip('PC210-10MO'));
-    await tester.pumpAndSettle();
+    await pickUnits(['PC210-10MO']);
     expect(find.text('1 part · 1 unit'), findsOneWidget);
     expect(find.text('BOLT'), findsNothing);
-    await tester.tap(chip('D375A-6R'));
-    await tester.pumpAndSettle();
+    await pickUnits(['D375A-6R']);
     expect(find.text('2 part · 2 unit'), findsOneWidget);
-    await tester.tap(chip('all'));
+    expect(find.text('2 unit'), findsWidgets);
+    await tester.tap(find.byTooltip('Hapus filter unit').first);
     await tester.pumpAndSettle();
     expect(find.text('2 part'), findsOneWidget);
 
-    // Riwayat: newest first, grouped by day; the unit choice carries over.
-    await tester.tap(chip('D375A-6R'));
+    // Closing a part's details doesn't bring the keyboard back.
+    await tester.tap(find.byType(TextField).first);
     await tester.pumpAndSettle();
+    bool searchFocused() => tester.widget<EditableText>(find.byType(EditableText).first).focusNode.hasFocus;
+    expect(searchFocused(), isTrue);
+    await tester.tap(find.text('CARTRIDGE'));
+    await tester.pumpAndSettle();
+    expect(find.text('Buka di Partsbook'), findsOneWidget);
+    await tester.tapAt(const Offset(20, 20));
+    await tester.pumpAndSettle();
+    expect(find.text('Buka di Partsbook'), findsNothing);
+    expect(searchFocused(), isFalse);
+
+    // Riwayat: newest first, grouped by day; the unit choice carries over.
+    await pickUnits(['D375A-6R']);
     await tester.tap(find.byKey(const Key('cetok-tab-4')));
     for (var i = 0; i < 20 && find.text('PART 1').evaluate().isEmpty; i++) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
@@ -262,7 +281,8 @@ void main() {
     expect(find.textContaining('LOGISTIK', findRichText: true), findsWidgets);
     expect(find.byIcon(Icons.arrow_forward), findsWidgets);
     expect(find.text('RAK PENUH'), findsWidgets);
-    await tester.tap(chip('all', history: true));
+    expect(find.text('D375A-6R'), findsWidgets);
+    await tester.tap(find.byTooltip('Hapus filter unit').last);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('cetok-tab-0')));
     await tester.pumpAndSettle();

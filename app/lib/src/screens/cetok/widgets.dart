@@ -291,53 +291,249 @@ TextSpan _marked(String text, String query) {
   return TextSpan(children: spans);
 }
 
-/// Unit chips where several units can be chosen: "Semua" clears the choice,
-/// chosen units carry a tick and come first. Stok and Riwayat share [picked].
-class UnitChips extends StatelessWidget {
-  const UnitChips({super.key, required this.units, required this.picked});
+/// Drops the keyboard's focus, so it doesn't come back when a sheet over
+/// the screen closes.
+void dropFocus() => FocusManager.instance.primaryFocus?.unfocus(disposition: UnfocusDisposition.scope);
+
+/// Excavator or bulldozer, from the model code (D375A-6R is a bulldozer).
+String unitGroup(String unit) => unitModelCode(unit).startsWith('D') ? 'BULLDOZER' : 'EXCAVATOR';
+
+/// "Semua unit" pill like "Semua lokasi": opens a sheet where several unit
+/// models can be ticked, with a round × to clear the choice. Stok and
+/// Riwayat share [picked]. [counts] (parts per unit) shows in the sheet.
+class UnitFilter extends StatelessWidget {
+  const UnitFilter({super.key, required this.units, required this.picked, this.counts});
 
   final List<String> units;
   final ValueNotifier<Set<String>> picked;
+  final Map<String, int>? counts;
+
+  Future<void> _open(BuildContext context) async {
+    dropFocus();
+    final chosen = await showModalBottomSheet<Set<String>>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      backgroundColor: AppColors.surface,
+      builder: (_) => _UnitSheet(
+        units: [...units, ...picked.value.where((u) => !units.contains(u))],
+        counts: counts,
+        chosen: picked.value,
+      ),
+    );
+    if (chosen != null) picked.value = chosen;
+  }
 
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder(
       valueListenable: picked,
       builder: (context, chosen, _) {
-        final order = [
-          ...chosen.where((u) => !units.contains(u)),
-          for (final u in units) if (chosen.contains(u)) u,
-          for (final u in units) if (!chosen.contains(u)) u,
-        ];
-        return SizedBox(
-          height: 34,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            children: [
-              Padding(
-                key: const ValueKey('unit-all'),
-                padding: const EdgeInsets.only(right: 8),
-                child: CetokChip(label: 'Semua', selected: chosen.isEmpty, onTap: () => picked.value = const {}),
-              ),
-              for (final unit in order)
-                Padding(
-                  key: ValueKey('unit-$unit'),
-                  padding: const EdgeInsets.only(right: 8),
-                  child: CetokChip(
-                    label: unit,
-                    selected: chosen.contains(unit),
-                    check: true,
-                    onTap: () => picked.value =
-                        chosen.contains(unit) ? ({...chosen}..remove(unit)) : {...chosen, unit},
+        final active = chosen.isNotEmpty;
+        final fg = active ? Colors.white : AppColors.ink;
+        final label = switch (chosen.length) {
+          0 => 'Semua unit',
+          1 => chosen.first,
+          final n => '$n unit',
+        };
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: Pressable(
+                child: Material(
+                  key: const Key('cetok-unit'),
+                  color: active ? AppColors.navy : AppColors.surface,
+                  shape: StadiumBorder(side: BorderSide(color: active ? AppColors.navy : AppColors.border)),
+                  child: InkWell(
+                    customBorder: const StadiumBorder(),
+                    onTap: () => _open(context),
+                    child: SizedBox(
+                      height: 34,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.agriculture_outlined, size: 16, color: fg),
+                            const SizedBox(width: 5),
+                            Flexible(
+                              child: Text(
+                                label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: fg),
+                              ),
+                            ),
+                            Icon(Icons.keyboard_arrow_down, size: 18, color: fg),
+                          ],
+                        ),
+                      ),
+                    ),
                   ),
                 ),
-            ],
-          ),
+              ),
+            ),
+            if (active)
+              Padding(
+                padding: const EdgeInsets.only(left: 6),
+                child: Tooltip(
+                  message: 'Hapus filter unit',
+                  child: Material(
+                    color: AppColors.surface,
+                    shape: CircleBorder(side: BorderSide(color: AppColors.border)),
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: () => picked.value = const {},
+                      child: SizedBox(width: 34, height: 34, child: Icon(Icons.close, size: 16, color: AppColors.inkSoft)),
+                    ),
+                  ),
+                ),
+              ),
+          ],
         );
       },
     );
   }
+}
+
+/// Ticks unit models, grouped Excavator / Bulldozer; pops the choice.
+class _UnitSheet extends StatefulWidget {
+  const _UnitSheet({required this.units, required this.counts, required this.chosen});
+
+  final List<String> units;
+  final Map<String, int>? counts;
+  final Set<String> chosen;
+
+  @override
+  State<_UnitSheet> createState() => _UnitSheetState();
+}
+
+class _UnitSheetState extends State<_UnitSheet> {
+  late final _chosen = {...widget.chosen};
+
+  @override
+  Widget build(BuildContext context) {
+    final counts = widget.counts;
+    final groups = <String, List<String>>{'EXCAVATOR': [], 'BULLDOZER': []};
+    for (final u in widget.units) {
+      groups[unitGroup(u)]!.add(u);
+    }
+    final total = counts == null ? null : _chosen.fold<int>(0, (n, u) => n + (counts[u] ?? 0));
+    return SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.8),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 12, 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text('Model unit',
+                        style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: AppColors.ink)),
+                  ),
+                  TextButton(
+                    onPressed: _chosen.isEmpty ? null : () => setState(_chosen.clear),
+                    child: const Text('Hapus pilihan'),
+                  ),
+                ],
+              ),
+            ),
+            Flexible(
+              child: ListView(
+                shrinkWrap: true,
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                children: [
+                  for (final MapEntry(key: group, value: units) in groups.entries)
+                    if (units.isNotEmpty) ...[
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(8, 10, 8, 6),
+                        child: Text(group,
+                            style: TextStyle(
+                                fontSize: 11, fontWeight: FontWeight.w600, letterSpacing: 0.8, color: AppColors.muted)),
+                      ),
+                      for (final u in units)
+                        Material(
+                          key: ValueKey('unit-$u'),
+                          color: _chosen.contains(u) ? AppColors.navySoft : Colors.transparent,
+                          borderRadius: BorderRadius.circular(12),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(12),
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              setState(() => _chosen.contains(u) ? _chosen.remove(u) : _chosen.add(u));
+                            },
+                            child: Container(
+                              constraints: const BoxConstraints(minHeight: 48),
+                              padding: const EdgeInsets.symmetric(horizontal: 10),
+                              child: Row(
+                                children: [
+                                  _Tick(on: _chosen.contains(u)),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Text(u,
+                                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: AppColors.ink)),
+                                  ),
+                                  if (counts != null)
+                                    Text('${counts[u] ?? 0} part', style: TextStyle(fontSize: 12, color: AppColors.muted)),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                ],
+              ),
+            ),
+            Divider(height: 1, thickness: 1, color: AppColors.divider),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+              child: FilledButton(
+                key: const Key('cetok-unit-apply'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.navyFill,
+                  foregroundColor: Colors.white,
+                  minimumSize: const Size.fromHeight(48),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+                onPressed: () => Navigator.pop(context, {..._chosen}),
+                child: Text(
+                  _chosen.isEmpty
+                      ? 'Tampilkan semua unit'
+                      : total == null
+                          ? 'Tampilkan ${_chosen.length} unit'
+                          : 'Tampilkan $total part',
+                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Tick extends StatelessWidget {
+  const _Tick({required this.on});
+
+  final bool on;
+
+  @override
+  Widget build(BuildContext context) => AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        width: 22,
+        height: 22,
+        decoration: BoxDecoration(
+          color: on ? AppColors.navy : AppColors.surface,
+          border: Border.all(color: on ? AppColors.navy : AppColors.faint, width: 2),
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: on ? const Icon(Icons.check, size: 15, color: Colors.white) : null,
+      );
 }
 
 /// "114 part · 2 unit": the count, plus how many units are chosen.

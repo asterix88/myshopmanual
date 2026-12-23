@@ -54,7 +54,17 @@ class _StockTabState extends State<StockTab> {
             p,
       ];
 
+  /// Parts per unit model, for the unit sheet.
+  Map<String, int> get _unitCounts {
+    final n = <String, int>{};
+    for (final p in widget.cetok.parts) {
+      n[p.unit] = (n[p.unit] ?? 0) + 1;
+    }
+    return n;
+  }
+
   Future<void> _pickLocation() async {
+    dropFocus();
     final counts = <String, (String, int)>{};
     var total = 0;
     for (final p in widget.cetok.parts) {
@@ -95,35 +105,54 @@ class _StockTabState extends State<StockTab> {
             onChanged: () => setState(() {}),
           ),
         ),
-        UnitChips(units: cetok.units, picked: widget.units),
         Padding(
-          padding: const EdgeInsets.fromLTRB(18, 10, 16, 8),
+          padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Row(
             children: [
-              Expanded(child: Text(countWithUnits(rows.length, 'part', widget.units.value), style: TextStyle(fontSize: 12, color: AppColors.muted))),
               Flexible(
-                flex: 3,
-                child: _LocationButton(
-                  label: _location ?? 'Semua lokasi',
-                  active: _location != null,
-                  onTap: _pickLocation,
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: UnitFilter(units: cetok.units, picked: widget.units, counts: _unitCounts),
                 ),
               ),
-              AnimatedSize(
-                duration: cetokMotion,
-                curve: cetokCurve,
-                child: _location == null
-                    ? const SizedBox.shrink()
-                    : Padding(
-                        padding: const EdgeInsets.only(left: 6),
-                        child: _RoundButton(
-                          tooltip: 'Hapus filter lokasi',
-                          icon: Icons.close,
-                          onTap: () => setState(() => _location = null),
-                        ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    Flexible(
+                      child: _LocationButton(
+                        label: _location ?? 'Semua lokasi',
+                        active: _location != null,
+                        onTap: _pickLocation,
                       ),
+                    ),
+                    AnimatedSize(
+                      duration: cetokMotion,
+                      curve: cetokCurve,
+                      child: _location == null
+                          ? const SizedBox.shrink()
+                          : Padding(
+                              padding: const EdgeInsets.only(left: 6),
+                              child: _RoundButton(
+                                tooltip: 'Hapus filter lokasi',
+                                icon: Icons.close,
+                                onTap: () => setState(() => _location = null),
+                              ),
+                            ),
+                    ),
+                  ],
+                ),
               ),
             ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(18, 10, 16, 8),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Text(countWithUnits(rows.length, 'part', widget.units.value),
+                style: TextStyle(fontSize: 12, color: AppColors.muted)),
           ),
         ),
         if (cetok.error != null)
