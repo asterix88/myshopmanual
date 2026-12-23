@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Turn APL Excel files (.xlsx) into the JSON the app's APL menu draws.
 
-The app shows each sheet like Excel: column widths, merged cells, fill and
-bold, text that spills into empty cells to its right, and numbers in the
+The app shows each sheet like Excel: column widths, merged cells, fill
+(theme colours and conditional formatting too, see apl_colors.py) and bold,
+text that spills into empty cells to its right, and numbers in the
 cell's own format (Rp 2.425.000,00). Formulas are not worked out here: the
 values Excel saved with the file are used, so save the file in Excel first.
 
@@ -22,7 +23,12 @@ import sys
 from pathlib import Path
 
 import openpyxl
+
+from apl_colors import ThemeColors, conditional_styles
 from openpyxl.utils import get_column_letter
+
+# Raised when the output changes, so files converted before are converted again.
+VERSION = 2
 
 PN_HEADER = re.compile(r"^\s*(PART\s*(NUMBER|NO\.?|NUM)|P\s*/\s*N|PN)\s*$", re.I)
 # Excel column width (characters) to pixels at 100 %.
@@ -66,22 +72,12 @@ def fmt(value, number_format: str) -> str:
     return str(value).strip()
 
 
-def rgb(color) -> str | None:
-    try:
-        v = color.rgb
-    except Exception:
-        return None
-    if isinstance(v, str) and len(v) == 8 and v[:2] != "00":
-        return v[2:].upper()
-    return None
-
-
 def dark(hexcolor: str) -> bool:
     r, g, b = (int(hexcolor[i:i + 2], 16) for i in (0, 2, 4))
     return 0.299 * r + 0.587 * g + 0.114 * b < 140
 
 
-def sheet_json(ws_val, ws_fmt) -> dict | None:
+def sheet_json(ws_val, ws_fmt, colors: ThemeColors) -> dict | None:
     max_r, max_c = ws_fmt.max_row, ws_fmt.max_column
     # Trim empty trailing rows and columns (Excel keeps formatted blanks).
     last_r = last_c = 0
@@ -120,9 +116,14 @@ def sheet_json(ws_val, ws_fmt) -> dict | None:
     styles: list[dict] = []
     style_ids: dict[str, int] = {}
 
+    conditional = conditional_styles(ws_fmt, ws_val, colors)
+
     def style_of(cell, value) -> int:
-        fill = rgb(cell.fill.fgColor) if cell.fill is not None and cell.fill.fill_type == "solid" else None
-        font_color = rgb(cell.font.color) if cell.font is not None and cell.font.color is not None else None
+        rule = conditional.get((cell.row, cell.column), {})
+        fill = rule.get("bg") or colors.fill(cell.fill)
+        font_color = rule.get("fg") or (colors.rgb(cell.font.color) if cell.font is not None else None)
+        if font_color == "000000":
+            font_color = None  # Excel's automatic text colour
         if font_color is None and fill and dark(fill):
             font_color = "FFFFFF"
         align = cell.alignment.horizontal if cell.alignment is not None else None
@@ -133,7 +134,7 @@ def sheet_json(ws_val, ws_fmt) -> dict | None:
         else:
             al = "l"
         s = {"al": al}
-        if cell.font is not None and cell.font.b:
+        if rule.get("b") or (cell.font is not None and cell.font.b):
             s["b"] = 1
         if cell.font is not None and cell.font.i:
             s["i"] = 1
@@ -191,11 +192,12 @@ def sheet_json(ws_val, ws_fmt) -> dict | None:
 def convert(path: Path) -> dict:
     wb_val = openpyxl.load_workbook(path, data_only=True)
     wb_fmt = openpyxl.load_workbook(path)
+    colors = ThemeColors(wb_fmt)
     sheets = []
     for ws_fmt in wb_fmt.worksheets:
         if ws_fmt.sheet_state != "visible":
             continue
-        sj = sheet_json(wb_val[ws_fmt.title], ws_fmt)
+        sj = sheet_json(wb_val[ws_fmt.title], ws_fmt, colors)
         if sj:
             sheets.append(sj)
     # Open on the sheet with part numbers, like the planner usually does.
