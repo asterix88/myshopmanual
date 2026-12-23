@@ -321,6 +321,17 @@ void main() {
     expect(find.text('PC300-8'), findsWidgets);
     expect(find.text('Belum ada file'), findsOneWidget);
 
+    // APL baru names the model Cari will be limited to.
+    await tester.ensureVisible(find.byKey(const Key('manage-new-apl')));
+    await tester.tap(find.byKey(const Key('manage-new-apl')));
+    await tester.pumpAndSettle();
+    expect(find.text('Cari PN dari APL ini hanya di manual model ini'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('manage-new-model')), 'D85E-SS-2A');
+    await tester.pump();
+    expect(find.text('Cari PN dari APL ini hanya di manual D85'), findsOneWidget);
+    await tester.tap(find.text('Batal'));
+    await tester.pumpAndSettle();
+
     await tester.pumpWidget(const SizedBox());
     await tester.runAsync(() async => store.dispose());
   });

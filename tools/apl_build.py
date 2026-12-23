@@ -8,7 +8,7 @@ become dist/apl/<SECTION>/<MODEL>/<id>.json, listed in catalog.json under
 "apl" with their section; the server gives each phone only its sections'
 APL (ai-worker/src/sections.ts). The model folder (PC210) limits Cari
 opened from a sheet to that model's manuals. A file is converted again
-only when the .xlsx changed.
+only when the .xlsx (or apl_json.VERSION) changed.
 """
 
 import hashlib
@@ -62,7 +62,8 @@ def build_apl(source: Path, dist: Path, previous: list[dict], now: str) -> list[
                 source_sha = _sha(xlsx)
                 old = before.get((section, model, xlsx.name))
                 target = dist / "apl" / section / model / f"{apl_json.id_from_name(xlsx.stem)}.json"
-                unchanged = old is not None and old.get("source_sha256") == source_sha
+                unchanged = (old is not None and old.get("source_sha256") == source_sha
+                             and old.get("converter") == apl_json.VERSION)
                 if unchanged and target.exists():
                     entries.append(old)
                     continue
@@ -85,6 +86,7 @@ def build_apl(source: Path, dist: Path, previous: list[dict], now: str) -> list[
                     "json": {"path": f"apl/{section}/{model}/{target.name}", "size": target.stat().st_size,
                              "sha256": _sha(target)},
                     "source_sha256": source_sha,
+                    "converter": apl_json.VERSION,
                     "size": xlsx.stat().st_size,
                     # A server build converts every sheet again (no dist/ kept): same file, same date.
                     "updated_at": old.get("updated_at", now) if unchanged else now,

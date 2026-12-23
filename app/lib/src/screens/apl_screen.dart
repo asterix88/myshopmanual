@@ -726,6 +726,8 @@ class _AplGridState extends State<AplGrid> {
                           constrained: false,
                           minScale: 0.3,
                           maxScale: 4,
+                          // A drag moves along one axis only, like scrolling a table.
+                          panAxis: PanAxis.aligned,
                           boundaryMargin: const EdgeInsets.only(right: 60, bottom: 80),
                           child: CustomPaint(
                             size: Size(sheet.width, _layout.height),
@@ -920,12 +922,14 @@ class _SheetPainter extends CustomPainter {
   bool shouldRepaint(_SheetPainter old) => old.layout != layout || old.selected != selected || old.hits != hits;
 }
 
-TextPainter _headerLabel(String text, bool selected) => TextPainter(
+/// A column letter or row number; zoomed out, it shrinks with the sheet
+/// (as in Excel) so it stays within its row.
+TextPainter _headerLabel(String text, bool selected, double scale) => TextPainter(
       text: TextSpan(
         text: text,
         style: TextStyle(
           fontFamily: _cellFont,
-          fontSize: 11,
+          fontSize: (11 * scale).clamp(5.0, 11.0),
           color: selected ? const Color(0xFF1E3A64) : _headerText,
           fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
         ),
@@ -956,7 +960,7 @@ class _ColumnsPainter extends CustomPainter {
       final on = sel != null && i + 1 >= sel.col && i + 1 < sel.col + sel.colSpan;
       canvas.drawRect(Rect.fromLTWH(left, 0, w, size.height - 1), Paint()..color = on ? _headerSel : _headerFill);
       canvas.drawLine(Offset(left + w - 0.5, 0), Offset(left + w - 0.5, size.height), line);
-      final tp = _headerLabel(columnName(i + 1), on);
+      final tp = _headerLabel(columnName(i + 1), on, s);
       tp.paint(canvas, Offset(left + (w - tp.width) / 2, (size.height - tp.height) / 2));
     }
 
@@ -991,8 +995,8 @@ class _RowsPainter extends CustomPainter {
       final on = sel != null && i + 1 >= sel.row && i + 1 < sel.row + sel.rowSpan;
       canvas.drawRect(Rect.fromLTWH(0, top, size.width - 1, h), Paint()..color = on ? _headerSel : _headerFill);
       canvas.drawLine(Offset(0, top + h - 0.5), Offset(size.width, top + h - 0.5), line);
-      if (h < 9) return;
-      final tp = _headerLabel('${i + 1}', on);
+      if (h < 6) return;
+      final tp = _headerLabel('${i + 1}', on, s);
       tp.paint(canvas, Offset((size.width - tp.width) / 2, top + (h - tp.height) / 2));
     }
 
