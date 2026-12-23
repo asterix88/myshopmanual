@@ -341,23 +341,7 @@ class _FileTable extends StatelessWidget {
   }
 
   Future<void> _delete(BuildContext context, FolderFile file) async {
-    final name = file.name;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Hapus $name?'),
-        content: const Text('Disimpan di Tempat sampah selama 30 hari'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Batal')),
-          FilledButton(
-            key: const Key('manage-delete-ok'),
-            style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Hapus'),
-          ),
-        ],
-      ),
-    );
+    final ok = await showDialog<bool>(context: context, builder: (_) => _DeleteDialog(file: file));
     if (ok ?? false) await controller.delete(file);
   }
 
@@ -549,6 +533,85 @@ class _NewSubfolderDialogState extends State<_NewSubfolderDialog> {
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('Batal')),
         FilledButton(onPressed: _create, child: const Text('Buat')),
       ],
+    );
+  }
+}
+
+/// Asks before a file goes to the Tempat sampah: a short title, the file as
+/// it looks in the table (a long name wraps), then where it goes.
+class _DeleteDialog extends StatelessWidget {
+  const _DeleteDialog({required this.file});
+
+  final FolderFile file;
+
+  @override
+  Widget build(BuildContext context) {
+    final small = TextStyle(fontSize: 12, color: AppColors.muted);
+    return Dialog(
+      backgroundColor: AppColors.surface,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 440),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 22, 24, 18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Hapus file?', style: Theme.of(context).dialogTheme.titleTextStyle),
+              const SizedBox(height: 14),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  border: Border.all(color: AppColors.line),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  children: [
+                    _FileIcon(locked: file.locked),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            file.name,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.ink),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            file.size == 0 ? file.detail : '${file.detail} · ${formatSize(file.size)}',
+                            style: small,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text('Disimpan di Tempat sampah selama 30 hari', style: Theme.of(context).dialogTheme.contentTextStyle),
+              const SizedBox(height: 18),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Batal')),
+                  const SizedBox(width: 8),
+                  FilledButton(
+                    key: const Key('manage-delete-ok'),
+                    style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+                    onPressed: () => Navigator.pop(context, true),
+                    child: const Text('Hapus'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
