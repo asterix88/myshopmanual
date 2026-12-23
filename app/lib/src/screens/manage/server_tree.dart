@@ -23,10 +23,30 @@ class ServerTree extends StatefulWidget {
 class _ServerTreeState extends State<ServerTree> {
   ManageController get _c => widget.controller;
 
-  /// Closed folders, by "SECTION" or "SECTION/KELOMPOK".
-  final Set<String> _closed = {};
+  /// Open folders, by "SECTION" or "SECTION/KELOMPOK". All start closed,
+  /// except the way to the folder shown on the page.
+  final Set<String> _open = {};
 
-  void _toggle(String key) => setState(() => _closed.contains(key) ? _closed.remove(key) : _closed.add(key));
+  /// The page's folder whose way was last opened.
+  ServerFolder? _shown;
+
+  void _toggle(String key) => setState(() => _open.contains(key) ? _open.remove(key) : _open.add(key));
+
+  /// Opens the folders down to the page's folder when it changes (first
+  /// shown, picked from a web address, a new unit).
+  void _openWayTo(Map<String, Map<String, List<ServerFolder>>> grouped) {
+    final folder = _c.folder;
+    if (folder == null || folder == _shown) return;
+    for (final section in grouped.entries) {
+      for (final group in section.value.entries) {
+        if (group.value.contains(folder)) {
+          _shown = folder;
+          _open.addAll([section.key, '${section.key}/${group.key}']);
+          return;
+        }
+      }
+    }
+  }
 
   /// Each section's folders, A-Z, then APL: units by Home folder, models.
   Map<String, Map<String, List<ServerFolder>>> _grouped() {
@@ -56,32 +76,34 @@ class _ServerTreeState extends State<ServerTree> {
   @override
   Widget build(BuildContext context) {
     final rows = <Widget>[const _Caption('SUSUNAN SERVER')];
-    for (final section in _grouped().entries) {
+    final grouped = _grouped();
+    _openWayTo(grouped);
+    for (final section in grouped.entries) {
       final inSection = section.value.values.expand((f) => f);
       rows.add(
         _FolderRow(
           label: 'SECTION ${section.key}',
           depth: 0,
-          open: !_closed.contains(section.key),
+          open: _open.contains(section.key),
           count: inSection.length,
           dot: _dotOf(inSection),
           onTap: () => _toggle(section.key),
         ),
       );
-      if (_closed.contains(section.key)) continue;
+      if (!_open.contains(section.key)) continue;
       for (final group in section.value.entries) {
         final key = '${section.key}/${group.key}';
         rows.add(
           _FolderRow(
             label: group.key,
             depth: 1,
-            open: !_closed.contains(key),
+            open: _open.contains(key),
             count: group.value.length,
             dot: _dotOf(group.value),
             onTap: () => _toggle(key),
           ),
         );
-        if (_closed.contains(key)) continue;
+        if (!_open.contains(key)) continue;
         for (final folder in group.value) {
           rows.add(
             _LeafRow(
