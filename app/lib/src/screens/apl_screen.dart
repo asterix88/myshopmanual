@@ -726,6 +726,8 @@ class _AplGridState extends State<AplGrid> {
                           constrained: false,
                           minScale: 0.3,
                           maxScale: 4,
+                          // A drag moves along one axis only, like scrolling a table.
+                          panAxis: PanAxis.aligned,
                           boundaryMargin: const EdgeInsets.only(right: 60, bottom: 80),
                           child: CustomPaint(
                             size: Size(sheet.width, _layout.height),
