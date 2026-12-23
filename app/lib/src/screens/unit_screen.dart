@@ -11,6 +11,7 @@ import '../theme.dart';
 import '../widgets/app_icons.dart';
 import '../widgets/common.dart';
 import '../widgets/doc_preview.dart';
+import '../widgets/round_buttons.dart';
 import '../widgets/unit_icon.dart';
 import 'shell.dart';
 import 'viewer_screen.dart';
@@ -342,15 +343,15 @@ class _FileCard extends StatelessWidget {
           }
           final Widget? action;
           if (progress != null) {
-            action = _ProgressButton(fraction: progress.fraction, onPressed: () => store.pauseDownload(file.key));
+            action = DownloadProgressButton(fraction: progress.fraction, onPressed: () => store.pauseDownload(file.key));
           } else if ((!downloaded || hasNewVersion) && !kIsWeb) {
-            action = _RoundButton(
+            action = RoundIconButton(
               tooltip: hasNewVersion ? 'Perbarui' : partial > 0 ? 'Lanjutkan unduhan' : 'Unduh',
               onPressed: () => _download(context, store),
               child: Icon(Icons.download_rounded, size: 22, color: AppColors.navy),
             );
           } else if (canSave) {
-            action = _RoundButton(
+            action = RoundIconButton(
               tooltip: 'Simpan file',
               onPressed: () => _saveToDownloads(context, store, name),
               child: const _SaveToFolderIcon(),
@@ -679,65 +680,6 @@ class _DashedBorder extends CustomPainter {
 
   @override
   bool shouldRepaint(_DashedBorder old) => old.color != color;
-}
-
-/// The round 44 px button on the right of a file card.
-class _RoundButton extends StatelessWidget {
-  const _RoundButton({required this.tooltip, required this.onPressed, required this.child});
-
-  final String tooltip;
-  final VoidCallback onPressed;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return IconButton(
-      tooltip: tooltip,
-      style: IconButton.styleFrom(
-        fixedSize: const Size(44, 44),
-        minimumSize: const Size(44, 44),
-        shape: CircleBorder(side: BorderSide(color: AppColors.border, width: 1.5)),
-      ),
-      icon: child,
-      onPressed: onPressed,
-    );
-  }
-}
-
-/// A download in progress: a ring that fills up; tapping it pauses.
-class _ProgressButton extends StatelessWidget {
-  const _ProgressButton({required this.fraction, required this.onPressed});
-
-  final double fraction;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return IconButton(
-      tooltip: 'Jeda',
-      style: IconButton.styleFrom(fixedSize: const Size(44, 44), minimumSize: const Size(44, 44)),
-      onPressed: onPressed,
-      icon: Stack(
-        alignment: Alignment.center,
-        children: [
-          SizedBox.square(
-            dimension: 40,
-            child: TweenAnimationBuilder<double>(
-              tween: Tween(end: fraction),
-              duration: const Duration(milliseconds: 250),
-              builder: (context, value, _) => CircularProgressIndicator(
-                value: value,
-                strokeWidth: 3,
-                color: AppColors.navy,
-                backgroundColor: AppColors.divider,
-              ),
-            ),
-          ),
-          Icon(Icons.pause_rounded, size: 18, color: AppColors.navy),
-        ],
-      ),
-    );
-  }
 }
 
 class _SelectableFile extends StatelessWidget {
