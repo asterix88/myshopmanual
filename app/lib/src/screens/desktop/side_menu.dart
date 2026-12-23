@@ -41,6 +41,7 @@ class DesktopSideMenu extends StatelessWidget {
 
   /// Runs what is not a page (Daily Check's site, a dialog) on the page in view.
   final void Function(Future<void> Function(BuildContext)) onAction;
+
   /// The one Fitur lainnya group showing its pages, if any.
   final MenuGroup? openGroup;
   final ValueChanged<MenuGroup> onGroup;
@@ -159,7 +160,7 @@ class DesktopSideMenu extends StatelessWidget {
             child: Row(
               children: [
                 _MenuButton(key: const Key('side-close'), onTap: onToggle),
-                const SizedBox(width: 6),
+                const SizedBox(width: 4),
                 Container(
                   width: 34,
                   height: 34,
