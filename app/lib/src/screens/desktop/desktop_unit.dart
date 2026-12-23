@@ -40,6 +40,15 @@ class _DesktopUnitScreenState extends State<DesktopUnitScreen> {
   int? _hover;
 
   @override
+  void initState() {
+    super.initState();
+    // Opened: this unit's updates count as seen, as on the phone.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) StoreScope.read(context).markUnitUpdatesSeen(widget.unitId);
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     final store = StoreScope.of(context);
     final unit = store.unitById(widget.unitId);

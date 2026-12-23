@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../models.dart';
@@ -6,7 +5,11 @@ import '../store.dart';
 import '../theme.dart';
 import '../widgets/app_icons.dart';
 import '../widgets/common.dart';
+import 'desktop/layout.dart';
+import 'desktop/top_bar.dart';
 import 'shell.dart';
+import 'updates/update_card.dart';
+import 'updates/update_table.dart';
 
 /// The update list as a page, at /update on the web version.
 Route<void> updatesRoute() =>
@@ -46,30 +49,38 @@ class _UpdatesScreenState extends State<UpdatesScreen> {
   @override
   Widget build(BuildContext context) {
     final store = StoreScope.of(context);
-    final checked = store.lastChecked;
-    return Scaffold(
-      appBar: AppBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text('Update manual'),
-            Text(
-              store.online == true && checked != null
-                  ? 'Dicek dari server · ${_time(checked)}'
-                  : 'Belum tersambung ke server',
-              style: TextStyle(fontSize: 12, color: AppColors.muted, fontWeight: FontWeight.w400),
-            ),
-          ],
+    final desktop = isDesktop(context);
+    final groups = [
+      for (final (label, fresh) in const [('BARU', true), ('SEBELUMNYA', false)])
+        if (_shown.where((u) => _fresh.contains(u.seenKey) == fresh).toList() case final group when group.isNotEmpty)
+          (label, fresh, group),
+    ];
+    final actions = [
+      if (_shown.isNotEmpty)
+        IconButton(
+          tooltip: 'Hapus notifikasi',
+          icon: const AppIcon(AppGlyph.trash),
+          onPressed: () => _confirmClear(store),
         ),
-        actions: [
-          if (_shown.isNotEmpty)
-            IconButton(
-              tooltip: 'Hapus notifikasi',
-              icon: const AppIcon(AppGlyph.trash),
-              onPressed: () => _confirmClear(store),
+    ];
+    final status = Text(
+      store.online == true && store.lastChecked != null
+          ? 'Dicek dari server · ${clockTime(store.lastChecked!)}'
+          : store.online == false
+              ? 'Tidak ada koneksi internet'
+              : 'Belum tersambung ke server',
+      style: TextStyle(fontSize: 12, color: AppColors.muted, fontWeight: FontWeight.w400),
+    );
+    return Scaffold(
+      appBar: desktop
+          ? DesktopTopBar(title: 'Update manual', actions: actions)
+          : AppBar(
+              title: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [const Text('Update manual'), status],
+              ),
+              actions: actions,
             ),
-        ],
-      ),
       body: RefreshIndicator(
         onRefresh: () async {
           await store.refresh();
@@ -77,40 +88,32 @@ class _UpdatesScreenState extends State<UpdatesScreen> {
           store.markUpdatesSeen();
         },
         child: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: EdgeInsets.all(desktop ? 24 : 16),
           children: [
-            if (store.online == false)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: Text(
-                  'Tidak ada koneksi internet',
-                  style: TextStyle(fontSize: 12, color: AppColors.muted),
-                ),
-              ),
             if (_shown.isEmpty)
               const EmptyState(icon: Icons.notifications_none, title: 'Tidak ada update')
+            else if (desktop)
+              PageWidth(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [status, const SizedBox(height: 12), UpdateTable(groups: groups)],
+                ),
+              )
             else
-              for (final (label, fresh) in [('BARU', true), ('SEBELUMNYA', false)])
-                if (_shown.where((u) => _fresh.contains(u.seenKey) == fresh).toList() case final group
-                    when group.isNotEmpty) ...[
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8, top: 4),
-                    child: Text(
-                      label,
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 1,
-                        color: AppColors.muted,
-                      ),
-                    ),
+              for (final (label, fresh, updates) in groups) ...[
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8, top: 4),
+                  child: Text(
+                    label,
+                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1, color: AppColors.muted),
                   ),
-                  for (final update in group)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: _UpdateCard(update: update, fresh: fresh),
-                    ),
-                ],
+                ),
+                for (final update in updates)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: UpdateCard(update: update, fresh: fresh),
+                  ),
+              ],
           ],
         ),
       ),
@@ -165,131 +168,5 @@ class _UpdatesScreenState extends State<UpdatesScreen> {
     if (ok != true || !mounted) return;
     store.clearUpdates();
     setState(() => _shown = []);
-  }
-
-  static String _time(DateTime t) =>
-      '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
-}
-
-class _UpdateCard extends StatelessWidget {
-  const _UpdateCard({required this.update, required this.fresh});
-
-  final ManualUpdate update;
-
-  /// Not seen before this visit of the list.
-  final bool fresh;
-
-  @override
-  Widget build(BuildContext context) {
-    final store = StoreScope.of(context);
-    final file = update.file;
-    final progress = store.downloads[file.key];
-    final downloaded = store.isDownloaded(file.key);
-    final upToDate = downloaded &&
-        store.localManual(file.key)!.file.pdf.sha256 == file.pdf.sha256 &&
-        update.kind != UpdateKind.withdrawn;
-
-    final (pill, description) = switch (update.kind) {
-      UpdateKind.added => (
-          Pill('Baru', background: AppColors.greenSoft, foreground: AppColors.green),
-          '${update.unitName} · ${formatSize(file.downloadSize)}',
-        ),
-      UpdateKind.newVersion => (
-          Pill('Versi baru', background: AppColors.orangeSoft, foreground: AppColors.orangeText),
-          '${update.unitName} · file di HP sudah lama · unduh ulang ${formatSize(file.downloadSize)}',
-        ),
-      UpdateKind.withdrawn => (
-          Pill('Ditarik', background: AppColors.greySoft, foreground: AppColors.ink),
-          '',
-        ),
-    };
-
-    Widget? action;
-    if (progress != null) {
-      action = LinearProgressIndicator(value: progress.fraction, minHeight: 6, borderRadius: BorderRadius.circular(3));
-    } else if (update.kind == UpdateKind.withdrawn || kIsWeb) {
-      // The web version reads manuals online only.
-      action = null;
-    } else if (upToDate) {
-      action = Align(
-        alignment: Alignment.centerLeft,
-        child: Pill('Diunduh', background: AppColors.greySoft, foreground: AppColors.ink),
-      );
-    } else {
-      final isUpdate = update.kind == UpdateKind.newVersion;
-      action = isUpdate
-          ? FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: AppColors.navyFill, minimumSize: const Size.fromHeight(40)),
-              onPressed: () => _download(context, store),
-              child: const Text('Perbarui'),
-            )
-          : OutlinedButton(
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size.fromHeight(40),
-                side: BorderSide(color: AppColors.navy, width: 1.5),
-                foregroundColor: AppColors.navy,
-              ),
-              onPressed: () => _download(context, store),
-              child: const Text('Unduh'),
-            );
-    }
-
-    return AppCard(
-      padding: const EdgeInsets.all(14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              pill,
-              const Spacer(),
-              if (file.updatedAt != null)
-                Text(_date(file.updatedAt!), style: TextStyle(fontSize: 11, color: AppColors.muted)),
-              if (fresh) ...[
-                const SizedBox(width: 8),
-                Container(
-                  width: 10,
-                  height: 10,
-                  decoration: BoxDecoration(color: AppColors.orange, shape: BoxShape.circle),
-                ),
-              ],
-            ],
-          ),
-          const SizedBox(height: 10),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              DocTile(docGlyph(file), size: 40, muted: update.kind == UpdateKind.withdrawn),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(file.title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
-                    if (description.isNotEmpty) Text(description, style: TextStyle(fontSize: 12, color: AppColors.muted)),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          if (action != null) ...[const SizedBox(height: 10), action],
-        ],
-      ),
-    );
-  }
-
-  Future<void> _download(BuildContext context, AppStore store) async {
-    try {
-      await store.download(update.file, unitName: update.unitName);
-    } catch (e) {
-      if (context.mounted) showError(context, e);
-    }
-  }
-
-  static const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
-
-  static String _date(DateTime d) {
-    final local = d.toLocal();
-    return '${local.day} ${_months[local.month - 1]} ${local.year}';
   }
 }
