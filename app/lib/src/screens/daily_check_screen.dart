@@ -15,7 +15,7 @@ import '../widgets/common.dart';
 /// with an account log in once. Android's WebView keeps its cookies and
 /// local storage between app starts, so the login stays until the site
 /// ends it.
-const dailyCheckUrl = 'https://heavy-equipment-inspection.vercel.app/dashboard';
+const dailyCheckUrl = ' https://dailyinspection-amm.sbs/dashboard';
 
 Future<void> openDailyCheck(BuildContext context) async {
   // The web version opens the site in a new browser tab.
